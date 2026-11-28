@@ -97,6 +97,106 @@
       </main>
     </div>
   </div>
+  <dialog class="modal" id="onboarding-dialog" aria-labelledby="onboarding-title">
+    <form id="onboarding-form">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="onboarding-title">First-Time Setup (Optional)</h2>
+          <div class="dim" style="font-size:12px">Configure directories, an indexer, and a torrent downloader — or press Skip to add default indexers and the built-in downloader automatically.</div>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="section-head" style="margin-top:0">
+          <h3 class="section-title">1. Media Directories</h3>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="ob-movie-dir">Movies Directory</label>
+            <input class="input mono" id="ob-movie-dir" placeholder="D:\Media\Movies or /media/movies">
+          </div>
+          <div class="field">
+            <label for="ob-series-dir">TV Series Directory</label>
+            <input class="input mono" id="ob-series-dir" placeholder="D:\Media\TV or /media/tv">
+          </div>
+        </div>
+
+        <div class="section-head" style="margin-top:8px">
+          <h3 class="section-title">2. Indexer (Optional)</h3>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="ob-ix-name">Custom Indexer Name</label>
+            <input class="input" id="ob-ix-name" placeholder="Optional (e.g. Prowlarr)">
+          </div>
+          <div class="field">
+            <label for="ob-ix-proto">Protocol</label>
+            <select class="select" id="ob-ix-proto">
+              <option value="torznab">Torznab</option>
+              <option value="newznab">Newznab</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="ob-ix-url">Base URL</label>
+            <input class="input mono" id="ob-ix-url" placeholder="http://localhost:9696/1/api">
+          </div>
+          <div class="field">
+            <label for="ob-ix-key">API Key</label>
+            <input class="input" id="ob-ix-key" placeholder="Optional">
+          </div>
+        </div>
+        <div class="field">
+          <label class="checkbox-row">
+            <input type="checkbox" id="ob-add-default-indexers" checked>
+            Also add 10 default public indexers (YTS, EZTV, APIBay, 1337x, Nyaa, AnimeTosho, SubsPlease, SolidTorrents, Bitsearch, Archive.org)
+          </label>
+        </div>
+
+        <div class="section-head" style="margin-top:8px">
+          <h3 class="section-title">3. Torrent Downloader</h3>
+        </div>
+        <div class="field">
+          <label for="ob-dc-type">Downloader</label>
+          <select class="select" id="ob-dc-type">
+            <option value="builtin" selected>Built-in Torrent Downloader (Zero-config)</option>
+            <option value="qbittorrent">qBittorrent (WebUI API)</option>
+            <option value="transmission">Transmission (JSON-RPC)</option>
+          </select>
+        </div>
+        <div id="ob-dc-external" hidden>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="ob-dc-name">Client Name</label>
+              <input class="input" id="ob-dc-name" value="qBittorrent">
+            </div>
+            <div class="field">
+              <label for="ob-dc-host">Host</label>
+              <input class="input" id="ob-dc-host" value="localhost">
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="ob-dc-port">Port</label>
+              <input class="input" id="ob-dc-port" type="number" value="8080">
+            </div>
+            <div class="field">
+              <label for="ob-dc-user">Username</label>
+              <input class="input" id="ob-dc-user" placeholder="admin">
+            </div>
+          </div>
+          <div class="field">
+            <label for="ob-dc-pass">Password</label>
+            <input class="input" id="ob-dc-pass" type="password">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="ob-skip-btn">Skip</button>
+        <button type="submit" class="btn btn-primary" id="ob-save-btn">Save Setup</button>
+      </div>
+    </form>
+  </dialog>
   <script src="/static/js/app.js"></script>
   {% block scripts %}{% endblock %}
 </body>

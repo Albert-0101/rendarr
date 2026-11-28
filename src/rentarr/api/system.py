@@ -27,6 +27,7 @@ from rentarr.models import (
 )
 from rentarr.schemas import (
     HistoryEventOut,
+    OnboardingCompleteIn,
     QualityProfileIn,
     QualityProfileOut,
     RootFolderIn,
@@ -35,6 +36,7 @@ from rentarr.schemas import (
     SubtitleProfileIn,
     SubtitleProfileOut,
 )
+from rentarr.services.onboarding import complete_onboarding, get_onboarding_status, skip_onboarding
 from rentarr.services.scheduler import AutomationScheduler
 from rentarr.services.settings_store import get_effective_settings, upsert_settings
 from rentarr.services.subtitles import list_missing_subtitles
@@ -114,6 +116,23 @@ async def system_status(
         "root_folders": folders,
         "tasks": scheduler.get_jobs_status(),
     }
+
+
+@router.get("/onboarding")
+async def onboarding_status(session: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    return await get_onboarding_status(session)
+
+
+@router.post("/onboarding/skip")
+async def onboarding_skip(session: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    return await skip_onboarding(session)
+
+
+@router.post("/onboarding/complete")
+async def onboarding_complete(
+    payload: OnboardingCompleteIn, session: AsyncSession = Depends(get_db)
+) -> dict[str, Any]:
+    return await complete_onboarding(session, payload)
 
 
 @router.get("/settings")

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -54,6 +54,11 @@ async def page_series_detail(
         "series_detail.html",
         _ctx("series", series.title, series_id=series_id),
     )
+
+
+@router.get("/watch")
+async def page_watch() -> RedirectResponse:
+    return RedirectResponse(url="/movies?tab=watch", status_code=302)
 
 
 @router.get("/discover", response_class=HTMLResponse)

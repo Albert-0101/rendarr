@@ -230,9 +230,9 @@ textarea {
 
 .page-heading {
   margin: 0;
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 600;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
 }
 
 .topbar-search {
@@ -698,7 +698,7 @@ dialog.modal::backdrop {
 
 .modal-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -774,5 +774,175 @@ dialog.modal::backdrop {
 
   .form-grid-2 {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Jellyfin-style Library Cards, Detail Hero, and Live Player */
+.jf-card {
+  cursor: pointer;
+  position: relative;
+}
+
+.jf-card:hover .poster-box img {
+  transform: scale(1.04);
+}
+
+.jf-card .poster-box img {
+  transition: transform 200ms ease;
+}
+
+.jf-badge-tl {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+}
+
+.jf-badge-tr {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+}
+
+.jf-play-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 10, 14, 0.42);
+  opacity: 0;
+  transition: opacity 160ms ease;
+  z-index: 1;
+}
+
+.jf-card:hover .jf-play-overlay,
+.jf-card:focus-within .jf-play-overlay {
+  opacity: 1;
+}
+
+.jf-play-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  border: none;
+  background: var(--accent);
+  color: var(--accent-ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+.jf-card-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 2;
+}
+
+.jf-card-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+}
+
+dialog.modal-wide {
+  width: min(820px, calc(100vw - 24px));
+}
+
+.jf-hero {
+  position: relative;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+
+.jf-hero-backdrop {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0.16;
+  filter: blur(2px);
+  pointer-events: none;
+}
+
+.jf-hero-inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 18px;
+  padding: 18px;
+}
+
+.jf-hero-poster {
+  width: 150px;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  display: grid;
+  place-items: center;
+}
+
+.jf-hero-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.jf-tabs {
+  display: inline-flex;
+  background: var(--bg-rail);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+  gap: 4px;
+}
+
+.jf-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 6px 14px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.jf-tab.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.jf-player-shell {
+  background: #05070a;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+
+.jf-player-shell video {
+  width: 100%;
+  max-height: 68vh;
+  display: block;
+  background: #000;
+}
+
+@media (max-width: 640px) {
+  .jf-hero-inner {
+    grid-template-columns: 1fr;
+  }
+  .jf-hero-poster {
+    width: 120px;
   }
 }

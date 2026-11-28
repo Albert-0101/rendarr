@@ -28,6 +28,7 @@ async def create_request(
     req = MediaRequest(
         media_type=payload.media_type,
         tmdb_id=payload.tmdb_id,
+        imdb_id=payload.imdb_id,
         title=payload.title,
         year=payload.year,
         overview=payload.overview,

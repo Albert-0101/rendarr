@@ -13,6 +13,7 @@ from rentarr.api.router import api_router
 from rentarr.config import settings
 from rentarr.database import DatabaseManager
 from rentarr.services.scheduler import AutomationScheduler
+from rentarr.services.torrent_engine import get_builtin_manager
 from rentarr.web.routes import router as web_router
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -27,6 +28,7 @@ def create_app(database_url: str | None = None, *, enable_scheduler: bool | None
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         await db.init_db(settings.data_dir)
+        get_builtin_manager(settings.data_dir).ensure_all_started()
         should_schedule = settings.enable_scheduler if enable_scheduler is None else enable_scheduler
         if should_schedule:
             scheduler.start()
@@ -34,6 +36,7 @@ def create_app(database_url: str | None = None, *, enable_scheduler: bool | None
             yield
         finally:
             scheduler.shutdown()
+            await get_builtin_manager(settings.data_dir).shutdown_all()
             await db.dispose()
 
     app = FastAPI(

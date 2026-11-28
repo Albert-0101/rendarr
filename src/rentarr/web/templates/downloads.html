@@ -9,7 +9,7 @@
 </div>
 
 <div class="section-head">
-  <h2 class="section-title">Download Clients (qBittorrent / Transmission)</h2>
+  <h2 class="section-title">Download Clients (Built-in / qBittorrent / Transmission)</h2>
   <button class="btn btn-primary btn-sm" id="btn-open-add-dc">+ Add Client</button>
 </div>
 <div class="panel" id="clients-container">
@@ -31,29 +31,32 @@
         <div class="field">
           <label for="dc-type">Client Type</label>
           <select class="select" id="dc-type">
+            <option value="builtin">Built-in Torrent Downloader</option>
             <option value="qbittorrent">qBittorrent</option>
             <option value="transmission">Transmission</option>
           </select>
         </div>
       </div>
-      <div class="form-grid-2">
-        <div class="field">
-          <label for="dc-host">Host</label>
-          <input class="input" id="dc-host" value="localhost" required>
+      <div id="dc-external-fields" hidden>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="dc-host">Host</label>
+            <input class="input" id="dc-host" value="localhost" required>
+          </div>
+          <div class="field">
+            <label for="dc-port">Port</label>
+            <input class="input" id="dc-port" type="number" value="6881" required>
+          </div>
         </div>
-        <div class="field">
-          <label for="dc-port">Port</label>
-          <input class="input" id="dc-port" type="number" value="8080" required>
-        </div>
-      </div>
-      <div class="form-grid-2">
-        <div class="field">
-          <label for="dc-user">Username</label>
-          <input class="input" id="dc-user" placeholder="admin">
-        </div>
-        <div class="field">
-          <label for="dc-pass">Password</label>
-          <input class="input" id="dc-pass" type="password">
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="dc-user">Username</label>
+            <input class="input" id="dc-user" placeholder="admin">
+          </div>
+          <div class="field">
+            <label for="dc-pass">Password</label>
+            <input class="input" id="dc-pass" type="password">
+          </div>
         </div>
       </div>
       <div class="form-grid-2">
@@ -81,8 +84,29 @@
 (() => {
   const { api, toast, formatBytes, formatSpeed, formatEta, esc, statusBadge } = window.Rentarr;
 
+  let pollTimer = null;
+
+  function schedulePoll(queue) {
+    if (pollTimer) {
+      clearTimeout(pollTimer);
+      pollTimer = null;
+    }
+    const hasActive = queue.some(q => q.status === "queued" || q.status === "downloading");
+    if (hasActive) {
+      pollTimer = setTimeout(async () => {
+        try {
+          await api("/api/queue/sync", { method: "POST" });
+        } catch {
+          // ignore transient poll sync errors
+        }
+        loadAll();
+      }, 4000);
+    }
+  }
+
   async function loadAll() {
     const [queue, clients] = await Promise.all([api("/api/queue"), api("/api/download-clients")]);
+    schedulePoll(queue);
 
     const qEl = document.getElementById("queue-container");
     if (!queue.length) {
@@ -124,7 +148,7 @@
             <tr>
               <td><strong>${esc(c.name)}</strong></td>
               <td><span class="badge badge-neutral">${esc(c.client_type)}</span></td>
-              <td class="mono muted">${c.use_ssl ? "https" : "http"}://${esc(c.host)}:${c.port}</td>
+              <td class="mono muted">${c.client_type === "builtin" ? "Built-in (local)" : `${c.use_ssl ? "https" : "http"}://${esc(c.host)}:${c.port}`}</td>
               <td class="muted">${esc(c.category_movies)} / ${esc(c.category_tv)}</td>
               <td class="btn-row">
                 <button class="btn btn-secondary btn-sm" data-test-dc="${c.id}">Test</button>
@@ -137,9 +161,15 @@
     }
   }
 
-  document.getElementById("dc-type").addEventListener("change", (e) => {
-    document.getElementById("dc-port").value = e.target.value === "transmission" ? "9091" : "8080";
-  });
+  const dcTypeEl = document.getElementById("dc-type");
+  const dcExtEl = document.getElementById("dc-external-fields");
+  const syncDcFields = () => {
+    const val = dcTypeEl.value;
+    dcExtEl.hidden = val === "builtin";
+    document.getElementById("dc-port").value = val === "transmission" ? "9091" : (val === "builtin" ? "6881" : "8080");
+  };
+  dcTypeEl.addEventListener("change", syncDcFields);
+  syncDcFields();
 
   document.getElementById("btn-open-add-dc").addEventListener("click", () => {
     document.getElementById("add-dc-dialog").showModal();
@@ -170,6 +200,7 @@
       });
       document.getElementById("add-dc-dialog").close();
       e.target.reset();
+      syncDcFields();
       toast("Download client saved");
       loadAll();
     } catch (err) {

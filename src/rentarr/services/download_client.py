@@ -1,13 +1,20 @@
-"""Download client integrations for qBittorrent and Transmission."""
+"""Download client integrations for Built-in, qBittorrent, and Transmission."""
 
 from __future__ import annotations
 
+import hashlib
+import shutil
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol
+from urllib.parse import parse_qs, unquote_plus, urlparse
 
 import httpx
 
+from rentarr import __version__
+from rentarr.config import settings
 from rentarr.models import DownloadClient
+from rentarr.services.torrent_engine import get_builtin_manager
 
 
 @dataclass(slots=True)
@@ -21,6 +28,7 @@ class RemoteTorrent:
     download_speed: int
     save_path: str | None
     category: str = ""
+    error_message: str | None = None
 
 
 class TorrentClientProtocol(Protocol):
@@ -252,8 +260,114 @@ class TransmissionClient:
         )
 
 
+def _extract_magnet_meta(url: str) -> tuple[str, str]:
+    """Return (external_id, title) parsed from a magnet URI or torrent URL."""
+    parsed = urlparse(url)
+    if parsed.scheme == "magnet":
+        params = parse_qs(parsed.query)
+        xt_vals = params.get("xt", [])
+        btih = ""
+        for val in xt_vals:
+            if val.lower().startswith("urn:btih:"):
+                btih = val.split(":")[-1].strip()
+                break
+        dn = unquote_plus((params.get("dn") or [""])[0]).strip()
+        ext_id = btih or hashlib.sha1(url.encode("utf-8")).hexdigest()
+        return ext_id, dn or ext_id
+    name = unquote_plus(Path(parsed.path).name or "").strip() or "torrent-download"
+    ext_id = hashlib.sha1(url.encode("utf-8")).hexdigest()
+    return ext_id, name
+
+
+class BuiltinTorrentClient:
+    """Zero-config local torrent downloader backed by Rentarr's built-in BitTorrent engine."""
+
+    def __init__(self, config: DownloadClient, data_dir: Path | None = None) -> None:
+        self.config = config
+        self.data_dir = Path(data_dir) if data_dir is not None else settings.data_dir
+        self.manager = get_builtin_manager(self.data_dir)
+        self.downloads_dir = self.manager.downloads_dir
+
+    async def test_connection(self) -> dict[str, Any]:
+        self.downloads_dir.mkdir(parents=True, exist_ok=True)
+        return {
+            "ok": True,
+            "version": f"Built-in {__version__}",
+            "client_type": "builtin",
+        }
+
+    async def add_torrent(self, url: str, category: str = "") -> str | None:
+        ext_id, title = _extract_magnet_meta(url)
+        cat_dir = self.downloads_dir / (category or "default")
+        cat_dir.mkdir(parents=True, exist_ok=True)
+        save_path = str((cat_dir / title).resolve())
+
+        entries = self.manager.load_entries()
+        existing = next((e for e in entries if e.get("external_id") == ext_id), None)
+        if existing is None:
+            existing = {
+                "external_id": ext_id,
+                "title": title,
+                "url": url,
+                "category": category,
+                "status": "queued",
+                "progress": 0.0,
+                "size_bytes": 0,
+                "eta_seconds": None,
+                "download_speed": 0,
+                "save_path": save_path,
+                "error_message": None,
+            }
+            entries.append(existing)
+            self.manager.save_entries(entries)
+        self.manager.start_job_if_needed(existing)
+        return ext_id
+
+    async def list_torrents(self, category: str | None = None) -> list[RemoteTorrent]:
+        self.manager.ensure_all_started()
+        items: list[RemoteTorrent] = []
+        for entry in self.manager.load_entries():
+            entry_cat = str(entry.get("category") or "")
+            if category and entry_cat != category:
+                continue
+            items.append(
+                RemoteTorrent(
+                    external_id=str(entry.get("external_id") or ""),
+                    title=str(entry.get("title") or "Unknown"),
+                    status=str(entry.get("status") or "queued"),
+                    progress=float(entry.get("progress") or 0.0),
+                    size_bytes=int(entry.get("size_bytes") or 0),
+                    eta_seconds=entry.get("eta_seconds"),
+                    download_speed=int(entry.get("download_speed") or 0),
+                    save_path=entry.get("save_path"),
+                    category=entry_cat,
+                    error_message=entry.get("error_message"),
+                )
+            )
+        return items
+
+    async def remove_torrent(self, external_id: str, delete_files: bool = False) -> None:
+        self.manager.cancel_job(external_id)
+        self.manager.delete_resume_data(external_id)
+        entries = self.manager.load_entries()
+        kept: list[dict[str, Any]] = []
+        for entry in entries:
+            if entry.get("external_id") == external_id:
+                if delete_files and entry.get("save_path"):
+                    p = Path(str(entry["save_path"]))
+                    if p.is_dir():
+                        shutil.rmtree(p, ignore_errors=True)
+                    elif p.is_file():
+                        p.unlink(missing_ok=True)
+                continue
+            kept.append(entry)
+        self.manager.save_entries(kept)
+
+
 def get_download_client(config: DownloadClient) -> TorrentClientProtocol:
     """Instantiate the appropriate download client wrapper."""
+    if config.client_type == "builtin":
+        return BuiltinTorrentClient(config)
     if config.client_type == "qbittorrent":
         return QBittorrentClient(config)
     if config.client_type == "transmission":

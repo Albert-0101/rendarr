@@ -2,12 +2,21 @@
 {% block content %}
 <div class="toolbar">
   <div class="toolbar-left">
-    <input class="input" id="movie-filter" type="search" placeholder="Filter movies..." style="width:240px">
-    <select class="select" id="movie-status-filter" style="width:160px">
+    <div class="jf-tabs" role="tablist" aria-label="Movies section">
+      <button type="button" class="jf-tab active" data-movie-tab="all">All Movies</button>
+      <button type="button" class="jf-tab" data-movie-tab="watch">Live Watch</button>
+    </div>
+    <input class="input" id="movie-filter" type="search" placeholder="Filter movies..." style="width:220px">
+    <select class="select" id="movie-status-filter" style="width:170px">
       <option value="all">All Statuses</option>
+      <option value="playable">Playable (Ready &amp; Live)</option>
       <option value="available">Available</option>
       <option value="missing">Missing File</option>
     </select>
+    <div class="jf-tabs" role="tablist" aria-label="View mode">
+      <button type="button" class="jf-tab active" data-view-mode="grid">Cards</button>
+      <button type="button" class="jf-tab" data-view-mode="table">Table</button>
+    </div>
   </div>
   <div class="btn-row">
     <button class="btn btn-secondary" id="btn-scan-lib">Scan Disk</button>
@@ -15,9 +24,40 @@
   </div>
 </div>
 
-<div class="panel" id="movies-container">
-  <div class="panel-pad"><div class="skeleton-row"></div></div>
+<div class="jf-player-shell" id="movie-watch-player-wrap" hidden>
+  <video id="movie-watch-video" controls playsinline></video>
+  <div class="panel-pad" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--bg-surface)">
+    <div>
+      <strong id="movie-watch-now-title">Now Playing</strong>
+      <div class="muted" id="movie-watch-now-sub" style="font-size:12.5px"></div>
+    </div>
+    <button type="button" class="btn btn-ghost btn-sm" id="btn-close-movie-watch-player">Close Player</button>
+  </div>
 </div>
+
+<div id="movies-container">
+  <div class="panel panel-pad"><div class="skeleton-row"></div></div>
+</div>
+
+<dialog class="modal modal-wide" id="movie-detail-dialog">
+  <div class="modal-header">
+    <h2 class="modal-title" id="md-title">Movie Details</h2>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('movie-detail-dialog').close()">Close</button>
+  </div>
+  <div class="modal-body" id="md-body"></div>
+</dialog>
+
+<dialog class="modal modal-wide" id="movie-player-dialog">
+  <div class="modal-header">
+    <h2 class="modal-title" id="mp-title">Watch Movie</h2>
+    <button type="button" class="btn btn-ghost btn-sm" id="mp-close">Close</button>
+  </div>
+  <div class="modal-body" style="padding:12px">
+    <div class="jf-player-shell" style="margin-bottom:0">
+      <video id="mp-video" controls playsinline></video>
+    </div>
+  </div>
+</dialog>
 
 <dialog class="modal" id="add-movie-dialog">
   <form id="add-movie-form">
@@ -38,12 +78,12 @@
       </div>
       <div class="form-grid-2">
         <div class="field">
-          <label for="m-tmdb">TMDB ID (optional)</label>
-          <input class="input" id="m-tmdb" type="number" placeholder="693134">
+          <label for="m-imdb">IMDb ID (auto-loads poster &amp; metadata)</label>
+          <input class="input" id="m-imdb" placeholder="tt15239678">
         </div>
         <div class="field">
-          <label for="m-imdb">IMDB ID (optional)</label>
-          <input class="input" id="m-imdb" placeholder="tt15239678">
+          <label for="m-tmdb">TMDB ID (optional)</label>
+          <input class="input" id="m-tmdb" type="number" placeholder="693134">
         </div>
       </div>
       <div class="field">
@@ -62,7 +102,7 @@
   </form>
 </dialog>
 
-<dialog class="modal" id="movie-releases-dialog">
+<dialog class="modal modal-wide" id="movie-releases-dialog">
   <div class="modal-header">
     <h2 class="modal-title" id="releases-modal-title">Interactive Search</h2>
     <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('movie-releases-dialog').close()">Close</button>
@@ -76,10 +116,121 @@
 (() => {
   const { api, toast, formatBytes, esc } = window.Rentarr;
   let allMovies = [];
+  let viewMode = "grid";
+  let movieTab = new URLSearchParams(window.location.search).get("tab") === "watch" ? "watch" : "all";
+
+  function isPlayableMovie(m) {
+    return Boolean(m.playable || m.has_file);
+  }
+
+  function isLiveMovie(m) {
+    return Boolean(m.is_live_download && !m.has_file);
+  }
+
+  function syncMovieTabs() {
+    document.querySelectorAll("[data-movie-tab]").forEach(b => {
+      b.classList.toggle("active", b.dataset.movieTab === movieTab);
+    });
+    const statusSelect = document.getElementById("movie-status-filter");
+    if (statusSelect) {
+      statusSelect.hidden = movieTab === "watch";
+    }
+  }
 
   async function loadMovies() {
     allMovies = await api("/api/movies");
     renderMovies();
+  }
+
+  function playInlineMovie(movie) {
+    const wrap = document.getElementById("movie-watch-player-wrap");
+    const video = document.getElementById("movie-watch-video");
+    document.getElementById("movie-watch-now-title").textContent = `${movie.title}${movie.year ? ` (${movie.year})` : ""}`;
+    document.getElementById("movie-watch-now-sub").textContent = isLiveMovie(movie) ? "Streaming active download" : "Library file";
+    wrap.hidden = false;
+    video.src = movie.stream_url || `/api/movies/${movie.id}/stream`;
+    video.play().catch(() => {});
+    wrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function closeInlinePlayer() {
+    const wrap = document.getElementById("movie-watch-player-wrap");
+    const video = document.getElementById("movie-watch-video");
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    wrap.hidden = true;
+  }
+
+  function openPlayer(movie) {
+    if (movieTab === "watch") {
+      playInlineMovie(movie);
+      return;
+    }
+    const dlg = document.getElementById("movie-player-dialog");
+    const video = document.getElementById("mp-video");
+    document.getElementById("mp-title").textContent = `${movie.title}${movie.year ? ` (${movie.year})` : ""}`;
+    video.src = movie.stream_url || `/api/movies/${movie.id}/stream`;
+    dlg.showModal();
+    video.play().catch(() => {});
+  }
+
+  function closePlayer() {
+    const dlg = document.getElementById("movie-player-dialog");
+    const video = document.getElementById("mp-video");
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    dlg.close();
+  }
+
+  function openMovieDetail(movieId) {
+    const m = allMovies.find(item => item.id === movieId);
+    if (!m) return;
+    const playable = isPlayableMovie(m);
+    const live = isLiveMovie(m);
+    document.getElementById("md-title").textContent = `${m.title}${m.year ? ` (${m.year})` : ""}`;
+    const genres = (m.genres || []).map(g => `<span class="badge badge-neutral">${esc(g)}</span>`).join(" ");
+    const subs = (m.subtitles_found || []).map(l => `<span class="badge badge-neutral">${esc(l)}</span>`).join(" ");
+    const bgStyle = m.backdrop_url || m.poster_url
+      ? `style="background-image:url('${esc(m.backdrop_url || m.poster_url)}')"`
+      : "";
+
+    document.getElementById("md-body").innerHTML = `
+      <div class="jf-hero">
+        <div class="jf-hero-backdrop" ${bgStyle}></div>
+        <div class="jf-hero-inner">
+          <div class="jf-hero-poster">
+            ${m.poster_url
+              ? `<img src="${esc(m.poster_url)}" alt="${esc(m.title)}">`
+              : `<div class="poster-fallback">${esc(m.title)}</div>`
+            }
+          </div>
+          <div>
+            <div class="btn-row" style="margin-bottom:8px">
+              ${m.has_file ? '<span class="badge badge-ok">Downloaded</span>' : (live ? '<span class="badge badge-info">Live Download</span>' : '<span class="badge badge-warn">Missing</span>')}
+              ${m.quality ? `<span class="badge badge-info">${esc(m.quality)}</span>` : ""}
+              ${m.runtime_minutes ? `<span class="badge badge-neutral">${m.runtime_minutes} min</span>` : ""}
+              ${m.imdb_id ? `<span class="badge badge-neutral mono">${esc(m.imdb_id)}</span>` : ""}
+            </div>
+            ${genres ? `<div class="btn-row" style="margin-bottom:10px">${genres}</div>` : ""}
+            <p class="muted" style="margin:0 0 12px;line-height:1.55">${esc(m.overview || "No overview available.")}</p>
+            <div class="dim" style="font-size:12px;margin-bottom:14px">
+              ${m.file_size_bytes ? `Size: ${formatBytes(m.file_size_bytes)}` : (live ? "Downloading now — live streaming available" : "Not yet downloaded")}
+              ${m.file_path ? ` · <span class="mono">${esc(m.file_path)}</span>` : ""}
+              ${subs ? `<div style="margin-top:6px">Subtitles: ${subs}</div>` : ""}
+            </div>
+            <div class="btn-row">
+              ${playable ? `<button class="btn btn-primary btn-sm" data-watch-movie="${m.id}">${live ? "Watch Live" : "Watch Now"}</button>` : ""}
+              <button class="btn btn-secondary btn-sm" data-search-movie="${m.id}" data-title="${esc(m.title)}" data-year="${m.year || ""}">Search Releases</button>
+              <button class="btn btn-secondary btn-sm" data-toggle-monitored="${m.id}" data-val="${!m.monitored}">${m.monitored ? "Unmonitor" : "Monitor"}</button>
+              <button class="btn btn-danger btn-sm" data-del-movie="${m.id}">Delete</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    document.getElementById("movie-detail-dialog").showModal();
   }
 
   function renderMovies() {
@@ -87,6 +238,8 @@
     const st = document.getElementById("movie-status-filter").value;
     const rows = allMovies.filter(m => {
       if (q && !m.title.toLowerCase().includes(q)) return false;
+      if (movieTab === "watch") return isPlayableMovie(m);
+      if (st === "playable" && !isPlayableMovie(m)) return false;
       if (st === "available" && !m.has_file) return false;
       if (st === "missing" && m.has_file) return false;
       return true;
@@ -94,36 +247,105 @@
 
     const el = document.getElementById("movies-container");
     if (!rows.length) {
-      el.innerHTML = `<div class="empty-state"><h3>No movies match</h3><p>Add a movie manually or browse <a href="/discover" style="color:var(--accent)">Discover</a> to import from TMDB.</p></div>`;
+      el.innerHTML = movieTab === "watch"
+        ? `<div class="panel empty-state"><h3>No playable movies yet</h3><p>Download or import a movie to stream it live or from your library here.</p></div>`
+        : `<div class="panel empty-state"><h3>No movies match</h3><p>Add a movie manually or browse <a href="/discover" style="color:var(--accent)">Discover</a> to import from IMDb.</p></div>`;
       return;
     }
 
-    el.innerHTML = `<div class="table-wrap"><table>
-      <thead><tr><th>Title</th><th>Year</th><th>Monitored</th><th>Status</th><th>Quality</th><th>Size</th><th>Subtitles</th><th>Actions</th></tr></thead>
-      <tbody>
-        ${rows.map(m => `
-          <tr>
-            <td><strong>${esc(m.title)}</strong></td>
-            <td class="tabular muted">${m.year || "—"}</td>
-            <td><button class="btn btn-sm ${m.monitored ? 'btn-secondary' : 'btn-ghost'}" data-toggle-monitored="${m.id}" data-val="${!m.monitored}">${m.monitored ? "Monitored" : "Unmonitored"}</button></td>
-            <td>${m.has_file ? '<span class="badge badge-ok">Downloaded</span>' : '<span class="badge badge-warn">Missing</span>'}</td>
-            <td class="muted">${esc(m.quality || "—")}</td>
-            <td class="tabular muted">${m.file_size_bytes ? formatBytes(m.file_size_bytes) : "—"}</td>
-            <td>${(m.subtitles_found || []).map(l => `<span class="badge badge-neutral">${esc(l)}</span>`).join(" ") || '<span class="dim">None</span>'}</td>
-            <td class="btn-row">
+    if (viewMode === "table") {
+      el.innerHTML = `<div class="panel"><div class="table-wrap"><table>
+        <thead><tr><th>Title</th><th>Year</th><th>Monitored</th><th>Status</th><th>Quality</th><th>Size</th><th>Actions</th></tr></thead>
+        <tbody>
+          ${rows.map(m => {
+            const playable = isPlayableMovie(m);
+            const live = isLiveMovie(m);
+            return `
+            <tr>
+              <td><button type="button" class="btn btn-ghost btn-sm" style="padding:0;height:auto;color:var(--accent);font-weight:600" data-open-movie="${m.id}">${esc(m.title)}</button></td>
+              <td class="tabular muted">${m.year || "—"}</td>
+              <td><button class="btn btn-sm ${m.monitored ? 'btn-secondary' : 'btn-ghost'}" data-toggle-monitored="${m.id}" data-val="${!m.monitored}">${m.monitored ? "Monitored" : "Unmonitored"}</button></td>
+              <td>${m.has_file ? '<span class="badge badge-ok">Downloaded</span>' : (live ? '<span class="badge badge-info">Live Download</span>' : '<span class="badge badge-warn">Missing</span>')}</td>
+              <td class="muted">${esc(m.quality || "—")}</td>
+              <td class="tabular muted">${m.file_size_bytes ? formatBytes(m.file_size_bytes) : "—"}</td>
+              <td class="btn-row">
+                ${playable ? `<button class="btn btn-primary btn-sm" data-watch-movie="${m.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
+                <button class="btn btn-secondary btn-sm" data-search-movie="${m.id}" data-title="${esc(m.title)}" data-year="${m.year || ""}">Search</button>
+                <button class="btn btn-danger btn-sm" data-del-movie="${m.id}">Delete</button>
+              </td>
+            </tr>
+          `;}).join("")}
+        </tbody>
+      </table></div></div>`;
+      return;
+    }
+
+    el.innerHTML = `<div class="media-grid">
+      ${rows.map(m => {
+        const playable = isPlayableMovie(m);
+        const live = isLiveMovie(m);
+        const badgeCls = m.has_file ? "badge-ok" : (live ? "badge-info" : "badge-warn");
+        const badgeLabel = m.has_file ? (movieTab === "watch" ? "Ready" : "Available") : (live ? "Live" : "Missing");
+        const cardAttr = movieTab === "watch"
+          ? `data-watch-movie="${m.id}" aria-label="Watch ${esc(m.title)}"`
+          : `data-open-movie="${m.id}" aria-label="View metadata for ${esc(m.title)}"`;
+        return `
+        <article class="media-tile jf-card" tabindex="0" role="button" ${cardAttr}>
+          <div class="poster-box">
+            <span class="badge jf-badge-tl ${badgeCls}">${badgeLabel}</span>
+            ${m.quality ? `<span class="badge badge-neutral jf-badge-tr">${esc(m.quality)}</span>` : ""}
+            ${m.poster_url
+              ? `<img src="${esc(m.poster_url)}" alt="${esc(m.title)}" loading="lazy">`
+              : `<div class="poster-fallback">${esc(m.title)}</div>`
+            }
+            ${playable ? `
+              <div class="jf-play-overlay">
+                <button type="button" class="jf-play-btn" aria-label="Watch ${esc(m.title)}" data-watch-movie="${m.id}">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                </button>
+              </div>
+            ` : ""}
+          </div>
+          <div class="tile-body">
+            <h3 class="tile-title">${esc(m.title)}</h3>
+            <div class="tile-meta">${m.year || "Movie"}${m.runtime_minutes ? ` · ${m.runtime_minutes}m` : ""}${m.imdb_id ? ` · ${esc(m.imdb_id)}` : ""}</div>
+            <div class="tile-actions">
+              ${playable ? `<button class="btn btn-primary btn-sm" data-watch-movie="${m.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
               <button class="btn btn-secondary btn-sm" data-search-movie="${m.id}" data-title="${esc(m.title)}" data-year="${m.year || ""}">Search</button>
-              <button class="btn btn-danger btn-sm" data-del-movie="${m.id}">Delete</button>
-            </td>
-          </tr>
-        `).join("")}
-      </tbody>
-    </table></div>`;
+            </div>
+          </div>
+        </article>
+      `;}).join("")}
+    </div>`;
   }
+
+  document.querySelectorAll("[data-movie-tab]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      movieTab = btn.dataset.movieTab;
+      syncMovieTabs();
+      if (movieTab !== "watch") closeInlinePlayer();
+      renderMovies();
+    });
+  });
+
+  document.querySelectorAll("[data-view-mode]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      viewMode = btn.dataset.viewMode;
+      document.querySelectorAll("[data-view-mode]").forEach(b => b.classList.toggle("active", b === btn));
+      renderMovies();
+    });
+  });
 
   document.getElementById("movie-filter").addEventListener("input", renderMovies);
   document.getElementById("movie-status-filter").addEventListener("change", renderMovies);
   document.getElementById("btn-open-add-movie").addEventListener("click", () => {
     document.getElementById("add-movie-dialog").showModal();
+  });
+  document.getElementById("mp-close").addEventListener("click", closePlayer);
+  document.getElementById("btn-close-movie-watch-player").addEventListener("click", closeInlinePlayer);
+  document.getElementById("movie-player-dialog").addEventListener("cancel", (e) => {
+    e.preventDefault();
+    closePlayer();
   });
 
   document.getElementById("btn-scan-lib").addEventListener("click", async () => {
@@ -136,6 +358,7 @@
     e.preventDefault();
     try {
       const tmdbVal = document.getElementById("m-tmdb").value.trim();
+      const imdbVal = document.getElementById("m-imdb").value.trim();
       const yearVal = document.getElementById("m-year").value.trim();
       await api("/api/movies", {
         method: "POST",
@@ -143,7 +366,7 @@
           title: document.getElementById("m-title").value.trim(),
           year: yearVal ? Number(yearVal) : null,
           tmdb_id: tmdbVal ? Number(tmdbVal) : null,
-          imdb_id: document.getElementById("m-imdb").value.trim() || null,
+          imdb_id: imdbVal || null,
           overview: document.getElementById("m-overview").value.trim(),
           monitored: document.getElementById("m-monitored").checked,
           search_on_add: document.getElementById("m-search").checked,
@@ -158,20 +381,47 @@
     }
   });
 
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      const card = e.target.closest("[data-open-movie], article[data-watch-movie]");
+      if (card && !e.target.closest("button")) {
+        e.preventDefault();
+        card.click();
+      }
+    }
+  });
+
   document.addEventListener("click", async (e) => {
+    const watchBtn = e.target.closest("[data-watch-movie]");
+    if (watchBtn) {
+      e.stopPropagation();
+      const movie = allMovies.find(m => m.id === Number(watchBtn.dataset.watchMovie));
+      if (movie) {
+        document.getElementById("movie-detail-dialog").close();
+        openPlayer(movie);
+      }
+      return;
+    }
+
     const toggle = e.target.closest("[data-toggle-monitored]");
     if (toggle) {
+      e.stopPropagation();
       await api(`/api/movies/${toggle.dataset.toggleMonitored}`, {
         method: "PATCH",
         body: JSON.stringify({ monitored: toggle.dataset.val === "true" }),
       });
-      loadMovies();
+      await loadMovies();
+      if (document.getElementById("movie-detail-dialog").open) {
+        openMovieDetail(Number(toggle.dataset.toggleMonitored));
+      }
       return;
     }
 
     const del = e.target.closest("[data-del-movie]");
     if (del) {
+      e.stopPropagation();
       await api(`/api/movies/${del.dataset.delMovie}`, { method: "DELETE" });
+      document.getElementById("movie-detail-dialog").close();
       toast("Movie removed");
       loadMovies();
       return;
@@ -179,6 +429,7 @@
 
     const searchBtn = e.target.closest("[data-search-movie]");
     if (searchBtn) {
+      e.stopPropagation();
       const id = Number(searchBtn.dataset.searchMovie);
       const q = `${searchBtn.dataset.title} ${searchBtn.dataset.year}`.trim();
       const dlg = document.getElementById("movie-releases-dialog");
@@ -189,7 +440,7 @@
       try {
         const releases = await api(`/api/indexers/search?q=${encodeURIComponent(q)}&media_type=movie`);
         if (!releases.length) {
-          body.innerHTML = `<div class="empty-state"><h3>No releases found</h3><p>Check that at least one Torznab/Newznab indexer is enabled in <a href="/indexers" style="color:var(--accent)">Indexers</a>.</p></div>`;
+          body.innerHTML = `<div class="empty-state"><h3>No releases found</h3><p>Check that at least one enabled indexer matches in <a href="/indexers" style="color:var(--accent)">Indexers</a>.</p></div>`;
           return;
         }
         body.innerHTML = `<table><thead><tr><th>Release</th><th>Indexer</th><th>Quality</th><th>Seeds</th><th>Size</th><th></th></tr></thead><tbody>${
@@ -226,10 +477,19 @@
       } catch (err) {
         body.innerHTML = `<p class="muted">${esc(err.message)}</p>`;
       }
+      return;
+    }
+
+    const openCard = e.target.closest("[data-open-movie]");
+    if (openCard) {
+      openMovieDetail(Number(openCard.dataset.openMovie));
     }
   });
 
-  document.addEventListener("DOMContentLoaded", loadMovies);
+  document.addEventListener("DOMContentLoaded", () => {
+    syncMovieTabs();
+    loadMovies();
+  });
 })();
 </script>
 {% endblock %}

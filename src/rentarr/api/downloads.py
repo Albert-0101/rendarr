@@ -80,9 +80,9 @@ async def delete_queue_item(
     item = await session.get(DownloadQueueItem, item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Queue item not found")
-    if remove_from_client and item.download_client_id and item.external_id:
+    if item.download_client_id and item.external_id:
         cfg = await session.get(DownloadClient, item.download_client_id)
-        if cfg:
+        if cfg and (remove_from_client or cfg.client_type == "builtin"):
             try:
                 await get_download_client(cfg).remove_torrent(item.external_id, delete_files=delete_files)
             except Exception:

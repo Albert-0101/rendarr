@@ -152,12 +152,20 @@ async def approve_request(session: AsyncSession, req: MediaRequest, notes: str |
             existing = (
                 await session.execute(select(Movie).where(Movie.tmdb_id == req.tmdb_id))
             ).scalar_one_or_none()
+        elif req.imdb_id:
+            existing = (
+                await session.execute(select(Movie).where(Movie.imdb_id == req.imdb_id))
+            ).scalar_one_or_none()
         if existing is None:
-            details = await meta.get_movie_details(req.tmdb_id) if req.tmdb_id else None
+            details = (
+                await meta.get_movie_details(tmdb_id=req.tmdb_id, imdb_id=req.imdb_id, title=req.title)
+                if (req.tmdb_id or req.imdb_id)
+                else None
+            )
             qp_id, sp_id, rf_id = await _default_profile_ids(session, "movie")
             existing = Movie(
                 tmdb_id=req.tmdb_id,
-                imdb_id=details.imdb_id if details else None,
+                imdb_id=details.imdb_id if details else req.imdb_id,
                 title=details.title if details else req.title,
                 year=details.year if details else req.year,
                 overview=details.overview if details else req.overview,
@@ -193,13 +201,21 @@ async def approve_request(session: AsyncSession, req: MediaRequest, notes: str |
             existing_series = (
                 await session.execute(select(Series).where(Series.tmdb_id == req.tmdb_id))
             ).scalar_one_or_none()
+        elif req.imdb_id:
+            existing_series = (
+                await session.execute(select(Series).where(Series.imdb_id == req.imdb_id))
+            ).scalar_one_or_none()
         if existing_series is None:
-            details = await meta.get_series_details(req.tmdb_id) if req.tmdb_id else None
+            details = (
+                await meta.get_series_details(tmdb_id=req.tmdb_id, imdb_id=req.imdb_id, title=req.title)
+                if (req.tmdb_id or req.imdb_id)
+                else None
+            )
             qp_id, sp_id, rf_id = await _default_profile_ids(session, "series")
             existing_series = Series(
                 tmdb_id=req.tmdb_id,
                 tvdb_id=details.tvdb_id if details else None,
-                imdb_id=details.imdb_id if details else None,
+                imdb_id=details.imdb_id if details else req.imdb_id,
                 title=details.title if details else req.title,
                 year=details.year if details else req.year,
                 overview=details.overview if details else req.overview,

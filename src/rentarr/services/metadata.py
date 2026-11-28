@@ -1,17 +1,25 @@
-"""Metadata discovery and lookup service (TMDB primary + TVMaze zero-key fallback)."""
+"""Metadata discovery and lookup service (TMDB primary + iTunes/TVMaze zero-key fallback)."""
 
 from __future__ import annotations
 
+import asyncio
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
 TMDB_BASE = "https://api.themoviedb.org/3"
 TMDB_IMG_W500 = "https://image.tmdb.org/t/p/w500"
 TMDB_IMG_ORIG = "https://image.tmdb.org/t/p/original"
+IMDB_SUGGEST_BASE = "https://v3.sg.media-imdb.com/suggestion"
+CINEMETA_BASE = "https://v3-cinemeta.strem.io"
+METAHUB_POSTER = "https://images.metahub.space/poster/medium"
 TVMAZE_BASE = "https://api.tvmaze.com"
+ITUNES_SEARCH_URL = "https://itunes.apple.com/search"
+ITUNES_TOP_MOVIES_URL = "https://itunes.apple.com/us/rss/topmovies/limit=25/json"
 
 
 @dataclass(slots=True)
@@ -77,13 +85,163 @@ def _parse_date(date_str: str | None) -> date | None:
 def _strip_html(text: str | None) -> str:
     if not text:
         return ""
-    import re
-
     return re.sub(r"<[^>]+>", "", text).strip()
 
 
+def _normalize_media_type(media_type: str | None) -> str:
+    """Normalize media type filters to 'all', 'movie', or 'series'."""
+    val = (media_type or "all").strip().lower()
+    if val in {"all", "multi", ""}:
+        return "all"
+    if val in {"movie", "movies"}:
+        return "movie"
+    if val in {"series", "tv", "show", "shows"}:
+        return "series"
+    return "all"
+
+
+def _filter_by_media_type(items: list[dict[str, Any]], kind: str) -> list[dict[str, Any]]:
+    if kind in {"movie", "series"}:
+        return [item for item in items if item.get("media_type") == kind]
+    return items
+
+
+def _interleave_items(
+    movies: list[dict[str, Any]],
+    series: list[dict[str, Any]],
+    limit: int = 24,
+) -> list[dict[str, Any]]:
+    """Interleave movie and series items so 'all' discovery shows a balanced mix."""
+    combined: list[dict[str, Any]] = []
+    max_len = max(len(movies), len(series), 0)
+    for idx in range(max_len):
+        if idx < len(movies):
+            combined.append(movies[idx])
+        if idx < len(series):
+            combined.append(series[idx])
+        if len(combined) >= limit:
+            break
+    return combined[:limit]
+
+
+def _upscale_itunes_artwork(url: str | None) -> str | None:
+    if not url:
+        return None
+    return re.sub(r"/\d+x\d+bb\b", "/600x600bb", url)
+
+
+def _tmdb_row_to_dict(row: dict[str, Any], default_kind: str) -> dict[str, Any] | None:
+    kind = row.get("media_type") or default_kind
+    if kind not in {"movie", "tv"}:
+        return None
+    is_movie = kind == "movie"
+    date_str = row.get("release_date") if is_movie else row.get("first_air_date")
+    return MetadataItem(
+        media_type="movie" if is_movie else "series",
+        tmdb_id=row.get("id"),
+        title=row.get("title") if is_movie else row.get("name", ""),
+        year=_parse_year(date_str),
+        overview=row.get("overview") or "",
+        poster_url=f"{TMDB_IMG_W500}{row['poster_path']}" if row.get("poster_path") else None,
+        backdrop_url=f"{TMDB_IMG_ORIG}{row['backdrop_path']}" if row.get("backdrop_path") else None,
+        released_date=_parse_date(date_str),
+        vote_average=row.get("vote_average"),
+    ).to_dict()
+
+
+def _tvmaze_show_to_dict(show: dict[str, Any]) -> dict[str, Any]:
+    ext = show.get("externals") or {}
+    img = show.get("image") or {}
+    premiered = show.get("premiered")
+    network = (show.get("network") or show.get("webChannel") or {}).get("name")
+    return MetadataItem(
+        media_type="series",
+        tvdb_id=ext.get("thetvdb"),
+        imdb_id=ext.get("imdb"),
+        title=show.get("name") or "",
+        year=_parse_year(premiered),
+        overview=_strip_html(show.get("summary")),
+        status=(show.get("status") or "continuing").lower(),
+        network=network,
+        genres=show.get("genres") or [],
+        poster_url=img.get("medium") or img.get("original"),
+        backdrop_url=img.get("original"),
+        released_date=_parse_date(premiered),
+        vote_average=(show.get("rating") or {}).get("average"),
+    ).to_dict()
+
+
+def _parse_runtime(raw: Any) -> int | None:
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, str):
+        m = re.search(r"(\d+)", raw)
+        if m:
+            return int(m.group(1))
+    return None
+
+
+def _imdb_poster_fallback(imdb_id: str | None) -> str | None:
+    if imdb_id and imdb_id.startswith("tt"):
+        return f"{METAHUB_POSTER}/{imdb_id}/img"
+    return None
+
+
+def _cinemeta_row_to_dict(row: dict[str, Any], default_type: str) -> dict[str, Any]:
+    raw_id = str(row.get("imdb_id") or row.get("id") or "")
+    imdb_id = raw_id if raw_id.startswith("tt") else None
+    kind = "movie" if (row.get("type") or default_type) == "movie" else "series"
+    rel_info = str(row.get("releaseInfo") or row.get("year") or "")
+    rating_raw = row.get("imdbRating")
+    try:
+        rating = float(rating_raw) if rating_raw not in (None, "") else None
+    except (TypeError, ValueError):
+        rating = None
+    poster = row.get("poster") or _imdb_poster_fallback(imdb_id)
+    return MetadataItem(
+        media_type=kind,
+        imdb_id=imdb_id,
+        title=row.get("name") or row.get("title") or "",
+        year=_parse_year(rel_info),
+        overview=row.get("description") or "",
+        runtime_minutes=_parse_runtime(row.get("runtime")),
+        genres=row.get("genres") or row.get("genre") or [],
+        poster_url=poster,
+        backdrop_url=row.get("background") or poster,
+        released_date=_parse_date(row.get("released")),
+        vote_average=rating,
+    ).to_dict()
+
+
+def _imdb_suggest_row_to_dict(row: dict[str, Any]) -> dict[str, Any] | None:
+    imdb_id = str(row.get("id") or "")
+    if not imdb_id.startswith("tt"):
+        return None
+    q_type = str(row.get("q") or row.get("qid") or "").lower()
+    if any(tok in q_type for tok in ("series", "tv mini", "tv special", "tvseries", "tvminiseries")):
+        media_type = "series"
+    elif any(tok in q_type for tok in ("feature", "movie", "video", "tv movie", "tvmovie", "short")):
+        media_type = "movie"
+    else:
+        return None
+    img = row.get("i") or {}
+    poster = img.get("imageUrl") if isinstance(img, dict) else None
+    if not poster:
+        poster = _imdb_poster_fallback(imdb_id)
+    year_val = row.get("y")
+    return MetadataItem(
+        media_type=media_type,
+        imdb_id=imdb_id,
+        title=str(row.get("l") or ""),
+        year=int(year_val) if isinstance(year_val, int) else None,
+        overview=str(row.get("s") or ""),
+        poster_url=poster,
+        backdrop_url=poster,
+    ).to_dict()
+
+
 class MetadataService:
-    """Queries TMDB (when key is configured) with TVMaze fallback for TV discovery."""
+    """Queries IMDb (primary zero-key) or TMDB (when key configured), with iTunes/TVMaze fallbacks."""
 
     def __init__(self, tmdb_api_key: str = "", timeout: float = 12.0) -> None:
         self.tmdb_api_key = tmdb_api_key.strip()
@@ -94,119 +252,358 @@ class MetadataService:
         if not query:
             return []
 
+        kind = _normalize_media_type(media_type)
         if self.tmdb_api_key:
             try:
-                return await self._tmdb_search(query, media_type)
+                items = await self._tmdb_search(query, kind)
+                return _filter_by_media_type(items, kind)
             except httpx.HTTPError:
                 pass
 
-        if media_type in {"multi", "series", "tv"}:
-            try:
-                return await self._tvmaze_search(query)
-            except httpx.HTTPError:
-                return []
-        return []
+        imdb_items = await self._safe_imdb_search(query, kind)
+        if imdb_items:
+            return _filter_by_media_type(imdb_items, kind)
+
+        if kind == "movie":
+            return await self._safe_itunes_movie_search(query)
+        if kind == "series":
+            return await self._safe_tvmaze_search(query)
+
+        movies_res, series_res = await asyncio.gather(
+            self._safe_itunes_movie_search(query),
+            self._safe_tvmaze_search(query),
+        )
+        return _interleave_items(movies_res, series_res, limit=24)
 
     async def discover(self, media_type: str = "all", category: str = "trending") -> list[dict[str, Any]]:
+        kind = _normalize_media_type(media_type)
         if self.tmdb_api_key:
             try:
-                return await self._tmdb_discover(media_type, category)
+                items = await self._tmdb_discover(kind, category)
+                return _filter_by_media_type(items, kind)
             except httpx.HTTPError:
                 pass
 
-        # Zero-key fallback using TVMaze schedule/shows
+        imdb_items = await self._safe_imdb_discover(kind)
+        if imdb_items:
+            return _filter_by_media_type(imdb_items, kind)
+
+        if kind == "movie":
+            return await self._safe_itunes_movie_discover()
+        if kind == "series":
+            return await self._safe_tvmaze_discover()
+
+        movies_res, series_res = await asyncio.gather(
+            self._safe_itunes_movie_discover(),
+            self._safe_tvmaze_discover(),
+        )
+        return _interleave_items(movies_res, series_res, limit=24)
+
+    async def get_movie_details(
+        self,
+        tmdb_id: int | None = None,
+        *,
+        imdb_id: str | None = None,
+        title: str | None = None,
+    ) -> MetadataItem | None:
+        if tmdb_id and self.tmdb_api_key:
+            try:
+                async with httpx.AsyncClient(timeout=self.timeout) as client:
+                    resp = await client.get(
+                        f"{TMDB_BASE}/movie/{tmdb_id}",
+                        params={"api_key": self.tmdb_api_key, "append_to_response": "external_ids"},
+                    )
+                    resp.raise_for_status()
+                    data = resp.json()
+
+                release_str = data.get("release_date")
+                return MetadataItem(
+                    media_type="movie",
+                    tmdb_id=data.get("id"),
+                    imdb_id=(data.get("external_ids") or {}).get("imdb_id") or data.get("imdb_id"),
+                    title=data.get("title") or "Untitled",
+                    original_title=data.get("original_title"),
+                    year=_parse_year(release_str),
+                    overview=data.get("overview") or "",
+                    status=(data.get("status") or "released").lower(),
+                    runtime_minutes=data.get("runtime"),
+                    genres=[g["name"] for g in data.get("genres", []) if g.get("name")],
+                    poster_url=f"{TMDB_IMG_W500}{data['poster_path']}" if data.get("poster_path") else None,
+                    backdrop_url=(
+                        f"{TMDB_IMG_ORIG}{data['backdrop_path']}" if data.get("backdrop_path") else None
+                    ),
+                    released_date=_parse_date(release_str),
+                    vote_average=data.get("vote_average"),
+                )
+            except httpx.HTTPError:
+                pass
+
+        resolved_imdb = imdb_id
+        if not resolved_imdb and title:
+            matches = await self._safe_imdb_suggest(title, "movie")
+            if matches:
+                resolved_imdb = matches[0].get("imdb_id")
+        if resolved_imdb:
+            return await self._imdb_movie_details(resolved_imdb)
+        return None
+
+    async def get_series_details(
+        self,
+        tmdb_id: int | None = None,
+        *,
+        imdb_id: str | None = None,
+        title: str | None = None,
+    ) -> MetadataItem | None:
+        if tmdb_id and self.tmdb_api_key:
+            try:
+                async with httpx.AsyncClient(timeout=self.timeout) as client:
+                    resp = await client.get(
+                        f"{TMDB_BASE}/tv/{tmdb_id}",
+                        params={"api_key": self.tmdb_api_key, "append_to_response": "external_ids"},
+                    )
+                    resp.raise_for_status()
+                    data = resp.json()
+
+                    episodes: list[dict[str, Any]] = []
+                    for season in data.get("seasons", []):
+                        season_num = season.get("season_number")
+                        if season_num is None or season_num < 1:
+                            continue
+                        s_resp = await client.get(
+                            f"{TMDB_BASE}/tv/{tmdb_id}/season/{season_num}",
+                            params={"api_key": self.tmdb_api_key},
+                        )
+                        if s_resp.status_code == 200:
+                            s_data = s_resp.json()
+                            for ep in s_data.get("episodes", []):
+                                episodes.append(
+                                    {
+                                        "season_number": season_num,
+                                        "episode_number": ep.get("episode_number", 1),
+                                        "title": ep.get("name") or "TBA",
+                                        "overview": ep.get("overview") or "",
+                                        "air_date": _parse_date(ep.get("air_date")),
+                                        "monitored": True,
+                                    }
+                                )
+
+                ext = data.get("external_ids") or {}
+                first_air = data.get("first_air_date")
+                networks = data.get("networks") or []
+                return MetadataItem(
+                    media_type="series",
+                    tmdb_id=data.get("id"),
+                    tvdb_id=ext.get("tvdb_id"),
+                    imdb_id=ext.get("imdb_id"),
+                    title=data.get("name") or "Untitled Series",
+                    original_title=data.get("original_name"),
+                    year=_parse_year(first_air),
+                    overview=data.get("overview") or "",
+                    status=(data.get("status") or "continuing").lower(),
+                    network=networks[0].get("name") if networks else None,
+                    genres=[g["name"] for g in data.get("genres", []) if g.get("name")],
+                    poster_url=f"{TMDB_IMG_W500}{data['poster_path']}" if data.get("poster_path") else None,
+                    backdrop_url=(
+                        f"{TMDB_IMG_ORIG}{data['backdrop_path']}" if data.get("backdrop_path") else None
+                    ),
+                    released_date=_parse_date(first_air),
+                    vote_average=data.get("vote_average"),
+                    episodes=episodes,
+                )
+            except httpx.HTTPError:
+                pass
+
+        resolved_imdb = imdb_id
+        if not resolved_imdb and title:
+            matches = await self._safe_imdb_suggest(title, "series")
+            if matches:
+                resolved_imdb = matches[0].get("imdb_id")
+        if resolved_imdb:
+            return await self._imdb_series_details(resolved_imdb)
+        return None
+
+    async def _safe_imdb_suggest(self, query: str, kind: str) -> list[dict[str, Any]]:
+        clean = query.strip()
+        if not clean:
+            return []
+        first = clean[0].lower() if clean[0].isalnum() else "x"
+        url = f"{IMDB_SUGGEST_BASE}/{first}/{quote(clean)}.json"
         try:
-            return await self._tvmaze_discover()
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                resp = await client.get(url)
+                resp.raise_for_status()
+                rows = resp.json().get("d") or []
         except httpx.HTTPError:
             return []
 
-    async def get_movie_details(self, tmdb_id: int) -> MetadataItem | None:
-        if not self.tmdb_api_key:
-            return None
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            resp = await client.get(
-                f"{TMDB_BASE}/movie/{tmdb_id}",
-                params={"api_key": self.tmdb_api_key, "append_to_response": "external_ids"},
-            )
-            resp.raise_for_status()
-            data = resp.json()
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            parsed = _imdb_suggest_row_to_dict(row)
+            if parsed is not None:
+                items.append(parsed)
+        return _filter_by_media_type(items, kind)[:24]
 
-        release_str = data.get("release_date")
-        return MetadataItem(
-            media_type="movie",
-            tmdb_id=data.get("id"),
-            imdb_id=(data.get("external_ids") or {}).get("imdb_id") or data.get("imdb_id"),
-            title=data.get("title") or "Untitled",
-            original_title=data.get("original_title"),
-            year=_parse_year(release_str),
-            overview=data.get("overview") or "",
-            status=(data.get("status") or "released").lower(),
-            runtime_minutes=data.get("runtime"),
-            genres=[g["name"] for g in data.get("genres", []) if g.get("name")],
-            poster_url=f"{TMDB_IMG_W500}{data['poster_path']}" if data.get("poster_path") else None,
-            backdrop_url=f"{TMDB_IMG_ORIG}{data['backdrop_path']}" if data.get("backdrop_path") else None,
-            released_date=_parse_date(release_str),
-            vote_average=data.get("vote_average"),
+    async def _safe_cinemeta_catalog(self, catalog_kind: str, query: str = "") -> list[dict[str, Any]]:
+        path = (
+            f"{CINEMETA_BASE}/catalog/{catalog_kind}/top/search={quote(query)}.json"
+            if query
+            else f"{CINEMETA_BASE}/catalog/{catalog_kind}/top.json"
         )
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                resp = await client.get(path)
+                resp.raise_for_status()
+                metas = resp.json().get("metas") or []
+        except httpx.HTTPError:
+            return []
+        return [_cinemeta_row_to_dict(row, catalog_kind) for row in metas[:20]]
 
-    async def get_series_details(self, tmdb_id: int) -> MetadataItem | None:
-        if not self.tmdb_api_key:
-            return None
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            resp = await client.get(
-                f"{TMDB_BASE}/tv/{tmdb_id}",
-                params={"api_key": self.tmdb_api_key, "append_to_response": "external_ids"},
-            )
-            resp.raise_for_status()
-            data = resp.json()
+    async def _safe_imdb_search(self, query: str, kind: str) -> list[dict[str, Any]]:
+        suggest_items = await self._safe_imdb_suggest(query, kind)
+        if suggest_items:
+            return suggest_items
+        if kind == "movie":
+            return await self._safe_cinemeta_catalog("movie", query)
+        if kind == "series":
+            return await self._safe_cinemeta_catalog("series", query)
+        movies, series = await asyncio.gather(
+            self._safe_cinemeta_catalog("movie", query),
+            self._safe_cinemeta_catalog("series", query),
+        )
+        return _interleave_items(movies, series, limit=24)
 
-            episodes: list[dict[str, Any]] = []
-            for season in data.get("seasons", []):
-                season_num = season.get("season_number")
-                if season_num is None or season_num < 1:
-                    continue
-                s_resp = await client.get(
-                    f"{TMDB_BASE}/tv/{tmdb_id}/season/{season_num}",
-                    params={"api_key": self.tmdb_api_key},
+    async def _safe_imdb_discover(self, kind: str) -> list[dict[str, Any]]:
+        if kind == "movie":
+            return await self._safe_cinemeta_catalog("movie")
+        if kind == "series":
+            return await self._safe_cinemeta_catalog("series")
+        movies, series = await asyncio.gather(
+            self._safe_cinemeta_catalog("movie"),
+            self._safe_cinemeta_catalog("series"),
+        )
+        return _interleave_items(movies, series, limit=24)
+
+    async def _imdb_movie_details(self, imdb_id: str) -> MetadataItem | None:
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                resp = await client.get(f"{CINEMETA_BASE}/meta/movie/{quote(imdb_id)}.json")
+                resp.raise_for_status()
+                meta = resp.json().get("meta")
+            if isinstance(meta, dict) and meta.get("name"):
+                parsed = _cinemeta_row_to_dict(meta, "movie")
+                return MetadataItem(
+                    media_type="movie",
+                    imdb_id=parsed.get("imdb_id") or imdb_id,
+                    title=parsed["title"],
+                    year=parsed.get("year"),
+                    overview=parsed.get("overview") or "",
+                    runtime_minutes=parsed.get("runtime_minutes"),
+                    genres=parsed.get("genres") or [],
+                    poster_url=parsed.get("poster_url"),
+                    backdrop_url=parsed.get("backdrop_url"),
+                    released_date=_parse_date(parsed.get("released_date")),
+                    vote_average=parsed.get("vote_average"),
                 )
-                if s_resp.status_code == 200:
-                    s_data = s_resp.json()
-                    for ep in s_data.get("episodes", []):
-                        episodes.append(
-                            {
-                                "season_number": season_num,
-                                "episode_number": ep.get("episode_number", 1),
-                                "title": ep.get("name") or "TBA",
-                                "overview": ep.get("overview") or "",
-                                "air_date": _parse_date(ep.get("air_date")),
-                                "monitored": True,
-                            }
-                        )
+        except httpx.HTTPError:
+            pass
+        return None
 
-        ext = data.get("external_ids") or {}
-        first_air = data.get("first_air_date")
-        networks = data.get("networks") or []
+    async def _imdb_series_details(self, imdb_id: str) -> MetadataItem | None:
+        meta: dict[str, Any] = {}
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                resp = await client.get(f"{CINEMETA_BASE}/meta/series/{quote(imdb_id)}.json")
+                resp.raise_for_status()
+                raw_meta = resp.json().get("meta")
+                if isinstance(raw_meta, dict):
+                    meta = raw_meta
+        except httpx.HTTPError:
+            meta = {}
+
+        episodes: list[dict[str, Any]] = []
+        for ep in meta.get("videos") or []:
+            season_num = ep.get("season")
+            ep_num = ep.get("episode")
+            if season_num is None or ep_num is None:
+                continue
+            try:
+                s_int = int(season_num)
+                e_int = int(ep_num)
+            except (TypeError, ValueError):
+                continue
+            if s_int < 1 or e_int < 0:
+                continue
+            episodes.append(
+                {
+                    "season_number": s_int,
+                    "episode_number": e_int,
+                    "title": ep.get("title") or ep.get("name") or "TBA",
+                    "overview": ep.get("overview") or "",
+                    "air_date": _parse_date(ep.get("released")),
+                    "monitored": True,
+                }
+            )
+
+        # Fallback to TVMaze episode lookup by IMDb ID if Cinemeta has no videos
+        if not episodes:
+            episodes = await self._tvmaze_episodes_by_imdb(imdb_id)
+
+        if not meta and not episodes:
+            return None
+
+        parsed = _cinemeta_row_to_dict(meta, "series") if meta else {}
+        episodes.sort(key=lambda e: (e["season_number"], e["episode_number"]))
         return MetadataItem(
             media_type="series",
-            tmdb_id=data.get("id"),
-            tvdb_id=ext.get("tvdb_id"),
-            imdb_id=ext.get("imdb_id"),
-            title=data.get("name") or "Untitled Series",
-            original_title=data.get("original_name"),
-            year=_parse_year(first_air),
-            overview=data.get("overview") or "",
-            status=(data.get("status") or "continuing").lower(),
-            network=networks[0].get("name") if networks else None,
-            genres=[g["name"] for g in data.get("genres", []) if g.get("name")],
-            poster_url=f"{TMDB_IMG_W500}{data['poster_path']}" if data.get("poster_path") else None,
-            backdrop_url=f"{TMDB_IMG_ORIG}{data['backdrop_path']}" if data.get("backdrop_path") else None,
-            released_date=_parse_date(first_air),
-            vote_average=data.get("vote_average"),
+            imdb_id=parsed.get("imdb_id") or imdb_id,
+            title=parsed.get("title") or meta.get("name") or "Untitled Series",
+            year=parsed.get("year"),
+            overview=parsed.get("overview") or "",
+            status=str(meta.get("status") or "continuing").lower(),
+            genres=parsed.get("genres") or [],
+            poster_url=parsed.get("poster_url") or _imdb_poster_fallback(imdb_id),
+            backdrop_url=parsed.get("backdrop_url") or _imdb_poster_fallback(imdb_id),
+            released_date=_parse_date(parsed.get("released_date")),
+            vote_average=parsed.get("vote_average"),
             episodes=episodes,
         )
 
+    async def _tvmaze_episodes_by_imdb(self, imdb_id: str) -> list[dict[str, Any]]:
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                lookup = await client.get(f"{TVMAZE_BASE}/lookup/shows", params={"imdb": imdb_id})
+                if lookup.status_code != 200:
+                    return []
+                show_id = lookup.json().get("id")
+                if not show_id:
+                    return []
+                ep_resp = await client.get(f"{TVMAZE_BASE}/shows/{show_id}/episodes")
+                ep_resp.raise_for_status()
+                rows = ep_resp.json()
+        except httpx.HTTPError:
+            return []
+
+        episodes: list[dict[str, Any]] = []
+        for ep in rows:
+            s_num = ep.get("season")
+            e_num = ep.get("number")
+            if not isinstance(s_num, int) or not isinstance(e_num, int) or s_num < 1:
+                continue
+            episodes.append(
+                {
+                    "season_number": s_num,
+                    "episode_number": e_num,
+                    "title": ep.get("name") or "TBA",
+                    "overview": _strip_html(ep.get("summary")),
+                    "air_date": _parse_date(ep.get("airdate")),
+                    "monitored": True,
+                }
+            )
+        return episodes
+
     async def _tmdb_search(self, query: str, media_type: str) -> list[dict[str, Any]]:
-        endpoint = "multi" if media_type == "multi" else ("tv" if media_type in {"tv", "series"} else "movie")
+        kind = _normalize_media_type(media_type)
+        endpoint = "multi" if kind == "all" else ("tv" if kind == "series" else "movie")
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             resp = await client.get(
                 f"{TMDB_BASE}/search/{endpoint}",
@@ -217,69 +614,153 @@ class MetadataService:
 
         items: list[dict[str, Any]] = []
         for row in results:
-            kind = row.get("media_type") or endpoint
-            if kind not in {"movie", "tv"}:
+            parsed = _tmdb_row_to_dict(row, default_kind=endpoint)
+            if parsed is not None:
+                items.append(parsed)
+        return items
+
+    async def _tmdb_discover(self, media_type: str, category: str) -> list[dict[str, Any]]:
+        kind = _normalize_media_type(media_type)
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            if category == "trending":
+                tmdb_kind = "all" if kind == "all" else ("tv" if kind == "series" else "movie")
+                resp = await client.get(
+                    f"{TMDB_BASE}/trending/{tmdb_kind}/week",
+                    params={"api_key": self.tmdb_api_key},
+                )
+                resp.raise_for_status()
+                results = resp.json().get("results", [])
+                items = [
+                    parsed
+                    for row in results[:24]
+                    if (parsed := _tmdb_row_to_dict(row, default_kind=tmdb_kind)) is not None
+                ]
+                return items
+
+            if kind == "all":
+                m_resp, t_resp = await asyncio.gather(
+                    client.get(f"{TMDB_BASE}/movie/popular", params={"api_key": self.tmdb_api_key}),
+                    client.get(f"{TMDB_BASE}/tv/popular", params={"api_key": self.tmdb_api_key}),
+                )
+                m_resp.raise_for_status()
+                t_resp.raise_for_status()
+                movies = [
+                    parsed
+                    for row in m_resp.json().get("results", [])[:12]
+                    if (parsed := _tmdb_row_to_dict(row, default_kind="movie")) is not None
+                ]
+                series = [
+                    parsed
+                    for row in t_resp.json().get("results", [])[:12]
+                    if (parsed := _tmdb_row_to_dict(row, default_kind="tv")) is not None
+                ]
+                return _interleave_items(movies, series, limit=24)
+
+            tmdb_kind = "tv" if kind == "series" else "movie"
+            resp = await client.get(
+                f"{TMDB_BASE}/{tmdb_kind}/popular",
+                params={"api_key": self.tmdb_api_key},
+            )
+            resp.raise_for_status()
+            results = resp.json().get("results", [])
+            return [
+                parsed
+                for row in results[:24]
+                if (parsed := _tmdb_row_to_dict(row, default_kind=tmdb_kind)) is not None
+            ]
+
+    async def _safe_itunes_movie_search(self, query: str) -> list[dict[str, Any]]:
+        try:
+            return await self._itunes_movie_search(query)
+        except httpx.HTTPError:
+            return []
+
+    async def _safe_itunes_movie_discover(self) -> list[dict[str, Any]]:
+        try:
+            return await self._itunes_movie_discover()
+        except httpx.HTTPError:
+            return []
+
+    async def _safe_tvmaze_search(self, query: str) -> list[dict[str, Any]]:
+        try:
+            return await self._tvmaze_search(query)
+        except httpx.HTTPError:
+            return []
+
+    async def _safe_tvmaze_discover(self) -> list[dict[str, Any]]:
+        try:
+            return await self._tvmaze_discover()
+        except httpx.HTTPError:
+            return []
+
+    async def _itunes_movie_search(self, query: str) -> list[dict[str, Any]]:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.get(
+                ITUNES_SEARCH_URL,
+                params={"term": query, "media": "movie", "entity": "movie", "limit": 20},
+            )
+            resp.raise_for_status()
+            rows = resp.json().get("results", [])
+
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            title = (row.get("trackName") or "").strip()
+            if not title:
                 continue
-            is_movie = kind == "movie"
-            date_str = row.get("release_date") if is_movie else row.get("first_air_date")
+            release_str = row.get("releaseDate")
+            poster_url = _upscale_itunes_artwork(row.get("artworkUrl100"))
+            runtime_ms = row.get("trackTimeMillis")
+            runtime_minutes = (
+                round(runtime_ms / 60000)
+                if isinstance(runtime_ms, (int, float)) and runtime_ms > 0
+                else None
+            )
+            genre = row.get("primaryGenreName")
             items.append(
                 MetadataItem(
-                    media_type="movie" if is_movie else "series",
-                    tmdb_id=row.get("id"),
-                    title=row.get("title") if is_movie else row.get("name", ""),
-                    year=_parse_year(date_str),
-                    overview=row.get("overview") or "",
-                    poster_url=(
-                        f"{TMDB_IMG_W500}{row['poster_path']}" if row.get("poster_path") else None
-                    ),
-                    backdrop_url=(
-                        f"{TMDB_IMG_ORIG}{row['backdrop_path']}" if row.get("backdrop_path") else None
-                    ),
-                    released_date=_parse_date(date_str),
-                    vote_average=row.get("vote_average"),
+                    media_type="movie",
+                    title=title,
+                    year=_parse_year(release_str),
+                    overview=(row.get("longDescription") or row.get("shortDescription") or "").strip(),
+                    runtime_minutes=runtime_minutes,
+                    genres=[genre] if genre else [],
+                    poster_url=poster_url,
+                    backdrop_url=poster_url,
+                    released_date=_parse_date(release_str),
                 ).to_dict()
             )
         return items
 
-    async def _tmdb_discover(self, media_type: str, category: str) -> list[dict[str, Any]]:
+    async def _itunes_movie_discover(self) -> list[dict[str, Any]]:
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            if category == "trending":
-                kind = "all" if media_type == "all" else ("tv" if media_type in {"tv", "series"} else "movie")
-                resp = await client.get(
-                    f"{TMDB_BASE}/trending/{kind}/week",
-                    params={"api_key": self.tmdb_api_key},
-                )
-            else:
-                kind = "tv" if media_type in {"tv", "series"} else "movie"
-                resp = await client.get(
-                    f"{TMDB_BASE}/{kind}/popular",
-                    params={"api_key": self.tmdb_api_key},
-                )
+            resp = await client.get(ITUNES_TOP_MOVIES_URL)
             resp.raise_for_status()
-            results = resp.json().get("results", [])
+            data = resp.json()
+
+        entries = (data.get("feed") or {}).get("entry") or []
+        if isinstance(entries, dict):
+            entries = [entries]
 
         items: list[dict[str, Any]] = []
-        for row in results[:24]:
-            kind = row.get("media_type") or ("tv" if media_type in {"tv", "series"} else "movie")
-            if kind not in {"movie", "tv"}:
+        for entry in entries[:20]:
+            title = ((entry.get("im:name") or {}).get("label") or "").strip()
+            if not title:
                 continue
-            is_movie = kind == "movie"
-            date_str = row.get("release_date") if is_movie else row.get("first_air_date")
+            images = entry.get("im:image") or []
+            raw_poster = images[-1].get("label") if isinstance(images, list) and images else None
+            poster_url = _upscale_itunes_artwork(raw_poster)
+            release_str = (entry.get("im:releaseDate") or {}).get("label")
+            genre = ((entry.get("category") or {}).get("attributes") or {}).get("term")
             items.append(
                 MetadataItem(
-                    media_type="movie" if is_movie else "series",
-                    tmdb_id=row.get("id"),
-                    title=row.get("title") if is_movie else row.get("name", ""),
-                    year=_parse_year(date_str),
-                    overview=row.get("overview") or "",
-                    poster_url=(
-                        f"{TMDB_IMG_W500}{row['poster_path']}" if row.get("poster_path") else None
-                    ),
-                    backdrop_url=(
-                        f"{TMDB_IMG_ORIG}{row['backdrop_path']}" if row.get("backdrop_path") else None
-                    ),
-                    released_date=_parse_date(date_str),
-                    vote_average=row.get("vote_average"),
+                    media_type="movie",
+                    title=title,
+                    year=_parse_year(release_str),
+                    overview=((entry.get("summary") or {}).get("label") or "").strip(),
+                    genres=[genre] if genre else [],
+                    poster_url=poster_url,
+                    backdrop_url=poster_url,
+                    released_date=_parse_date(release_str),
                 ).to_dict()
             )
         return items
@@ -290,31 +771,7 @@ class MetadataService:
             resp.raise_for_status()
             rows = resp.json()
 
-        items: list[dict[str, Any]] = []
-        for entry in rows[:20]:
-            show = entry.get("show") or {}
-            ext = show.get("externals") or {}
-            img = show.get("image") or {}
-            premiered = show.get("premiered")
-            network = (show.get("network") or show.get("webChannel") or {}).get("name")
-            items.append(
-                MetadataItem(
-                    media_type="series",
-                    tvdb_id=ext.get("thetvdb"),
-                    imdb_id=ext.get("imdb"),
-                    title=show.get("name") or "",
-                    year=_parse_year(premiered),
-                    overview=_strip_html(show.get("summary")),
-                    status=(show.get("status") or "continuing").lower(),
-                    network=network,
-                    genres=show.get("genres") or [],
-                    poster_url=img.get("medium") or img.get("original"),
-                    backdrop_url=img.get("original"),
-                    released_date=_parse_date(premiered),
-                    vote_average=(show.get("rating") or {}).get("average"),
-                ).to_dict()
-            )
-        return items
+        return [_tvmaze_show_to_dict(entry.get("show") or {}) for entry in rows[:20]]
 
     async def _tvmaze_discover(self) -> list[dict[str, Any]]:
         async with httpx.AsyncClient(timeout=self.timeout) as client:
@@ -328,27 +785,4 @@ class MetadataService:
             reverse=True,
         )[:20]
 
-        items: list[dict[str, Any]] = []
-        for show in shows_sorted:
-            ext = show.get("externals") or {}
-            img = show.get("image") or {}
-            premiered = show.get("premiered")
-            network = (show.get("network") or show.get("webChannel") or {}).get("name")
-            items.append(
-                MetadataItem(
-                    media_type="series",
-                    tvdb_id=ext.get("thetvdb"),
-                    imdb_id=ext.get("imdb"),
-                    title=show.get("name") or "",
-                    year=_parse_year(premiered),
-                    overview=_strip_html(show.get("summary")),
-                    status=(show.get("status") or "continuing").lower(),
-                    network=network,
-                    genres=show.get("genres") or [],
-                    poster_url=img.get("medium") or img.get("original"),
-                    backdrop_url=img.get("original"),
-                    released_date=_parse_date(premiered),
-                    vote_average=(show.get("rating") or {}).get("average"),
-                ).to_dict()
-            )
-        return items
+        return [_tvmaze_show_to_dict(show) for show in shows_sorted]

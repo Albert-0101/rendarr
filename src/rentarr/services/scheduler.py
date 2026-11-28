@@ -208,6 +208,10 @@ class AutomationScheduler:
                     q.eta_seconds = t.eta_seconds
                     q.download_speed = t.download_speed
                     q.save_path = t.save_path or q.save_path
+                    if t.status in {"downloading", "completed"} and not t.error_message:
+                        q.error_message = None
+                    elif t.error_message is not None:
+                        q.error_message = t.error_message
 
                     if t.status == "completed" and t.save_path:
                         src = Path(t.save_path)

@@ -2,16 +2,28 @@
 
 from __future__ import annotations
 
+import mimetypes
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from rentarr.api.deps import get_db
-from rentarr.models import Episode, HistoryEvent, Movie, QualityProfile, RootFolder, Series, SubtitleProfile
+from rentarr.models import (
+    DownloadQueueItem,
+    Episode,
+    HistoryEvent,
+    Movie,
+    QualityProfile,
+    RootFolder,
+    Series,
+    SubtitleProfile,
+)
 from rentarr.schemas import (
     EpisodeOut,
     MovieCreate,
@@ -22,6 +34,7 @@ from rentarr.schemas import (
     SeriesOut,
     SeriesUpdate,
 )
+from rentarr.services.importer import find_largest_video
 from rentarr.services.metadata import MetadataService
 from rentarr.services.requests_service import auto_search_and_grab_movie
 from rentarr.services.settings_store import get_effective_settings
@@ -52,13 +65,77 @@ async def _ensure_defaults(
     return qp_id, sp_id, rf_id
 
 
+def _resolve_video_from_path(raw_path: str | None) -> Path | None:
+    if not raw_path:
+        return None
+    p = Path(raw_path)
+    if not p.exists():
+        return None
+    return find_largest_video(p)
+
+
+def _movie_playability(movie: Movie, queue_rows: list[DownloadQueueItem]) -> tuple[Path | None, bool]:
+    if movie.has_file and movie.file_path:
+        p = _resolve_video_from_path(movie.file_path)
+        if p:
+            return p, False
+    for q in queue_rows:
+        p = _resolve_video_from_path(q.save_path)
+        if p:
+            return p, True
+    return None, False
+
+
+def _episode_playability(ep: Episode, queue_rows: list[DownloadQueueItem]) -> tuple[Path | None, bool]:
+    if ep.has_file and ep.file_path:
+        p = _resolve_video_from_path(ep.file_path)
+        if p:
+            return p, False
+    for q in queue_rows:
+        p = _resolve_video_from_path(q.save_path)
+        if p:
+            return p, True
+    return None, False
+
+
+def _movie_to_out(movie: Movie, queue_rows: list[DownloadQueueItem]) -> MovieOut:
+    dto = MovieOut.model_validate(movie)
+    video, is_live = _movie_playability(movie, queue_rows)
+    if video:
+        dto.playable = True
+        dto.is_live_download = is_live
+        dto.stream_url = f"/api/movies/{movie.id}/stream"
+    return dto
+
+
+def _episode_to_out(ep: Episode, queue_rows: list[DownloadQueueItem]) -> EpisodeOut:
+    dto = EpisodeOut.model_validate(ep)
+    video, is_live = _episode_playability(ep, queue_rows)
+    if video:
+        dto.playable = True
+        dto.is_live_download = is_live
+        dto.stream_url = f"/api/episodes/{ep.id}/stream"
+    return dto
+
+
 # --- Movies ---
 
 
 @router.get("/movies", response_model=list[MovieOut])
-async def list_movies(session: AsyncSession = Depends(get_db)) -> list[Movie]:
-    stmt = select(Movie).order_by(Movie.title.asc())
-    return list((await session.execute(stmt)).scalars().all())
+async def list_movies(session: AsyncSession = Depends(get_db)) -> list[MovieOut]:
+    movies = list((await session.execute(select(Movie).order_by(Movie.title.asc()))).scalars().all())
+    q_rows = (
+        await session.execute(
+            select(DownloadQueueItem)
+            .where(DownloadQueueItem.movie_id.is_not(None))
+            .order_by(DownloadQueueItem.created_at.desc())
+        )
+    ).scalars().all()
+    by_movie: dict[int, list[DownloadQueueItem]] = {}
+    for q in q_rows:
+        if q.movie_id is not None:
+            by_movie.setdefault(q.movie_id, []).append(q)
+    return [_movie_to_out(m, by_movie.get(m.id, [])) for m in movies]
 
 
 @router.post("/movies", response_model=MovieOut, status_code=status.HTTP_201_CREATED)
@@ -77,19 +154,27 @@ async def create_movie(payload: MovieCreate, session: AsyncSession = Depends(get
         payload.subtitle_profile_id,
         payload.root_folder_id,
     )
+    details = None
+    if payload.imdb_id and (not payload.poster_url or not payload.overview):
+        effective = await get_effective_settings(session)
+        details = await MetadataService(str(effective["tmdb_api_key"])).get_movie_details(
+            tmdb_id=payload.tmdb_id,
+            imdb_id=payload.imdb_id,
+            title=payload.title,
+        )
     movie = Movie(
         tmdb_id=payload.tmdb_id,
-        imdb_id=payload.imdb_id,
-        title=payload.title,
+        imdb_id=payload.imdb_id or (details.imdb_id if details else None),
+        title=payload.title or (details.title if details else "Untitled"),
         original_title=payload.original_title,
-        year=payload.year,
-        overview=payload.overview,
+        year=payload.year or (details.year if details else None),
+        overview=payload.overview or (details.overview if details else ""),
         status=payload.status,
-        runtime_minutes=payload.runtime_minutes,
-        genres=payload.genres,
-        poster_url=payload.poster_url,
-        backdrop_url=payload.backdrop_url,
-        released_date=payload.released_date,
+        runtime_minutes=payload.runtime_minutes or (details.runtime_minutes if details else None),
+        genres=payload.genres or (details.genres if details else []),
+        poster_url=payload.poster_url or (details.poster_url if details else None),
+        backdrop_url=payload.backdrop_url or (details.backdrop_url if details else None),
+        released_date=payload.released_date or (details.released_date if details else None),
         monitored=payload.monitored,
         quality_profile_id=qp_id,
         subtitle_profile_id=sp_id,
@@ -114,11 +199,18 @@ async def create_movie(payload: MovieCreate, session: AsyncSession = Depends(get
 
 
 @router.get("/movies/{movie_id}", response_model=MovieOut)
-async def get_movie(movie_id: int, session: AsyncSession = Depends(get_db)) -> Movie:
+async def get_movie(movie_id: int, session: AsyncSession = Depends(get_db)) -> MovieOut:
     movie = await session.get(Movie, movie_id)
     if not movie:
         raise HTTPException(status_code=404, detail="Movie not found")
-    return movie
+    q_rows = (
+        await session.execute(
+            select(DownloadQueueItem)
+            .where(DownloadQueueItem.movie_id == movie.id)
+            .order_by(DownloadQueueItem.created_at.desc())
+        )
+    ).scalars().all()
+    return _movie_to_out(movie, list(q_rows))
 
 
 @router.patch("/movies/{movie_id}", response_model=MovieOut)
@@ -160,20 +252,38 @@ async def search_movie_releases(movie_id: int, session: AsyncSession = Depends(g
 
 @router.get("/series", response_model=list[SeriesOut])
 async def list_series(session: AsyncSession = Depends(get_db)) -> list[SeriesOut]:
-    rows = (await session.execute(select(Series).order_by(Series.title.asc()))).scalars().all()
-    counts_stmt = select(
-        Episode.series_id,
-        func.count(Episode.id),
-        func.sum(func.cast(Episode.has_file, Episode.id.type)),
-    ).group_by(Episode.series_id)
-    counts = {sid: (total, files or 0) for sid, total, files in (await session.execute(counts_stmt)).all()}
+    rows = (
+        await session.execute(
+            select(Series).options(selectinload(Series.episodes)).order_by(Series.title.asc())
+        )
+    ).scalars().all()
+    q_rows = (
+        await session.execute(
+            select(DownloadQueueItem)
+            .where(DownloadQueueItem.episode_id.is_not(None))
+            .order_by(DownloadQueueItem.created_at.desc())
+        )
+    ).scalars().all()
+    by_ep: dict[int, list[DownloadQueueItem]] = {}
+    for q in q_rows:
+        if q.episode_id is not None:
+            by_ep.setdefault(q.episode_id, []).append(q)
 
     out: list[SeriesOut] = []
     for s in rows:
-        total, files = counts.get(s.id, (0, 0))
         dto = SeriesOut.model_validate(s)
-        dto.episode_count = total
-        dto.episode_file_count = int(files)
+        dto.episode_count = len(s.episodes)
+        dto.episode_file_count = sum(1 for e in s.episodes if e.has_file)
+        playable_count = 0
+        live_count = 0
+        for ep in s.episodes:
+            video, is_live = _episode_playability(ep, by_ep.get(ep.id, []))
+            if video:
+                playable_count += 1
+                if is_live:
+                    live_count += 1
+        dto.playable_count = playable_count
+        dto.live_download_count = live_count
         out.append(dto)
     return out
 
@@ -216,10 +326,26 @@ async def create_series(payload: SeriesCreate, session: AsyncSession = Depends(g
     await session.flush()
 
     episodes_seed = list(payload.episodes)
-    if not episodes_seed and payload.tmdb_id:
+    if not episodes_seed and (payload.tmdb_id or payload.imdb_id):
         effective = await get_effective_settings(session)
-        details = await MetadataService(str(effective["tmdb_api_key"])).get_series_details(payload.tmdb_id)
-        if details and details.episodes:
+        details = await MetadataService(str(effective["tmdb_api_key"])).get_series_details(
+            tmdb_id=payload.tmdb_id,
+            imdb_id=payload.imdb_id,
+            title=payload.title,
+        )
+        if details:
+            if not series.imdb_id and details.imdb_id:
+                series.imdb_id = details.imdb_id
+            if not series.poster_url and details.poster_url:
+                series.poster_url = details.poster_url
+            if not series.backdrop_url and details.backdrop_url:
+                series.backdrop_url = details.backdrop_url
+            if not series.overview and details.overview:
+                series.overview = details.overview
+            if not series.genres and details.genres:
+                series.genres = details.genres
+            if not series.year and details.year:
+                series.year = details.year
             for ep in details.episodes:
                 session.add(
                     Episode(
@@ -276,9 +402,27 @@ async def get_series(series_id: int, session: AsyncSession = Depends(get_db)) ->
     ).scalar_one_or_none()
     if not loaded:
         raise HTTPException(status_code=404, detail="Series not found")
+    ep_ids = [e.id for e in loaded.episodes]
+    by_ep: dict[int, list[DownloadQueueItem]] = {}
+    if ep_ids:
+        q_rows = (
+            await session.execute(
+                select(DownloadQueueItem)
+                .where(DownloadQueueItem.episode_id.in_(ep_ids))
+                .order_by(DownloadQueueItem.created_at.desc())
+            )
+        ).scalars().all()
+        for q in q_rows:
+            if q.episode_id is not None:
+                by_ep.setdefault(q.episode_id, []).append(q)
+
+    ep_dtos = [_episode_to_out(e, by_ep.get(e.id, [])) for e in loaded.episodes]
     dto = SeriesDetailOut.model_validate(loaded)
+    dto.episodes = ep_dtos
     dto.episode_count = len(loaded.episodes)
     dto.episode_file_count = sum(1 for e in loaded.episodes if e.has_file)
+    dto.playable_count = sum(1 for e in ep_dtos if e.playable)
+    dto.live_download_count = sum(1 for e in ep_dtos if e.is_live_download)
     return dto
 
 
@@ -380,6 +524,10 @@ async def get_calendar(
     return events
 
 
+def _discover_source_label(tmdb_key: str, _media_type: str) -> str:
+    return "tmdb" if tmdb_key else "imdb"
+
+
 @router.get("/discover")
 async def discover_media(
     media_type: str = Query(default="all"),
@@ -390,7 +538,7 @@ async def discover_media(
     tmdb_key = str(effective["tmdb_api_key"])
     items = await MetadataService(tmdb_key).discover(media_type=media_type, category=category)
     return {
-        "source": "tmdb" if tmdb_key else "tvmaze",
+        "source": _discover_source_label(tmdb_key, media_type),
         "tmdb_configured": bool(tmdb_key),
         "results": items,
     }
@@ -406,7 +554,167 @@ async def search_metadata(
     tmdb_key = str(effective["tmdb_api_key"])
     items = await MetadataService(tmdb_key).search(q, media_type=media_type)
     return {
-        "source": "tmdb" if tmdb_key else "tvmaze",
+        "source": _discover_source_label(tmdb_key, media_type),
         "tmdb_configured": bool(tmdb_key),
         "results": items,
     }
+
+
+@router.get("/discover/details")
+async def discover_details(
+    media_type: str = Query(...),
+    tmdb_id: int | None = Query(default=None),
+    imdb_id: str | None = Query(default=None),
+    title: str | None = Query(default=None),
+    session: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    effective = await get_effective_settings(session)
+    tmdb_key = str(effective["tmdb_api_key"])
+    svc = MetadataService(tmdb_key)
+    if media_type == "movie":
+        item = await svc.get_movie_details(tmdb_id=tmdb_id, imdb_id=imdb_id, title=title)
+    else:
+        item = await svc.get_series_details(tmdb_id=tmdb_id, imdb_id=imdb_id, title=title)
+    return {"item": item.to_dict() if item else None}
+
+
+# --- Live Watching & Video Streaming ---
+
+
+async def _resolve_playable_movie(session: AsyncSession, movie: Movie) -> tuple[Path | None, bool]:
+    q_rows = (
+        await session.execute(
+            select(DownloadQueueItem)
+            .where(DownloadQueueItem.movie_id == movie.id)
+            .order_by(DownloadQueueItem.created_at.desc())
+        )
+    ).scalars().all()
+    return _movie_playability(movie, list(q_rows))
+
+
+async def _resolve_playable_episode(session: AsyncSession, ep: Episode) -> tuple[Path | None, bool]:
+    q_rows = (
+        await session.execute(
+            select(DownloadQueueItem)
+            .where(DownloadQueueItem.episode_id == ep.id)
+            .order_by(DownloadQueueItem.created_at.desc())
+        )
+    ).scalars().all()
+    return _episode_playability(ep, list(q_rows))
+
+
+def _stream_video_file(file_path: Path, request: Request) -> StreamingResponse:
+    file_size = file_path.stat().st_size
+    if file_size <= 0:
+        raise HTTPException(status_code=404, detail="Video file is empty or still initializing")
+
+    content_type = mimetypes.guess_type(file_path.name)[0] or "video/mp4"
+    range_header = request.headers.get("range")
+    start = 0
+    end = file_size - 1
+    status_code = 200
+
+    if range_header and range_header.startswith("bytes="):
+        spec = range_header[6:].split(",")[0].strip()
+        parts = spec.split("-", 1)
+        if parts[0]:
+            start = max(0, min(int(parts[0]), file_size - 1))
+            end = int(parts[1]) if parts[1] else file_size - 1
+        elif parts[1]:
+            suffix = int(parts[1])
+            start = max(0, file_size - suffix)
+            end = file_size - 1
+        end = min(end, file_size - 1)
+        if start > end:
+            raise HTTPException(status_code=416, detail="Requested range not satisfiable")
+        status_code = 206
+
+    chunk_size = 64 * 1024
+    content_length = end - start + 1
+
+    def _iter_file():
+        with open(file_path, "rb") as fh:
+            fh.seek(start)
+            remaining = content_length
+            while remaining > 0:
+                chunk = fh.read(min(chunk_size, remaining))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+                yield chunk
+
+    headers = {
+        "Accept-Ranges": "bytes",
+        "Content-Length": str(content_length),
+    }
+    if status_code == 206:
+        headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
+
+    return StreamingResponse(_iter_file(), status_code=status_code, media_type=content_type, headers=headers)
+
+
+@router.get("/watch")
+async def list_watchable_media(session: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    movies_rows = (await session.execute(select(Movie).order_by(Movie.title.asc()))).scalars().all()
+    movies_out: list[dict[str, Any]] = []
+    for m in movies_rows:
+        video, is_live = await _resolve_playable_movie(session, m)
+        if not video:
+            continue
+        dto = MovieOut.model_validate(m).model_dump(mode="json")
+        dto["playable"] = True
+        dto["is_live_download"] = is_live
+        dto["stream_url"] = f"/api/movies/{m.id}/stream"
+        movies_out.append(dto)
+
+    series_rows = (
+        await session.execute(
+            select(Series).options(selectinload(Series.episodes)).order_by(Series.title.asc())
+        )
+    ).scalars().all()
+    series_out: list[dict[str, Any]] = []
+    for s in series_rows:
+        playable_eps: list[dict[str, Any]] = []
+        for ep in s.episodes:
+            video, is_live = await _resolve_playable_episode(session, ep)
+            if not video:
+                continue
+            ep_dto = EpisodeOut.model_validate(ep).model_dump(mode="json")
+            ep_dto["playable"] = True
+            ep_dto["is_live_download"] = is_live
+            ep_dto["stream_url"] = f"/api/episodes/{ep.id}/stream"
+            playable_eps.append(ep_dto)
+        if playable_eps:
+            s_dto = SeriesOut.model_validate(s).model_dump(mode="json")
+            s_dto["episode_count"] = len(s.episodes)
+            s_dto["episode_file_count"] = sum(1 for e in s.episodes if e.has_file)
+            s_dto["playable_episodes"] = playable_eps
+            series_out.append(s_dto)
+
+    return {"movies": movies_out, "series": series_out}
+
+
+@router.get("/movies/{movie_id}/stream")
+async def stream_movie(
+    movie_id: int, request: Request, session: AsyncSession = Depends(get_db)
+) -> StreamingResponse:
+    movie = await session.get(Movie, movie_id)
+    if not movie:
+        raise HTTPException(status_code=404, detail="Movie not found")
+    video_path, _ = await _resolve_playable_movie(session, movie)
+    if not video_path:
+        raise HTTPException(status_code=404, detail="No playable video file available for this movie")
+    return _stream_video_file(video_path, request)
+
+
+@router.get("/episodes/{episode_id}/stream")
+async def stream_episode(
+    episode_id: int, request: Request, session: AsyncSession = Depends(get_db)
+) -> StreamingResponse:
+    ep = await session.get(Episode, episode_id)
+    if not ep:
+        raise HTTPException(status_code=404, detail="Episode not found")
+    video_path, _ = await _resolve_playable_episode(session, ep)
+    if not video_path:
+        raise HTTPException(status_code=404, detail="No playable video file available for this episode")
+    return _stream_video_file(video_path, request)

@@ -256,6 +256,7 @@ class MediaRequest(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     media_type: Mapped[str] = mapped_column(String(20), nullable=False)  # movie | series
     tmdb_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    imdb_id: Mapped[str | None] = mapped_column(String(24), nullable=True, index=True)
     title: Mapped[str] = mapped_column(String(300), nullable=False)
     year: Mapped[int | None] = mapped_column(Integer, nullable=True)
     overview: Mapped[str] = mapped_column(Text, default="")

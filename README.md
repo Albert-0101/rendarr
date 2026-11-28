@@ -19,10 +19,10 @@ uv venv
 uv pip install -e ".[dev]"
 
 # Run the server
-rentarr --port 7878
+rentarr --port 1337
 ```
 
-Open `http://localhost:7878` for the Web UI or `http://localhost:7878/docs` for the OpenAPI docs.
+Open `http://localhost:1337` for the Web UI or `http://localhost:1337/docs` for the OpenAPI docs.
 
 ## Running Tests
 

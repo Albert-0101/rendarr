@@ -6,13 +6,25 @@
   </div>
 </div>
 
-<div class="panel panel-pad" id="series-header" style="margin-bottom:16px">
-  <div class="skeleton-row"></div>
+<div id="series-header" style="margin-bottom:16px">
+  <div class="panel panel-pad"><div class="skeleton-row"></div></div>
 </div>
 
 <div id="seasons-list"></div>
 
-<dialog class="modal" id="ep-search-dialog">
+<dialog class="modal modal-wide" id="ep-player-dialog">
+  <div class="modal-header">
+    <h2 class="modal-title" id="ep-player-title">Watch Episode</h2>
+    <button type="button" class="btn btn-ghost btn-sm" id="ep-player-close">Close</button>
+  </div>
+  <div class="modal-body" style="padding:12px">
+    <div class="jf-player-shell" style="margin-bottom:0">
+      <video id="ep-player-video" controls playsinline></video>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="modal modal-wide" id="ep-search-dialog">
   <div class="modal-header">
     <h2 class="modal-title" id="ep-modal-title">Episode Releases</h2>
     <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('ep-search-dialog').close()">Close</button>
@@ -28,17 +40,60 @@
   const { api, toast, formatBytes, esc } = window.Rentarr;
   let seriesData = null;
 
+  function openEpisodePlayer(epId, label) {
+    const dlg = document.getElementById("ep-player-dialog");
+    const video = document.getElementById("ep-player-video");
+    document.getElementById("ep-player-title").textContent = `${seriesData.title} · ${label}`;
+    video.src = `/api/episodes/${epId}/stream`;
+    dlg.showModal();
+    video.play().catch(() => {});
+  }
+
+  function closeEpisodePlayer() {
+    const dlg = document.getElementById("ep-player-dialog");
+    const video = document.getElementById("ep-player-video");
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    dlg.close();
+  }
+
+  document.getElementById("ep-player-close").addEventListener("click", closeEpisodePlayer);
+  document.getElementById("ep-player-dialog").addEventListener("cancel", (e) => {
+    e.preventDefault();
+    closeEpisodePlayer();
+  });
+
   async function loadDetail() {
     seriesData = await api(`/api/series/${SERIES_ID}`);
+    const bgStyle = seriesData.backdrop_url || seriesData.poster_url
+      ? `style="background-image:url('${esc(seriesData.backdrop_url || seriesData.poster_url)}')"`
+      : "";
+    const genres = (seriesData.genres || []).map(g => `<span class="badge badge-neutral">${esc(g)}</span>`).join(" ");
+
     document.getElementById("series-header").innerHTML = `
-      <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap">
-        <div>
-          <h2 style="margin:0 0 4px;font-size:18px">${esc(seriesData.title)} <span class="muted tabular">${seriesData.year ? `(${seriesData.year})` : ""}</span></h2>
-          <div class="muted" style="font-size:13px;margin-bottom:8px">${esc(seriesData.network || "TV Series")} · ${seriesData.episode_file_count} / ${seriesData.episode_count} episodes on disk</div>
-          <p class="muted" style="margin:0;max-width:72ch">${esc(seriesData.overview || "No overview available.")}</p>
-        </div>
-        <div class="btn-row" style="align-self:flex-start">
-          <button class="btn btn-secondary btn-sm" id="btn-toggle-series-monitored">${seriesData.monitored ? "Pause Monitoring" : "Monitor Series"}</button>
+      <div class="jf-hero">
+        <div class="jf-hero-backdrop" ${bgStyle}></div>
+        <div class="jf-hero-inner">
+          <div class="jf-hero-poster">
+            ${seriesData.poster_url
+              ? `<img src="${esc(seriesData.poster_url)}" alt="${esc(seriesData.title)}">`
+              : `<div class="poster-fallback">${esc(seriesData.title)}</div>`
+            }
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px">
+              <div>
+                <h2 style="margin:0 0 4px;font-size:20px">${esc(seriesData.title)} <span class="muted tabular">${seriesData.year ? `(${seriesData.year})` : ""}</span></h2>
+                <div class="muted" style="font-size:13px">${esc(seriesData.network || "TV Series")} · ${seriesData.episode_file_count} / ${seriesData.episode_count} episodes on disk${seriesData.imdb_id ? ` · <span class="mono">${esc(seriesData.imdb_id)}</span>` : ""}</div>
+              </div>
+              <div class="btn-row" style="align-self:flex-start">
+                <button class="btn btn-secondary btn-sm" id="btn-toggle-series-monitored">${seriesData.monitored ? "Pause Monitoring" : "Monitor Series"}</button>
+              </div>
+            </div>
+            ${genres ? `<div class="btn-row" style="margin-bottom:10px">${genres}</div>` : ""}
+            <p class="muted" style="margin:0;max-width:72ch">${esc(seriesData.overview || "No overview available.")}</p>
+          </div>
         </div>
       </div>
     `;
@@ -59,7 +114,7 @@
 
     const container = document.getElementById("seasons-list");
     if (!seasons.size) {
-      container.innerHTML = `<div class="panel"><div class="empty-state"><h3>No episodes loaded</h3><p>Series added without a TMDB ID have no episode manifest yet.</p></div></div>`;
+      container.innerHTML = `<div class="panel"><div class="empty-state"><h3>No episodes loaded</h3><p>Series added without an IMDb ID or TMDB ID have no episode manifest yet.</p></div></div>`;
       return;
     }
 
@@ -73,20 +128,24 @@
           <table>
             <thead><tr><th>#</th><th>Title</th><th>Air Date</th><th>Status</th><th>Quality</th><th>Subtitles</th><th>Actions</th></tr></thead>
             <tbody>
-              ${eps.map(ep => `
-                <tr>
-                  <td class="tabular muted">E${String(ep.episode_number).padStart(2, "0")}</td>
-                  <td>${esc(ep.title)}</td>
-                  <td class="tabular muted">${ep.air_date || "TBA"}</td>
-                  <td>${ep.has_file ? '<span class="badge badge-ok">Downloaded</span>' : (ep.monitored ? '<span class="badge badge-warn">Missing</span>' : '<span class="badge badge-neutral">Unmonitored</span>')}</td>
-                  <td class="muted">${esc(ep.quality || "—")}</td>
-                  <td>${(ep.subtitles_found || []).map(l => `<span class="badge badge-neutral">${esc(l)}</span>`).join(" ") || '<span class="dim">—</span>'}</td>
-                  <td class="btn-row">
-                    <button class="btn btn-ghost btn-sm" data-ep-mon="${ep.id}" data-val="${!ep.monitored}">${ep.monitored ? "Unmonitor" : "Monitor"}</button>
-                    <button class="btn btn-secondary btn-sm" data-ep-search="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Search</button>
-                  </td>
-                </tr>
-              `).join("")}
+              ${eps.map(ep => {
+                const tag = `S${String(ep.season_number).padStart(2, "0")}E${String(ep.episode_number).padStart(2, "0")}`;
+                return `
+                  <tr>
+                    <td class="tabular muted">E${String(ep.episode_number).padStart(2, "0")}</td>
+                    <td>${esc(ep.title)}</td>
+                    <td class="tabular muted">${ep.air_date || "TBA"}</td>
+                    <td>${ep.has_file ? '<span class="badge badge-ok">Downloaded</span>' : (ep.is_live_download ? '<span class="badge badge-info">Live Download</span>' : (ep.monitored ? '<span class="badge badge-warn">Missing</span>' : '<span class="badge badge-neutral">Unmonitored</span>'))}</td>
+                    <td class="muted">${esc(ep.quality || "—")}</td>
+                    <td>${(ep.subtitles_found || []).map(l => `<span class="badge badge-neutral">${esc(l)}</span>`).join(" ") || '<span class="dim">—</span>'}</td>
+                    <td class="btn-row">
+                      ${(ep.playable || ep.has_file) ? `<button class="btn btn-primary btn-sm" data-ep-watch="${ep.id}" data-label="${esc(tag + " - " + ep.title)}">${ep.is_live_download && !ep.has_file ? "Watch Live" : "Watch"}</button>` : ""}
+                      <button class="btn btn-ghost btn-sm" data-ep-mon="${ep.id}" data-val="${!ep.monitored}">${ep.monitored ? "Unmonitor" : "Monitor"}</button>
+                      <button class="btn btn-secondary btn-sm" data-ep-search="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Search</button>
+                    </td>
+                  </tr>
+                `;
+              }).join("")}
             </tbody>
           </table>
         </div>
@@ -95,6 +154,12 @@
   }
 
   document.addEventListener("click", async (e) => {
+    const watchBtn = e.target.closest("[data-ep-watch]");
+    if (watchBtn) {
+      openEpisodePlayer(Number(watchBtn.dataset.epWatch), watchBtn.dataset.label || "");
+      return;
+    }
+
     const mon = e.target.closest("[data-ep-mon]");
     if (mon) {
       await api(`/api/episodes/${mon.dataset.epMon}?monitored=${mon.dataset.val}`, { method: "PATCH" });

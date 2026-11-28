@@ -105,6 +105,9 @@ class MovieOut(OrmBase):
     release_group: str | None
     subtitles_found: list[str]
     added_at: datetime
+    playable: bool = False
+    is_live_download: bool = False
+    stream_url: str | None = None
 
 
 # --- Series & Episodes (Sonarr) ---
@@ -163,6 +166,9 @@ class EpisodeOut(OrmBase):
     quality: str | None
     release_group: str | None
     subtitles_found: list[str]
+    playable: bool = False
+    is_live_download: bool = False
+    stream_url: str | None = None
 
 
 class SeriesOut(OrmBase):
@@ -186,6 +192,8 @@ class SeriesOut(OrmBase):
     added_at: datetime
     episode_count: int = 0
     episode_file_count: int = 0
+    playable_count: int = 0
+    live_download_count: int = 0
 
 
 class SeriesDetailOut(SeriesOut):
@@ -197,7 +205,20 @@ class SeriesDetailOut(SeriesOut):
 
 class IndexerIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    protocol: Literal["torznab", "newznab"] = "torznab"
+    protocol: Literal[
+        "torznab",
+        "newznab",
+        "yts",
+        "eztv",
+        "apibay",
+        "1337x",
+        "nyaa",
+        "animetosho",
+        "subsplease",
+        "solidtorrents",
+        "bitsearch",
+        "archive",
+    ] = "torznab"
     base_url: str = Field(min_length=1, max_length=500)
     api_key: str = ""
     categories: list[int] = Field(default_factory=lambda: [2000, 5000])
@@ -252,7 +273,7 @@ class GrabReleaseIn(BaseModel):
 
 class DownloadClientIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    client_type: Literal["qbittorrent", "transmission"]
+    client_type: Literal["qbittorrent", "transmission", "builtin"]
     host: str = "localhost"
     port: int = Field(ge=1, le=65535, default=8080)
     use_ssl: bool = False
@@ -307,6 +328,7 @@ class DownloadQueueOut(OrmBase):
 class MediaRequestCreate(BaseModel):
     media_type: Literal["movie", "series"]
     tmdb_id: int | None = None
+    imdb_id: str | None = None
     title: str = Field(min_length=1, max_length=300)
     year: int | None = None
     overview: str = ""
@@ -325,6 +347,7 @@ class MediaRequestOut(OrmBase):
     id: int
     media_type: str
     tmdb_id: int | None
+    imdb_id: str | None = None
     title: str
     year: int | None
     overview: str
@@ -379,3 +402,11 @@ class HistoryEventOut(OrmBase):
     source_title: str | None
     details: dict[str, Any]
     created_at: datetime
+
+
+class OnboardingCompleteIn(BaseModel):
+    movie_directory: str | None = None
+    series_directory: str | None = None
+    indexer: IndexerIn | None = None
+    add_default_indexers: bool = False
+    download_client: DownloadClientIn | None = None

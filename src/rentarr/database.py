@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -32,6 +32,10 @@ class DatabaseManager:
 
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            cols = (await conn.execute(text("PRAGMA table_info(media_requests)"))).fetchall()
+            col_names = {row[1] for row in cols}
+            if "imdb_id" not in col_names:
+                await conn.execute(text("ALTER TABLE media_requests ADD COLUMN imdb_id VARCHAR(24)"))
 
         async with self.session_factory() as session:
             await _seed_defaults(session, data_dir)
