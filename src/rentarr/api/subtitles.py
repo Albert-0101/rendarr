@@ -31,19 +31,18 @@ async def search_subtitles(
 ) -> list[SubtitleSearchResult]:
     effective = await get_effective_settings(session)
     api_key = str(effective["opensubtitles_api_key"])
-    if not api_key:
-        raise HTTPException(status_code=400, detail="OpenSubtitles API key not configured in Settings")
-
     svc = SubtitleService(api_key=api_key)
     if media_type == "movie":
         movie = await session.get(Movie, media_id)
         if not movie:
             raise HTTPException(status_code=404, detail="Movie not found")
+        video_name = Path(movie.file_path).name if movie.file_path else None
         return await svc.search(
             query=movie.title,
             languages=[language],
             imdb_id=movie.imdb_id,
             tmdb_id=movie.tmdb_id,
+            video_name=video_name,
         )
 
     ep = await session.get(Episode, media_id)
@@ -52,6 +51,7 @@ async def search_subtitles(
     series = await session.get(Series, ep.series_id)
     if not series:
         raise HTTPException(status_code=404, detail="Series not found")
+    video_name = Path(ep.file_path).name if ep.file_path else None
     return await svc.search(
         query=series.title,
         languages=[language],
@@ -59,6 +59,7 @@ async def search_subtitles(
         tmdb_id=series.tmdb_id,
         season_number=ep.season_number,
         episode_number=ep.episode_number,
+        video_name=video_name,
     )
 
 
@@ -68,8 +69,6 @@ async def download_subtitle(
 ) -> dict[str, Any]:
     effective = await get_effective_settings(session)
     api_key = str(effective["opensubtitles_api_key"])
-    if not api_key:
-        raise HTTPException(status_code=400, detail="OpenSubtitles API key not configured in Settings")
 
     if payload.media_type == "movie":
         entity = await session.get(Movie, payload.media_id)
@@ -93,6 +92,7 @@ async def download_subtitle(
     video_path = Path(entity.file_path)
     svc = SubtitleService(api_key=api_key)
     file_id = payload.file_id
+    referer: str | None = None
     if not file_id:
         matches = await svc.search(
             query=query,
@@ -101,15 +101,18 @@ async def download_subtitle(
             tmdb_id=tmdb_id,
             season_number=season_num,
             episode_number=ep_num,
+            video_name=video_path.name,
         )
         if not matches:
             raise HTTPException(status_code=404, detail="No matching subtitles found")
         file_id = matches[0].file_id
+        referer = matches[0].referer
 
     saved = await svc.download_to_sidecar(
         file_id=file_id,
         video_path=video_path,
         language=payload.language,
+        referer=referer,
     )
     await record_downloaded_subtitle(
         session,

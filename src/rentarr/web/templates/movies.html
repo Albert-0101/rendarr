@@ -40,6 +40,7 @@
     <div class="player-sub-bar">
       <label for="movie-watch-sub-select" class="dim" style="font-size:12px">Subtitles</label>
       <select class="select player-sub-select" id="movie-watch-sub-select" aria-label="Subtitle track"></select>
+      <span class="player-sub-bar" id="movie-watch-sub-sync" hidden></span>
       <button type="button" class="btn btn-secondary btn-sm" id="movie-watch-sub-fetch" hidden>Fetch</button>
       <button type="button" class="btn btn-ghost btn-sm" id="btn-close-movie-watch-player">Close Player</button>
     </div>
@@ -63,6 +64,7 @@
     <h2 class="modal-title" id="mp-title">Watch Movie</h2>
     <div class="player-sub-bar">
       <select class="select player-sub-select" id="mp-sub-select" aria-label="Subtitle track"></select>
+      <span class="player-sub-bar" id="mp-sub-sync" hidden></span>
       <button type="button" class="btn btn-secondary btn-sm" id="mp-sub-fetch" hidden>Fetch</button>
       <button type="button" class="btn btn-ghost btn-sm" id="mp-close">Close</button>
     </div>
@@ -193,7 +195,8 @@
     attachPlayerSubtitles({
       videoEl: video,
       selectEl: document.getElementById("movie-watch-sub-select"),
-      fetchBtn: movie.has_file ? document.getElementById("movie-watch-sub-fetch") : null,
+      syncBoxEl: document.getElementById("movie-watch-sub-sync"),
+      fetchBtn: document.getElementById("movie-watch-sub-fetch"),
       mediaType: "movie",
       mediaId: movie.id,
     });
@@ -223,7 +226,8 @@
     attachPlayerSubtitles({
       videoEl: video,
       selectEl: document.getElementById("mp-sub-select"),
-      fetchBtn: movie.has_file ? document.getElementById("mp-sub-fetch") : null,
+      syncBoxEl: document.getElementById("mp-sub-sync"),
+      fetchBtn: document.getElementById("mp-sub-fetch"),
       mediaType: "movie",
       mediaId: movie.id,
     });

@@ -23,6 +23,7 @@
     <h2 class="modal-title" id="ep-player-title">Watch Episode</h2>
     <div class="player-sub-bar">
       <select class="select player-sub-select" id="ep-player-sub-select" aria-label="Subtitle track"></select>
+      <span class="player-sub-bar" id="ep-player-sub-sync" hidden></span>
       <button type="button" class="btn btn-secondary btn-sm" id="ep-player-sub-fetch" hidden>Fetch</button>
       <button type="button" class="btn btn-ghost btn-sm" id="ep-player-close">Close</button>
     </div>
@@ -58,7 +59,8 @@
     attachPlayerSubtitles({
       videoEl: video,
       selectEl: document.getElementById("ep-player-sub-select"),
-      fetchBtn: hasFile ? document.getElementById("ep-player-sub-fetch") : null,
+      syncBoxEl: document.getElementById("ep-player-sub-sync"),
+      fetchBtn: document.getElementById("ep-player-sub-fetch"),
       mediaType: "episode",
       mediaId: epId,
     });

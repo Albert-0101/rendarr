@@ -32,6 +32,7 @@
     <div class="player-sub-bar">
       <label for="series-watch-sub-select" class="dim" style="font-size:12px">Subtitles</label>
       <select class="select player-sub-select" id="series-watch-sub-select" aria-label="Subtitle track"></select>
+      <span class="player-sub-bar" id="series-watch-sub-sync" hidden></span>
       <button type="button" class="btn btn-secondary btn-sm" id="series-watch-sub-fetch" hidden>Fetch</button>
       <button type="button" class="btn btn-ghost btn-sm" id="btn-close-series-watch-player">Close Player</button>
     </div>
@@ -144,7 +145,8 @@
       attachPlayerSubtitles({
         videoEl: video,
         selectEl: document.getElementById("series-watch-sub-select"),
-        fetchBtn: hasFile ? document.getElementById("series-watch-sub-fetch") : null,
+        syncBoxEl: document.getElementById("series-watch-sub-sync"),
+        fetchBtn: document.getElementById("series-watch-sub-fetch"),
         mediaType: "episode",
         mediaId: episodeId,
       });

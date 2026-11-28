@@ -177,3 +177,144 @@ async def test_live_player_subtitle_tracks_and_webvtt_conversion(app_client, tmp
     ep_vtt = await client.get(ep_data["tracks"][0]["url"])
     assert ep_vtt.status_code == 200
     assert "Hola." in ep_vtt.text
+
+
+@pytest.mark.asyncio
+async def test_torrent_folder_subtitles_and_sync_offset_endpoints(app_client, tmp_path: Path):
+    app, client, _ = app_client
+
+    torrent_dir = tmp_path / "Arrival.2016.1080p.BluRay-SPARKS"
+    subs_dir = torrent_dir / "Subs"
+    subs_dir.mkdir(parents=True)
+    video_file = torrent_dir / "Arrival.2016.1080p.BluRay-SPARKS.mkv"
+    video_file.write_bytes(b"VIDEO" * 40)
+    (subs_dir / "2_English.srt").write_text(
+        "1\n00:00:01,000 --> 00:00:03,000\nFirst line.\n",
+        encoding="utf-8",
+    )
+
+    m_resp = await client.post("/api/movies", json={"title": "Arrival", "year": 2016})
+    assert m_resp.status_code == 201
+    movie_id = m_resp.json()["id"]
+
+    # Simulate active torrent download in queue pointing to torrent_dir
+    await client.post(
+        "/api/indexers/grab",
+        json={
+            "title": "Arrival.2016.1080p.BluRay-SPARKS",
+            "download_url": "magnet:?xt=urn:btih:1234",
+            "media_type": "movie",
+            "movie_id": movie_id,
+        },
+    )
+    from sqlalchemy import select
+
+    from rentarr.models import DownloadQueueItem, Movie
+    from rentarr.services.importer import import_movie_file
+
+    async with app.state.db.session_factory() as session:
+        stmt = select(DownloadQueueItem).where(DownloadQueueItem.movie_id == movie_id)
+        q = (await session.execute(stmt)).scalar_one()
+        q.save_path = str(torrent_dir)
+        await session.commit()
+
+    # Live-download auto endpoint finds the torrent-folder subtitle without going online
+    auto_live = await client.post(f"/api/movies/{movie_id}/subtitles/auto")
+    assert auto_live.status_code == 200
+    assert auto_live.json()["source"] == "local"
+    assert auto_live.json()["tracks"][0]["language"] == "en"
+
+    # Import movie -> copies subtitle into library alongside video
+    async with app.state.db.session_factory() as session:
+        movie = await session.get(Movie, movie_id)
+        target = await import_movie_file(session, movie, torrent_dir)
+        assert target is not None
+        assert "en" in movie.subtitles_found
+
+    # Offset sync preview + persist
+    track_url = auto_live.json()["tracks"][0]["url"]
+    shifted_vtt = await client.get(f"{track_url}?offset_ms=1500")
+    assert shifted_vtt.status_code == 200
+    assert "00:00:02.500 --> 00:00:04.500" in shifted_vtt.text
+
+    sync_res = await client.post(f"{track_url}/sync", json={"offset_ms": 1500})
+    assert sync_res.status_code == 200
+    persisted_vtt = await client.get(track_url)
+    assert "00:00:02.500 --> 00:00:04.500" in persisted_vtt.text
+
+
+@pytest.mark.asyncio
+async def test_online_addic7ed_fallback_prefers_release_synced_subtitle(
+    app_client, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import httpx
+
+    app, client, _ = app_client
+
+    ep_file = tmp_path / "Severance.S01E01.1080p.WEB-DL-NTb.mkv"
+    ep_file.write_bytes(b"EP-DATA")
+
+    s_resp = await client.post(
+        "/api/series",
+        json={
+            "title": "Severance",
+            "year": 2022,
+            "episodes": [{"season_number": 1, "episode_number": 1, "title": "Good News About Hell"}],
+        },
+    )
+    ep_id = s_resp.json()["episodes"][0]["id"]
+
+    from rentarr.models import Episode
+
+    async with app.state.db.session_factory() as session:
+        ep = await session.get(Episode, ep_id)
+        ep.has_file = True
+        ep.file_path = str(ep_file)
+        ep.file_size_bytes = ep_file.stat().st_size
+        await session.commit()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "addic7ed.com/srch.php" in url:
+            return httpx.Response(
+                200,
+                text="""
+                <html><body>
+                  <table class="tabel95">
+                    <tr><td colspan="2">Version HDTV-LOL, 0.00 MBs</td></tr>
+                    <tr><td class="language">English</td><td>5000 Downloads</td>
+                    <td><a class="buttonDownload" href="/updated/1/999/0">Download</a></td></tr>
+                  </table>
+                  <table class="tabel95">
+                    <tr><td colspan="2">Version NTb 1080p WEB-DL, 0.00 MBs</td></tr>
+                    <tr><td class="language">English</td><td>120 Downloads</td>
+                    <td><a class="buttonDownload" href="/updated/1/777/0">Download</a></td></tr>
+                  </table>
+                </body></html>
+                """,
+            )
+        if "addic7ed.com/updated/1/777/0" in url:
+            return httpx.Response(
+                200,
+                text="1\n00:00:04,000 --> 00:00:06,000\nSynced to NTb.\n",
+                headers={"Content-Type": "application/x-srt"},
+            )
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+    orig_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda *a, **kw: orig_client(*a, **{**kw, "transport": transport})
+    )
+
+    res = await client.post(f"/api/episodes/{ep_id}/subtitles/auto")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["source"] == "online"
+    assert body["provider"] == "addic7ed"
+    assert body["sync_matched"] is True
+    assert len(body["tracks"]) == 1
+    assert ep_file.with_name("Severance.S01E01.1080p.WEB-DL-NTb.en.srt").exists()
+    vtt = await client.get(body["tracks"][0]["url"])
+    assert vtt.status_code == 200
+    assert "Synced to NTb." in vtt.text

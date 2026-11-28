@@ -384,6 +384,10 @@ class SubtitleSearchResult(BaseModel):
     hearing_impaired: bool = False
     forced: bool = False
     score: float = 0.0
+    sync_score: float = 0.0
+    sync_matched: bool = False
+    download_url: str | None = None
+    referer: str | None = None
 
 
 class SubtitleDownloadIn(BaseModel):
@@ -391,6 +395,14 @@ class SubtitleDownloadIn(BaseModel):
     media_id: int
     language: str = "en"
     file_id: str | None = None
+
+
+class SubtitleSyncIn(BaseModel):
+    offset_ms: int = Field(ge=-600_000, le=600_000)
+
+
+class SubtitleAutoIn(BaseModel):
+    language: str | None = None
 
 
 # --- Settings & System ---

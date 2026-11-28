@@ -33,16 +33,20 @@ from rentarr.schemas import (
     SeriesDetailOut,
     SeriesOut,
     SeriesUpdate,
+    SubtitleAutoIn,
+    SubtitleSyncIn,
     SubtitleTrackOut,
 )
 from rentarr.services.importer import (
     find_largest_video,
     find_sidecar_subtitle_files,
+    shift_subtitle_file,
     subtitle_file_to_vtt,
 )
 from rentarr.services.metadata import MetadataService
 from rentarr.services.requests_service import auto_search_and_grab_movie
 from rentarr.services.settings_store import get_effective_settings
+from rentarr.services.subtitles import ensure_subtitles_for_media
 
 router = APIRouter(tags=["library"])
 
@@ -79,31 +83,39 @@ def _resolve_video_from_path(raw_path: str | None) -> Path | None:
     return find_largest_video(p)
 
 
-def _movie_playability(movie: Movie, queue_rows: list[DownloadQueueItem]) -> tuple[Path | None, bool]:
+def _movie_playability(
+    movie: Movie, queue_rows: list[DownloadQueueItem]
+) -> tuple[Path | None, bool, Path | None]:
     if movie.has_file and movie.file_path:
         p = _resolve_video_from_path(movie.file_path)
         if p:
-            return p, False
+            return p, False, p.parent
     for q in queue_rows:
         p = _resolve_video_from_path(q.save_path)
-        if p:
-            return p, True
-    return None, False
+        if p and q.save_path:
+            sp = Path(q.save_path)
+            return p, True, (sp if sp.is_dir() else p.parent)
+    return None, False, None
 
 
-def _episode_playability(ep: Episode, queue_rows: list[DownloadQueueItem]) -> tuple[Path | None, bool]:
+def _episode_playability(
+    ep: Episode, queue_rows: list[DownloadQueueItem]
+) -> tuple[Path | None, bool, Path | None]:
     if ep.has_file and ep.file_path:
         p = _resolve_video_from_path(ep.file_path)
         if p:
-            return p, False
+            return p, False, p.parent
     for q in queue_rows:
         p = _resolve_video_from_path(q.save_path)
-        if p:
-            return p, True
-    return None, False
+        if p and q.save_path:
+            sp = Path(q.save_path)
+            return p, True, (sp if sp.is_dir() else p.parent)
+    return None, False, None
 
 
-def _build_subtitle_tracks(video_path: Path | None, url_prefix: str) -> list[SubtitleTrackOut]:
+def _build_subtitle_tracks(
+    video_path: Path | None, url_prefix: str, *, search_root: Path | None = None
+) -> list[SubtitleTrackOut]:
     if not video_path:
         return []
     return [
@@ -114,29 +126,33 @@ def _build_subtitle_tracks(video_path: Path | None, url_prefix: str) -> list[Sub
             format=t["format"],
             url=f"{url_prefix}/{t['id']}",
         )
-        for t in find_sidecar_subtitle_files(video_path)
+        for t in find_sidecar_subtitle_files(video_path, search_root=search_root)
     ]
 
 
 def _movie_to_out(movie: Movie, queue_rows: list[DownloadQueueItem]) -> MovieOut:
     dto = MovieOut.model_validate(movie)
-    video, is_live = _movie_playability(movie, queue_rows)
+    video, is_live, search_root = _movie_playability(movie, queue_rows)
     if video:
         dto.playable = True
         dto.is_live_download = is_live
         dto.stream_url = f"/api/movies/{movie.id}/stream"
-        dto.subtitle_tracks = _build_subtitle_tracks(video, f"/api/movies/{movie.id}/subtitles")
+        dto.subtitle_tracks = _build_subtitle_tracks(
+            video, f"/api/movies/{movie.id}/subtitles", search_root=search_root
+        )
     return dto
 
 
 def _episode_to_out(ep: Episode, queue_rows: list[DownloadQueueItem]) -> EpisodeOut:
     dto = EpisodeOut.model_validate(ep)
-    video, is_live = _episode_playability(ep, queue_rows)
+    video, is_live, search_root = _episode_playability(ep, queue_rows)
     if video:
         dto.playable = True
         dto.is_live_download = is_live
         dto.stream_url = f"/api/episodes/{ep.id}/stream"
-        dto.subtitle_tracks = _build_subtitle_tracks(video, f"/api/episodes/{ep.id}/subtitles")
+        dto.subtitle_tracks = _build_subtitle_tracks(
+            video, f"/api/episodes/{ep.id}/subtitles", search_root=search_root
+        )
     return dto
 
 
@@ -299,7 +315,7 @@ async def list_series(session: AsyncSession = Depends(get_db)) -> list[SeriesOut
         playable_count = 0
         live_count = 0
         for ep in s.episodes:
-            video, is_live = _episode_playability(ep, by_ep.get(ep.id, []))
+            video, is_live, _ = _episode_playability(ep, by_ep.get(ep.id, []))
             if video:
                 playable_count += 1
                 if is_live:
@@ -603,7 +619,9 @@ async def discover_details(
 # --- Live Watching & Video Streaming ---
 
 
-async def _resolve_playable_movie(session: AsyncSession, movie: Movie) -> tuple[Path | None, bool]:
+async def _resolve_playable_movie(
+    session: AsyncSession, movie: Movie
+) -> tuple[Path | None, bool, Path | None]:
     q_rows = (
         await session.execute(
             select(DownloadQueueItem)
@@ -614,7 +632,9 @@ async def _resolve_playable_movie(session: AsyncSession, movie: Movie) -> tuple[
     return _movie_playability(movie, list(q_rows))
 
 
-async def _resolve_playable_episode(session: AsyncSession, ep: Episode) -> tuple[Path | None, bool]:
+async def _resolve_playable_episode(
+    session: AsyncSession, ep: Episode
+) -> tuple[Path | None, bool, Path | None]:
     q_rows = (
         await session.execute(
             select(DownloadQueueItem)
@@ -680,7 +700,7 @@ async def list_watchable_media(session: AsyncSession = Depends(get_db)) -> dict[
     movies_rows = (await session.execute(select(Movie).order_by(Movie.title.asc()))).scalars().all()
     movies_out: list[dict[str, Any]] = []
     for m in movies_rows:
-        video, is_live = await _resolve_playable_movie(session, m)
+        video, is_live, search_root = await _resolve_playable_movie(session, m)
         if not video:
             continue
         dto = MovieOut.model_validate(m).model_dump(mode="json")
@@ -688,7 +708,8 @@ async def list_watchable_media(session: AsyncSession = Depends(get_db)) -> dict[
         dto["is_live_download"] = is_live
         dto["stream_url"] = f"/api/movies/{m.id}/stream"
         dto["subtitle_tracks"] = [
-            t.model_dump(mode="json") for t in _build_subtitle_tracks(video, f"/api/movies/{m.id}/subtitles")
+            t.model_dump(mode="json")
+            for t in _build_subtitle_tracks(video, f"/api/movies/{m.id}/subtitles", search_root=search_root)
         ]
         movies_out.append(dto)
 
@@ -701,7 +722,7 @@ async def list_watchable_media(session: AsyncSession = Depends(get_db)) -> dict[
     for s in series_rows:
         playable_eps: list[dict[str, Any]] = []
         for ep in s.episodes:
-            video, is_live = await _resolve_playable_episode(session, ep)
+            video, is_live, search_root = await _resolve_playable_episode(session, ep)
             if not video:
                 continue
             ep_dto = EpisodeOut.model_validate(ep).model_dump(mode="json")
@@ -710,7 +731,9 @@ async def list_watchable_media(session: AsyncSession = Depends(get_db)) -> dict[
             ep_dto["stream_url"] = f"/api/episodes/{ep.id}/stream"
             ep_dto["subtitle_tracks"] = [
                 t.model_dump(mode="json")
-                for t in _build_subtitle_tracks(video, f"/api/episodes/{ep.id}/subtitles")
+                for t in _build_subtitle_tracks(
+                    video, f"/api/episodes/{ep.id}/subtitles", search_root=search_root
+                )
             ]
             playable_eps.append(ep_dto)
         if playable_eps:
@@ -730,7 +753,7 @@ async def stream_movie(
     movie = await session.get(Movie, movie_id)
     if not movie:
         raise HTTPException(status_code=404, detail="Movie not found")
-    video_path, _ = await _resolve_playable_movie(session, movie)
+    video_path, _, _ = await _resolve_playable_movie(session, movie)
     if not video_path:
         raise HTTPException(status_code=404, detail="No playable video file available for this movie")
     return _stream_video_file(video_path, request)
@@ -743,7 +766,7 @@ async def stream_episode(
     ep = await session.get(Episode, episode_id)
     if not ep:
         raise HTTPException(status_code=404, detail="Episode not found")
-    video_path, _ = await _resolve_playable_episode(session, ep)
+    video_path, _, _ = await _resolve_playable_episode(session, ep)
     if not video_path:
         raise HTTPException(status_code=404, detail="No playable video file available for this episode")
     return _stream_video_file(video_path, request)
@@ -766,59 +789,152 @@ async def _preferred_languages_for_profile(
 
 async def _get_subtitle_context(
     session: AsyncSession, media_type: str, media_id: int
-) -> tuple[Path | None, list[str], str]:
+) -> tuple[Path | None, Path | None, list[str], str]:
     if media_type == "movie":
         movie = await session.get(Movie, media_id)
         if not movie:
             raise HTTPException(status_code=404, detail="Movie not found")
-        video_path, _ = await _resolve_playable_movie(session, movie)
+        video_path, _, search_root = await _resolve_playable_movie(session, movie)
         prefs = await _preferred_languages_for_profile(session, movie.subtitle_profile_id)
-        return video_path, prefs, f"/api/movies/{media_id}/subtitles"
+        return video_path, search_root, prefs, f"/api/movies/{media_id}/subtitles"
 
     ep = await session.get(Episode, media_id)
     if not ep:
         raise HTTPException(status_code=404, detail="Episode not found")
     series = await session.get(Series, ep.series_id)
-    video_path, _ = await _resolve_playable_episode(session, ep)
+    video_path, _, search_root = await _resolve_playable_episode(session, ep)
     prefs = await _preferred_languages_for_profile(session, series.subtitle_profile_id if series else None)
-    return video_path, prefs, f"/api/episodes/{media_id}/subtitles"
+    return video_path, search_root, prefs, f"/api/episodes/{media_id}/subtitles"
+
+
+def _serialize_tracks(
+    video_path: Path | None, prefix: str, search_root: Path | None
+) -> list[dict[str, Any]]:
+    tracks = _build_subtitle_tracks(video_path, prefix, search_root=search_root)
+    return [t.model_dump(mode="json") for t in tracks]
+
+
+async def _list_subtitles_for(session: AsyncSession, media_type: str, media_id: int) -> dict[str, Any]:
+    video_path, search_root, prefs, prefix = await _get_subtitle_context(session, media_type, media_id)
+    return {
+        "preferred_languages": prefs,
+        "tracks": _serialize_tracks(video_path, prefix, search_root),
+    }
+
+
+async def _auto_subtitles_for(
+    session: AsyncSession, media_type: str, media_id: int, language: str | None
+) -> dict[str, Any]:
+    video_path, search_root, prefs, prefix = await _get_subtitle_context(session, media_type, media_id)
+    res = await ensure_subtitles_for_media(
+        session, media_type=media_type, media_id=media_id, language=language
+    )
+    return {
+        "source": res["source"],
+        "provider": res["provider"],
+        "sync_matched": res["sync_matched"],
+        "preferred_languages": res["preferred_languages"] or prefs,
+        "tracks": _serialize_tracks(video_path, prefix, search_root),
+    }
+
+
+async def _stream_subtitle_for(
+    session: AsyncSession, media_type: str, media_id: int, track_id: str, offset_ms: int
+) -> Response:
+    video_path, search_root, _, _ = await _get_subtitle_context(session, media_type, media_id)
+    if not video_path:
+        raise HTTPException(status_code=404, detail="No playable media file")
+    match = next(
+        (t for t in find_sidecar_subtitle_files(video_path, search_root=search_root) if t["id"] == track_id),
+        None,
+    )
+    if not match:
+        raise HTTPException(status_code=404, detail="Subtitle track not found")
+    return Response(
+        content=subtitle_file_to_vtt(match["path"], offset_ms=offset_ms),
+        media_type="text/vtt; charset=utf-8",
+    )
+
+
+async def _sync_subtitle_for(
+    session: AsyncSession, media_type: str, media_id: int, track_id: str, offset_ms: int
+) -> dict[str, Any]:
+    video_path, search_root, _, _ = await _get_subtitle_context(session, media_type, media_id)
+    if not video_path:
+        raise HTTPException(status_code=404, detail="No playable media file")
+    match = next(
+        (t for t in find_sidecar_subtitle_files(video_path, search_root=search_root) if t["id"] == track_id),
+        None,
+    )
+    if not match:
+        raise HTTPException(status_code=404, detail="Subtitle track not found")
+    shift_subtitle_file(match["path"], offset_ms)
+    return {"ok": True, "track_id": track_id, "offset_ms": offset_ms}
 
 
 @router.get("/movies/{movie_id}/subtitles")
 async def list_movie_subtitles(movie_id: int, session: AsyncSession = Depends(get_db)) -> dict[str, Any]:
-    video_path, prefs, prefix = await _get_subtitle_context(session, "movie", movie_id)
-    tracks = [t.model_dump(mode="json") for t in _build_subtitle_tracks(video_path, prefix)]
-    return {"preferred_languages": prefs, "tracks": tracks}
+    return await _list_subtitles_for(session, "movie", movie_id)
+
+
+@router.post("/movies/{movie_id}/subtitles/auto")
+async def auto_movie_subtitles(
+    movie_id: int,
+    payload: SubtitleAutoIn | None = None,
+    session: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    return await _auto_subtitles_for(session, "movie", movie_id, payload.language if payload else None)
 
 
 @router.get("/movies/{movie_id}/subtitles/{track_id}")
 async def stream_movie_subtitle(
-    movie_id: int, track_id: str, session: AsyncSession = Depends(get_db)
+    movie_id: int,
+    track_id: str,
+    offset_ms: int = Query(default=0, ge=-600_000, le=600_000),
+    session: AsyncSession = Depends(get_db),
 ) -> Response:
-    video_path, _, _ = await _get_subtitle_context(session, "movie", movie_id)
-    if not video_path:
-        raise HTTPException(status_code=404, detail="No playable movie file")
-    match = next((t for t in find_sidecar_subtitle_files(video_path) if t["id"] == track_id), None)
-    if not match:
-        raise HTTPException(status_code=404, detail="Subtitle track not found")
-    return Response(content=subtitle_file_to_vtt(match["path"]), media_type="text/vtt; charset=utf-8")
+    return await _stream_subtitle_for(session, "movie", movie_id, track_id, offset_ms)
+
+
+@router.post("/movies/{movie_id}/subtitles/{track_id}/sync")
+async def sync_movie_subtitle(
+    movie_id: int,
+    track_id: str,
+    payload: SubtitleSyncIn,
+    session: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    return await _sync_subtitle_for(session, "movie", movie_id, track_id, payload.offset_ms)
 
 
 @router.get("/episodes/{episode_id}/subtitles")
 async def list_episode_subtitles(episode_id: int, session: AsyncSession = Depends(get_db)) -> dict[str, Any]:
-    video_path, prefs, prefix = await _get_subtitle_context(session, "episode", episode_id)
-    tracks = [t.model_dump(mode="json") for t in _build_subtitle_tracks(video_path, prefix)]
-    return {"preferred_languages": prefs, "tracks": tracks}
+    return await _list_subtitles_for(session, "episode", episode_id)
+
+
+@router.post("/episodes/{episode_id}/subtitles/auto")
+async def auto_episode_subtitles(
+    episode_id: int,
+    payload: SubtitleAutoIn | None = None,
+    session: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    return await _auto_subtitles_for(session, "episode", episode_id, payload.language if payload else None)
 
 
 @router.get("/episodes/{episode_id}/subtitles/{track_id}")
 async def stream_episode_subtitle(
-    episode_id: int, track_id: str, session: AsyncSession = Depends(get_db)
+    episode_id: int,
+    track_id: str,
+    offset_ms: int = Query(default=0, ge=-600_000, le=600_000),
+    session: AsyncSession = Depends(get_db),
 ) -> Response:
-    video_path, _, _ = await _get_subtitle_context(session, "episode", episode_id)
-    if not video_path:
-        raise HTTPException(status_code=404, detail="No playable episode file")
-    match = next((t for t in find_sidecar_subtitle_files(video_path) if t["id"] == track_id), None)
-    if not match:
-        raise HTTPException(status_code=404, detail="Subtitle track not found")
-    return Response(content=subtitle_file_to_vtt(match["path"]), media_type="text/vtt; charset=utf-8")
+    return await _stream_subtitle_for(session, "episode", episode_id, track_id, offset_ms)
+
+
+@router.post("/episodes/{episode_id}/subtitles/{track_id}/sync")
+async def sync_episode_subtitle(
+    episode_id: int,
+    track_id: str,
+    payload: SubtitleSyncIn,
+    session: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    return await _sync_subtitle_for(session, "episode", episode_id, track_id, payload.offset_ms)

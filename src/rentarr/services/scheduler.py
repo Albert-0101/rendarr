@@ -238,8 +238,8 @@ class AutomationScheduler:
             effective = await get_effective_settings(session)
             api_key = str(effective["opensubtitles_api_key"])
             missing = await list_missing_subtitles(session)
-            if not api_key or not missing:
-                return self._record("subtitle_sync", {"missing": len(missing), "downloaded": 0})
+            if not missing:
+                return self._record("subtitle_sync", {"missing": 0, "downloaded": 0})
 
             sub_svc = SubtitleService(api_key=api_key)
             for entry in missing[:10]:
@@ -251,12 +251,17 @@ class AutomationScheduler:
                     continue
                 for lang in entry["missing_languages"]:
                     try:
-                        candidates = await sub_svc.search(query=entry["title"], languages=[lang])
+                        candidates = await sub_svc.search(
+                            query=entry["title"],
+                            languages=[lang],
+                            video_name=video_path.name,
+                        )
                         if candidates:
                             saved = await sub_svc.download_to_sidecar(
                                 file_id=candidates[0].file_id,
                                 video_path=video_path,
                                 language=lang,
+                                referer=candidates[0].referer,
                             )
                             await record_downloaded_subtitle(
                                 session,
