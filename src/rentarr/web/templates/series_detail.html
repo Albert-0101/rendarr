@@ -21,11 +21,15 @@
 <dialog class="modal modal-wide" id="ep-player-dialog">
   <div class="modal-header">
     <h2 class="modal-title" id="ep-player-title">Watch Episode</h2>
-    <button type="button" class="btn btn-ghost btn-sm" id="ep-player-close">Close</button>
+    <div class="player-sub-bar">
+      <select class="select player-sub-select" id="ep-player-sub-select" aria-label="Subtitle track"></select>
+      <button type="button" class="btn btn-secondary btn-sm" id="ep-player-sub-fetch" hidden>Fetch</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="ep-player-close">Close</button>
+    </div>
   </div>
   <div class="modal-body" style="padding:12px">
     <div class="jf-player-shell" style="margin-bottom:0">
-      <video id="ep-player-video" controls playsinline></video>
+      <video id="ep-player-video" controls playsinline crossorigin="anonymous"></video>
     </div>
   </div>
 </dialog>
@@ -43,14 +47,21 @@
 <script>
 (() => {
   const SERIES_ID = {{ series_id }};
-  const { api, toast, confirm, formatBytes, esc, emptyState, refreshNavBadges } = window.Rentarr;
+  const { api, toast, confirm, formatBytes, esc, emptyState, refreshNavBadges, attachPlayerSubtitles } = window.Rentarr;
   let seriesData = null;
 
-  function openEpisodePlayer(epId, label) {
+  function openEpisodePlayer(epId, label, hasFile) {
     const dlg = document.getElementById("ep-player-dialog");
     const video = document.getElementById("ep-player-video");
     document.getElementById("ep-player-title").textContent = `${seriesData.title} · ${label}`;
     video.src = `/api/episodes/${epId}/stream`;
+    attachPlayerSubtitles({
+      videoEl: video,
+      selectEl: document.getElementById("ep-player-sub-select"),
+      fetchBtn: hasFile ? document.getElementById("ep-player-sub-fetch") : null,
+      mediaType: "episode",
+      mediaId: epId,
+    });
     dlg.showModal();
     video.play().catch(() => {});
   }
@@ -60,6 +71,7 @@
     const video = document.getElementById("ep-player-video");
     video.pause();
     video.removeAttribute("src");
+    video.querySelectorAll("track").forEach(tr => tr.remove());
     video.load();
     dlg.close();
   }
@@ -197,7 +209,7 @@
                         <td class="muted">${esc(ep.quality || "—")}</td>
                         <td>${(ep.subtitles_found || []).map(l => `<span class="badge badge-neutral">${esc(l)}</span>`).join(" ") || '<span class="dim">—</span>'}</td>
                         <td class="btn-row">
-                          ${(ep.playable || ep.has_file) ? `<button type="button" class="btn btn-primary btn-sm" data-ep-watch="${ep.id}" data-label="${esc(tag + " - " + ep.title)}">${ep.is_live_download && !ep.has_file ? "Watch Live" : "Watch"}</button>` : ""}
+                          ${(ep.playable || ep.has_file) ? `<button type="button" class="btn btn-primary btn-sm" data-ep-watch="${ep.id}" data-has-file="${ep.has_file ? 'true' : 'false'}" data-label="${esc(tag + " - " + ep.title)}">${ep.is_live_download && !ep.has_file ? "Watch Live" : "Watch"}</button>` : ""}
                           <button type="button" class="btn btn-ghost btn-sm" data-ep-mon="${ep.id}" data-val="${!ep.monitored}">${ep.monitored ? "Unmonitor" : "Monitor"}</button>
                           <button type="button" class="btn btn-secondary btn-sm" data-ep-search="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Search</button>
                         </td>
@@ -218,7 +230,11 @@
   document.addEventListener("click", async (e) => {
     const watchBtn = e.target.closest("[data-ep-watch]");
     if (watchBtn) {
-      openEpisodePlayer(Number(watchBtn.dataset.epWatch), watchBtn.dataset.label || "");
+      openEpisodePlayer(
+        Number(watchBtn.dataset.epWatch),
+        watchBtn.dataset.label || "",
+        watchBtn.dataset.hasFile === "true",
+      );
       return;
     }
 

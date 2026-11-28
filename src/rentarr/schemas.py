@@ -80,6 +80,14 @@ class MovieUpdate(BaseModel):
     root_folder_id: int | None = None
 
 
+class SubtitleTrackOut(BaseModel):
+    id: str
+    language: str
+    label: str
+    format: str
+    url: str
+
+
 class MovieOut(OrmBase):
     id: int
     tmdb_id: int | None
@@ -108,6 +116,7 @@ class MovieOut(OrmBase):
     playable: bool = False
     is_live_download: bool = False
     stream_url: str | None = None
+    subtitle_tracks: list[SubtitleTrackOut] = Field(default_factory=list)
 
 
 # --- Series & Episodes (Sonarr) ---
@@ -169,6 +178,7 @@ class EpisodeOut(OrmBase):
     playable: bool = False
     is_live_download: bool = False
     stream_url: str | None = None
+    subtitle_tracks: list[SubtitleTrackOut] = Field(default_factory=list)
 
 
 class SeriesOut(OrmBase):

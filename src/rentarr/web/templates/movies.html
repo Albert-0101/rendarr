@@ -31,13 +31,18 @@
 </div>
 
 <div class="jf-player-shell" id="movie-watch-player-wrap" hidden>
-  <video id="movie-watch-video" controls playsinline></video>
+  <video id="movie-watch-video" controls playsinline crossorigin="anonymous"></video>
   <div class="panel-pad" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--bg-surface)">
     <div>
       <strong id="movie-watch-now-title">Now Playing</strong>
       <div class="muted" id="movie-watch-now-sub" style="font-size:12.5px"></div>
     </div>
-    <button type="button" class="btn btn-ghost btn-sm" id="btn-close-movie-watch-player">Close Player</button>
+    <div class="player-sub-bar">
+      <label for="movie-watch-sub-select" class="dim" style="font-size:12px">Subtitles</label>
+      <select class="select player-sub-select" id="movie-watch-sub-select" aria-label="Subtitle track"></select>
+      <button type="button" class="btn btn-secondary btn-sm" id="movie-watch-sub-fetch" hidden>Fetch</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-close-movie-watch-player">Close Player</button>
+    </div>
   </div>
 </div>
 
@@ -56,11 +61,15 @@
 <dialog class="modal modal-wide" id="movie-player-dialog">
   <div class="modal-header">
     <h2 class="modal-title" id="mp-title">Watch Movie</h2>
-    <button type="button" class="btn btn-ghost btn-sm" id="mp-close">Close</button>
+    <div class="player-sub-bar">
+      <select class="select player-sub-select" id="mp-sub-select" aria-label="Subtitle track"></select>
+      <button type="button" class="btn btn-secondary btn-sm" id="mp-sub-fetch" hidden>Fetch</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="mp-close">Close</button>
+    </div>
   </div>
   <div class="modal-body" style="padding:12px">
     <div class="jf-player-shell" style="margin-bottom:0">
-      <video id="mp-video" controls playsinline></video>
+      <video id="mp-video" controls playsinline crossorigin="anonymous"></video>
     </div>
   </div>
 </dialog>
@@ -134,7 +143,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, confirm, formatBytes, esc, emptyState, refreshNavBadges } = window.Rentarr;
+  const { api, toast, confirm, formatBytes, esc, emptyState, refreshNavBadges, attachPlayerSubtitles } = window.Rentarr;
   let allMovies = [];
   let viewMode = "grid";
   let movieTab = new URLSearchParams(window.location.search).get("tab") === "watch" ? "watch" : "all";
@@ -181,6 +190,13 @@
     document.getElementById("movie-watch-now-sub").textContent = isLiveMovie(movie) ? "Streaming active download" : "Library file";
     wrap.hidden = false;
     video.src = movie.stream_url || `/api/movies/${movie.id}/stream`;
+    attachPlayerSubtitles({
+      videoEl: video,
+      selectEl: document.getElementById("movie-watch-sub-select"),
+      fetchBtn: movie.has_file ? document.getElementById("movie-watch-sub-fetch") : null,
+      mediaType: "movie",
+      mediaId: movie.id,
+    });
     video.play().catch(() => {});
     wrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
@@ -190,6 +206,7 @@
     const video = document.getElementById("movie-watch-video");
     video.pause();
     video.removeAttribute("src");
+    video.querySelectorAll("track").forEach(tr => tr.remove());
     video.load();
     wrap.hidden = true;
   }
@@ -203,6 +220,13 @@
     const video = document.getElementById("mp-video");
     document.getElementById("mp-title").textContent = `${movie.title}${movie.year ? ` (${movie.year})` : ""}`;
     video.src = movie.stream_url || `/api/movies/${movie.id}/stream`;
+    attachPlayerSubtitles({
+      videoEl: video,
+      selectEl: document.getElementById("mp-sub-select"),
+      fetchBtn: movie.has_file ? document.getElementById("mp-sub-fetch") : null,
+      mediaType: "movie",
+      mediaId: movie.id,
+    });
     dlg.showModal();
     video.play().catch(() => {});
   }
@@ -212,6 +236,7 @@
     const video = document.getElementById("mp-video");
     video.pause();
     video.removeAttribute("src");
+    video.querySelectorAll("track").forEach(tr => tr.remove());
     video.load();
     dlg.close();
   }
@@ -346,7 +371,7 @@
           ? `data-watch-movie="${m.id}" aria-label="Watch ${esc(m.title)}"`
           : `data-open-movie="${m.id}" aria-label="View metadata for ${esc(m.title)}"`;
         return `
-        <article class="media-tile jf-card" tabindex="0" role="button" ${cardAttr}>
+        <article class="media-tile jf-card poster-card" tabindex="0" role="button" ${cardAttr}>
           <div class="poster-box">
             <span class="badge jf-badge-tl ${badgeCls}">${badgeLabel}</span>
             ${m.quality ? `<span class="badge badge-neutral jf-badge-tr">${esc(m.quality)}</span>` : ""}
@@ -362,13 +387,14 @@
               </div>
             ` : ""}
           </div>
-          <div class="tile-body">
+          <div class="poster-hover-info">
             <h3 class="tile-title">${esc(m.title)}</h3>
-            <div class="tile-meta">${m.year || "Movie"}${m.runtime_minutes ? ` · ${m.runtime_minutes}m` : ""}${!m.monitored ? " · Paused" : ""}</div>
-            <div class="tile-actions">
-              ${playable ? `<button type="button" class="btn btn-primary btn-sm" data-watch-movie="${m.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
-              <button type="button" class="btn btn-secondary btn-sm" data-search-movie="${m.id}" data-title="${esc(m.title)}" data-year="${m.year || ""}">Search</button>
-            </div>
+            <div class="poster-hover-meta">${m.year || "Movie"}${m.runtime_minutes ? ` · ${m.runtime_minutes}m` : ""}${!m.monitored ? " · Paused" : ""}</div>
+            ${m.overview ? `<p class="poster-hover-overview">${esc(m.overview)}</p>` : ""}
+          </div>
+          <div class="poster-floating-actions">
+            ${playable ? `<button type="button" class="btn btn-primary btn-sm" data-watch-movie="${m.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
+            <button type="button" class="btn btn-secondary btn-sm" data-search-movie="${m.id}" data-title="${esc(m.title)}" data-year="${m.year || ""}">Search</button>
           </div>
         </article>
       `;}).join("")}

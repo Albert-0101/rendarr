@@ -375,6 +375,206 @@ window.Rentarr = (() => {
     initOnboarding();
   }
 
+  async function attachPlayerSubtitles({
+    videoEl,
+    selectEl,
+    statusEl = null,
+    fetchBtn = null,
+    mediaType,
+    mediaId,
+  }) {
+    if (!videoEl || !selectEl) return;
+
+    const LANG_ALIASES = {
+      en: ["en", "eng"],
+      es: ["es", "spa"],
+      fr: ["fr", "fre", "fra"],
+      de: ["de", "ger", "deu"],
+      it: ["it", "ita"],
+      pt: ["pt", "por"],
+      ja: ["ja", "jpn"],
+      ko: ["ko", "kor"],
+      zh: ["zh", "chi", "zho"],
+      ar: ["ar", "ara"],
+      ru: ["ru", "rus"],
+      nl: ["nl", "dut", "nld"],
+    };
+
+    const langMatches = (trackLang, prefLang) => {
+      const a = (trackLang || "").toLowerCase();
+      const b = (prefLang || "").toLowerCase();
+      if (!a || !b) return false;
+      if (a === b) return true;
+      for (const group of Object.values(LANG_ALIASES)) {
+        if (group.includes(a) && group.includes(b)) return true;
+      }
+      return false;
+    };
+
+    const getSavedPref = () => {
+      try {
+        return localStorage.getItem("rentarr-sub-lang") || "auto";
+      } catch {
+        return "auto";
+      }
+    };
+
+    const savePref = (val) => {
+      try {
+        localStorage.setItem("rentarr-sub-lang", val);
+      } catch {}
+    };
+
+    const clearTracks = () => {
+      videoEl.querySelectorAll("track").forEach(tr => tr.remove());
+    };
+
+    const applyMode = (selectedValue, tracks) => {
+      const list = videoEl.textTracks;
+      let targetIdx = -1;
+      if (selectedValue.startsWith("track:")) {
+        const id = selectedValue.slice(6);
+        targetIdx = tracks.findIndex(t => String(t.id) === id);
+      }
+      for (let i = 0; i < list.length; i += 1) {
+        list[i].mode = i === targetIdx ? "showing" : "disabled";
+      }
+      if (statusEl) {
+        if (targetIdx >= 0 && tracks[targetIdx]) {
+          statusEl.textContent = `Subtitles: ${tracks[targetIdx].label}`;
+        } else if (tracks.length) {
+          statusEl.textContent = "Subtitles: Off";
+        } else {
+          statusEl.textContent = "No subtitles found";
+        }
+      }
+    };
+
+    const pickAutoTrack = (tracks, preferredLangs) => {
+      if (!tracks.length) return null;
+      const saved = getSavedPref();
+      if (saved === "off") return null;
+      if (saved !== "auto") {
+        const exact = tracks.find(t => langMatches(t.language, saved));
+        if (exact) return exact;
+      }
+      for (const pref of preferredLangs || ["en"]) {
+        const match = tracks.find(t => langMatches(t.language, pref));
+        if (match) return match;
+      }
+      return tracks[0];
+    };
+
+    clearTracks();
+    selectEl.innerHTML = `<option value="off">Loading subtitles...</option>`;
+    selectEl.disabled = true;
+    if (fetchBtn) fetchBtn.hidden = true;
+
+    let data = { preferred_languages: ["en"], tracks: [] };
+    try {
+      const endpoint = mediaType === "movie"
+        ? `/api/movies/${mediaId}/subtitles`
+        : `/api/episodes/${mediaId}/subtitles`;
+      data = await api(endpoint);
+    } catch {
+      // keep empty tracks if subtitle endpoint fails
+    }
+
+    const tracks = data.tracks || [];
+    const prefs = data.preferred_languages || ["en"];
+
+    clearTracks();
+    const chosen = pickAutoTrack(tracks, prefs);
+
+    tracks.forEach((t) => {
+      const tr = document.createElement("track");
+      tr.kind = "subtitles";
+      tr.src = t.url;
+      tr.srclang = t.language;
+      tr.label = `${t.label} (${t.format.toUpperCase()})`;
+      if (chosen && String(chosen.id) === String(t.id)) {
+        tr.default = true;
+      }
+      videoEl.appendChild(tr);
+    });
+
+    selectEl.innerHTML = "";
+    const autoOpt = document.createElement("option");
+    autoOpt.value = "auto";
+    autoOpt.textContent = chosen
+      ? `Auto (${chosen.label})`
+      : (tracks.length ? `Auto (${tracks[0].label})` : "Auto (None)");
+    selectEl.appendChild(autoOpt);
+
+    const offOpt = document.createElement("option");
+    offOpt.value = "off";
+    offOpt.textContent = "Subtitles Off";
+    selectEl.appendChild(offOpt);
+
+    tracks.forEach((t) => {
+      const opt = document.createElement("option");
+      opt.value = `track:${t.id}`;
+      opt.textContent = `${t.label} (${t.format.toUpperCase()})`;
+      selectEl.appendChild(opt);
+    });
+
+    const initialValue = chosen ? `track:${chosen.id}` : "off";
+    selectEl.value = getSavedPref() === "off" ? "off" : (chosen ? "auto" : "off");
+    selectEl.disabled = !tracks.length;
+
+    const syncSelection = () => {
+      const val = selectEl.value;
+      if (val === "auto") {
+        const autoChosen = pickAutoTrack(tracks, prefs) || tracks[0] || null;
+        applyMode(autoChosen ? `track:${autoChosen.id}` : "off", tracks);
+      } else {
+        applyMode(val, tracks);
+      }
+    };
+
+    // Apply immediately and again once media metadata initializes textTracks
+    syncSelection();
+    videoEl.onloadedmetadata = () => syncSelection();
+
+    selectEl.onchange = () => {
+      const val = selectEl.value;
+      if (val === "off") {
+        savePref("off");
+      } else if (val === "auto") {
+        savePref("auto");
+      } else if (val.startsWith("track:")) {
+        const track = tracks.find(t => `track:${t.id}` === val);
+        if (track) savePref(track.language);
+      }
+      syncSelection();
+    };
+
+    if (fetchBtn) {
+      fetchBtn.hidden = tracks.length > 0;
+      fetchBtn.disabled = false;
+      fetchBtn.textContent = `Fetch ${(prefs[0] || "en").toUpperCase()}`;
+      fetchBtn.onclick = async () => {
+        const lang = prefs[0] || "en";
+        fetchBtn.disabled = true;
+        fetchBtn.textContent = "Fetching...";
+        try {
+          await api("/api/subtitles/download", {
+            method: "POST",
+            body: JSON.stringify({ media_type: mediaType, media_id: mediaId, language: lang }),
+          });
+          toast(`Loaded ${lang.toUpperCase()} subtitles`);
+          await attachPlayerSubtitles({ videoEl, selectEl, statusEl, fetchBtn, mediaType, mediaId });
+        } catch (err) {
+          toast(err.message, "error");
+          fetchBtn.disabled = false;
+          fetchBtn.textContent = `Fetch ${lang.toUpperCase()}`;
+        }
+      };
+    }
+
+    return { tracks, chosen: initialValue };
+  }
+
   document.addEventListener("DOMContentLoaded", initShell);
 
   return {
@@ -391,5 +591,6 @@ window.Rentarr = (() => {
     emptyState,
     applyTheme,
     refreshNavBadges,
+    attachPlayerSubtitles,
   };
 })();

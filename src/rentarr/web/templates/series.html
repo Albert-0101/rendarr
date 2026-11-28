@@ -23,13 +23,18 @@
 </div>
 
 <div class="jf-player-shell" id="series-watch-player-wrap" hidden>
-  <video id="series-watch-video" controls playsinline></video>
+  <video id="series-watch-video" controls playsinline crossorigin="anonymous"></video>
   <div class="panel-pad" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--bg-surface)">
     <div>
       <strong id="series-watch-now-title">Now Playing</strong>
       <div class="muted" id="series-watch-now-sub" style="font-size:12.5px"></div>
     </div>
-    <button type="button" class="btn btn-ghost btn-sm" id="btn-close-series-watch-player">Close Player</button>
+    <div class="player-sub-bar">
+      <label for="series-watch-sub-select" class="dim" style="font-size:12px">Subtitles</label>
+      <select class="select player-sub-select" id="series-watch-sub-select" aria-label="Subtitle track"></select>
+      <button type="button" class="btn btn-secondary btn-sm" id="series-watch-sub-fetch" hidden>Fetch</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-close-series-watch-player">Close Player</button>
+    </div>
   </div>
 </div>
 
@@ -110,7 +115,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, confirm, esc, emptyState, refreshNavBadges } = window.Rentarr;
+  const { api, toast, confirm, esc, emptyState, refreshNavBadges, attachPlayerSubtitles } = window.Rentarr;
   let allSeries = [];
   let viewMode = "grid";
   let seriesTab = new URLSearchParams(window.location.search).get("tab") === "watch" ? "watch" : "all";
@@ -128,13 +133,22 @@
     });
   }
 
-  function playSeriesStream(url, title, subtitle) {
+  function playSeriesStream(url, title, subtitle, episodeId, hasFile) {
     const wrap = document.getElementById("series-watch-player-wrap");
     const video = document.getElementById("series-watch-video");
     document.getElementById("series-watch-now-title").textContent = title;
     document.getElementById("series-watch-now-sub").textContent = subtitle || "";
     wrap.hidden = false;
     video.src = url;
+    if (episodeId) {
+      attachPlayerSubtitles({
+        videoEl: video,
+        selectEl: document.getElementById("series-watch-sub-select"),
+        fetchBtn: hasFile ? document.getElementById("series-watch-sub-fetch") : null,
+        mediaType: "episode",
+        mediaId: episodeId,
+      });
+    }
     video.play().catch(() => {});
     wrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
@@ -144,6 +158,7 @@
     const video = document.getElementById("series-watch-video");
     video.pause();
     video.removeAttribute("src");
+    video.querySelectorAll("track").forEach(tr => tr.remove());
     video.load();
     wrap.hidden = true;
   }
@@ -175,7 +190,7 @@
                     <td class="tabular muted">${tag}</td>
                     <td><strong>${esc(ep.title)}</strong></td>
                     <td>${ep.is_live_download && !ep.has_file ? '<span class="badge badge-info">Live Download</span>' : '<span class="badge badge-ok">Library</span>'}</td>
-                    <td><button type="button" class="btn btn-primary btn-sm" data-play-ep-url="${esc(streamUrl)}" data-play-ep-title="${esc(detail.title + ' · ' + tag)}" data-play-ep-sub="${esc(ep.title)}">Watch</button></td>
+                    <td><button type="button" class="btn btn-primary btn-sm" data-play-ep-url="${esc(streamUrl)}" data-play-ep-id="${ep.id}" data-play-ep-file="${ep.has_file ? 'true' : 'false'}" data-play-ep-title="${esc(detail.title + ' · ' + tag)}" data-play-ep-sub="${esc(ep.title)}">Watch</button></td>
                   </tr>
                 `;
               }).join("")}
@@ -278,7 +293,7 @@
           ? `data-open-ws="${s.id}" aria-label="Browse ${esc(s.title)} playable episodes"`
           : `data-series-href="/series/${s.id}" aria-label="Open ${esc(s.title)}"`;
         return `
-          <article class="media-tile jf-card" tabindex="0" role="button" ${cardAttr}>
+          <article class="media-tile jf-card poster-card" tabindex="0" role="button" ${cardAttr}>
             <div class="poster-box">
               ${isWatchMode
                 ? `<span class="badge ${s.live_download_count > 0 ? 'badge-info' : 'badge-ok'} jf-badge-tl tabular">${s.playable_count} playable${s.live_download_count > 0 ? ` (${s.live_download_count} live)` : ""}</span>`
@@ -298,14 +313,15 @@
               ` : ""}
               <div class="jf-card-progress"><span style="width:${pct}%"></span></div>
             </div>
-            <div class="tile-body">
+            <div class="poster-hover-info">
               <h3 class="tile-title"><a href="/series/${s.id}">${esc(s.title)}</a></h3>
-              <div class="tile-meta">${s.year || "TV Series"}${s.network ? ` · ${esc(s.network)}` : ""}</div>
-              <div class="tile-actions">
-                ${playable ? `<button type="button" class="btn btn-primary btn-sm" data-open-ws="${s.id}">Watch</button>` : ""}
-                <a href="/series/${s.id}" class="btn ${playable ? 'btn-secondary' : 'btn-primary'} btn-sm">Episodes</a>
-                <button type="button" class="btn btn-danger btn-sm" data-del-series="${s.id}" data-series-title="${esc(s.title)}">Delete</button>
-              </div>
+              <div class="poster-hover-meta">${s.year || "TV Series"}${s.network ? ` · ${esc(s.network)}` : ""}</div>
+              ${s.overview ? `<p class="poster-hover-overview">${esc(s.overview)}</p>` : ""}
+            </div>
+            <div class="poster-floating-actions">
+              ${playable ? `<button type="button" class="btn btn-primary btn-sm" data-open-ws="${s.id}">Watch</button>` : ""}
+              <a href="/series/${s.id}" class="btn ${playable ? 'btn-secondary' : 'btn-primary'} btn-sm">Episodes</a>
+              <button type="button" class="btn btn-danger btn-sm" data-del-series="${s.id}" data-series-title="${esc(s.title)}">Delete</button>
             </div>
           </article>
         `;
@@ -401,7 +417,13 @@
     const playEl = e.target.closest("[data-play-ep-url]");
     if (playEl) {
       document.getElementById("watch-series-dialog").close();
-      playSeriesStream(playEl.dataset.playEpUrl, playEl.dataset.playEpTitle, playEl.dataset.playEpSub);
+      playSeriesStream(
+        playEl.dataset.playEpUrl,
+        playEl.dataset.playEpTitle,
+        playEl.dataset.playEpSub,
+        Number(playEl.dataset.playEpId || 0),
+        playEl.dataset.playEpFile === "true",
+      );
       return;
     }
     const wsEl = e.target.closest("[data-open-ws]");

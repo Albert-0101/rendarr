@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +17,39 @@ from rentarr.services.release_parser import parse_release_title
 VIDEO_EXTENSIONS = {".mkv", ".mp4", ".avi", ".m4v", ".ts", ".mov", ".wmv"}
 SUBTITLE_EXTENSIONS = {".srt", ".ass", ".ssa", ".vtt"}
 ILLEGAL_CHARS_RE = re.compile(r'[<>:"/\\|?*]+')
+SRT_TIMECODE_RE = re.compile(r"(\d{2}:\d{2}:\d{2}),(\d{3})")
+
+LANGUAGE_LABELS: dict[str, str] = {
+    "en": "English",
+    "eng": "English",
+    "es": "Spanish",
+    "spa": "Spanish",
+    "fr": "French",
+    "fre": "French",
+    "fra": "French",
+    "de": "German",
+    "ger": "German",
+    "deu": "German",
+    "it": "Italian",
+    "ita": "Italian",
+    "pt": "Portuguese",
+    "por": "Portuguese",
+    "ja": "Japanese",
+    "jpn": "Japanese",
+    "ko": "Korean",
+    "kor": "Korean",
+    "zh": "Chinese",
+    "chi": "Chinese",
+    "zho": "Chinese",
+    "ar": "Arabic",
+    "ara": "Arabic",
+    "ru": "Russian",
+    "rus": "Russian",
+    "nl": "Dutch",
+    "dut": "Dutch",
+    "nld": "Dutch",
+    "und": "Default",
+}
 
 
 def sanitize_filename(name: str) -> str:
@@ -24,26 +58,107 @@ def sanitize_filename(name: str) -> str:
     return cleaned.rstrip(".") or "Unknown"
 
 
-def scan_sidecar_subtitles(video_path: Path) -> list[str]:
-    """Detect sidecar subtitle languages adjacent to a video file."""
+def _extract_subtitle_language(video_stem: str, sub_path: Path) -> str:
+    """Extract normalized language token from a sidecar subtitle filename."""
+    sub_stem = sub_path.stem
+    if sub_stem.startswith(video_stem):
+        remainder = sub_stem[len(video_stem) :].lstrip("._- ")
+    else:
+        remainder = sub_stem
+    if not remainder:
+        return "und"
+    parts = [p.lower() for p in re.split(r"[._-]+", remainder) if p]
+    for token in parts:
+        if token in {"hi", "forced", "sdh", "cc"}:
+            continue
+        if len(token) <= 8:
+            return token
+    return "und"
+
+
+def find_sidecar_subtitle_files(video_path: Path) -> list[dict[str, Any]]:
+    """Return discovered sidecar subtitle files near a video file."""
     if not video_path.exists():
         return []
     stem = video_path.stem
-    langs: set[str] = set()
-    for sibling in video_path.parent.iterdir():
-        if not sibling.is_file() or sibling.suffix.lower() not in SUBTITLE_EXTENSIONS:
+    candidates: list[Path] = []
+    search_dirs = [video_path.parent]
+    for sub_dir_name in ("Subs", "subs", "Subtitles", "subtitles"):
+        sub_dir = video_path.parent / sub_dir_name
+        if sub_dir.is_dir():
+            search_dirs.append(sub_dir)
+
+    seen_paths: set[Path] = set()
+    for directory in search_dirs:
+        if not directory.is_dir():
             continue
-        if not sibling.stem.startswith(stem):
+        for sibling in sorted(directory.iterdir()):
+            if not sibling.is_file() or sibling.suffix.lower() not in SUBTITLE_EXTENSIONS:
+                continue
+            if directory == video_path.parent and not sibling.stem.startswith(stem):
+                continue
+            resolved = sibling.resolve()
+            if resolved in seen_paths:
+                continue
+            seen_paths.add(resolved)
+            candidates.append(sibling)
+
+    tracks: list[dict[str, Any]] = []
+    for idx, sub_path in enumerate(candidates):
+        lang = _extract_subtitle_language(stem, sub_path)
+        base_label = LANGUAGE_LABELS.get(lang, lang.upper())
+        tracks.append(
+            {
+                "id": str(idx),
+                "language": lang,
+                "label": base_label,
+                "format": sub_path.suffix.lower().lstrip("."),
+                "path": sub_path,
+            }
+        )
+    return tracks
+
+
+def subtitle_file_to_vtt(sub_path: Path) -> str:
+    """Convert .vtt, .srt, or .ass/.ssa subtitle file content to WebVTT text."""
+    raw = sub_path.read_text(encoding="utf-8", errors="replace").lstrip("\ufeff")
+    normalized = raw.replace("\r\n", "\n").replace("\r", "\n")
+    ext = sub_path.suffix.lower()
+    if ext == ".vtt":
+        return normalized if normalized.lstrip().startswith("WEBVTT") else f"WEBVTT\n\n{normalized}"
+    if ext == ".srt":
+        body = SRT_TIMECODE_RE.sub(r"\1.\2", normalized)
+        return f"WEBVTT\n\n{body}"
+
+    # Basic ASS/SSA Dialogue line extraction to WebVTT
+    cues: list[str] = ["WEBVTT", ""]
+    for line in normalized.splitlines():
+        if not line.startswith("Dialogue:"):
             continue
-        remainder = sibling.stem[len(stem) :].lstrip(".")
-        if not remainder:
-            langs.add("und")
-        else:
-            token = remainder.split(".")[0].lower()
-            if token in {"hi", "forced", "sdh"} and "." in remainder:
-                token = remainder.split(".")[1].lower()
-            langs.add(token[:8])
-    return sorted(langs)
+        fields = line[len("Dialogue:") :].split(",", 9)
+        if len(fields) < 10:
+            continue
+        start = _ass_time_to_vtt(fields[1].strip())
+        end = _ass_time_to_vtt(fields[2].strip())
+        text = re.sub(r"\{[^}]*\}", "", fields[9]).replace("\\N", "\n").replace("\\n", "\n").strip()
+        if start and end and text:
+            cues.append(f"{start} --> {end}")
+            cues.append(text)
+            cues.append("")
+    return "\n".join(cues)
+
+
+def _ass_time_to_vtt(raw: str) -> str:
+    m = re.match(r"^(\d+):(\d{2}):(\d{2})\.(\d{2})$", raw)
+    if not m:
+        return ""
+    h, mn, sec, cs = m.groups()
+    return f"{int(h):02d}:{mn}:{sec}.{cs}0"
+
+
+def scan_sidecar_subtitles(video_path: Path) -> list[str]:
+    """Detect sidecar subtitle languages adjacent to a video file."""
+    return sorted({track["language"] for track in find_sidecar_subtitle_files(video_path)})
 
 
 def find_largest_video(source: Path) -> Path | None:
