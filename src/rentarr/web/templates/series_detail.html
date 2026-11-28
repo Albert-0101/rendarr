@@ -48,8 +48,13 @@
 <script>
 (() => {
   const SERIES_ID = {{ series_id }};
-  const { api, toast, confirm, formatBytes, esc, emptyState, refreshNavBadges, attachPlayerSubtitles } = window.Rentarr;
+  const { api, toast, confirm, formatBytes, esc, emptyState, refreshNavBadges, attachPlayerSubtitles, bindVideoErrorHandler } = window.Rentarr;
   let seriesData = null;
+
+  bindVideoErrorHandler(
+    document.getElementById("ep-player-video"),
+    () => document.getElementById("ep-player-title").textContent,
+  );
 
   function openEpisodePlayer(epId, label, hasFile) {
     const dlg = document.getElementById("ep-player-dialog");

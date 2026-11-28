@@ -903,6 +903,8 @@ tbody tr:hover {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  position: relative;
   box-shadow: var(--shadow-sm);
   transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
 }
@@ -923,11 +925,35 @@ tbody tr:hover {
   color: var(--text-dim);
 }
 
+.poster-trigger {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  text-align: inherit;
+}
+
+.poster-trigger:focus-visible,
+.tile-title-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .poster-box::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, rgba(8, 10, 14, 0.55) 0%, transparent 38%);
+  z-index: 1;
+  background: linear-gradient(to top, rgba(8, 10, 14, 0.45) 0%, transparent 32%);
   pointer-events: none;
 }
 
@@ -944,14 +970,16 @@ tbody tr:hover {
   font-size: 13.5px;
   font-weight: 600;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
   z-index: 1;
 }
 
 .tile-body {
-  padding: 12px;
+  padding: 10px 12px 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+  min-width: 0;
   flex: 1;
 }
 
@@ -964,11 +992,32 @@ tbody tr:hover {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.tile-title-btn {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: block;
+  width: 100%;
+}
+
+.tile-title-btn:hover {
+  color: var(--accent);
 }
 
 .tile-meta {
   font-size: 12px;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tile-actions {
@@ -979,28 +1028,7 @@ tbody tr:hover {
   flex-wrap: wrap;
 }
 
-/* Full-Poster Cards with Floating Actions & Hover Info Popup (Discover + Library) */
-.poster-card,
-.discover-card {
-  position: relative;
-  aspect-ratio: 2 / 3;
-  display: block;
-}
-
-.poster-card .poster-box,
-.discover-card .poster-box {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  aspect-ratio: auto;
-}
-
-.poster-card .poster-box::after,
-.discover-card .poster-box::after {
-  background: linear-gradient(to top, rgba(8, 10, 14, 0.28) 0%, transparent 28%);
-}
-
+/* Poster Card Hover Overview + Desktop Hover / Touch Persistent Actions */
 .poster-hover-info,
 .discover-hover-info {
   position: absolute;
@@ -1008,16 +1036,16 @@ tbody tr:hover {
   right: 0;
   bottom: 0;
   z-index: 3;
-  padding: 44px 12px 54px;
+  padding: 40px 12px 54px;
   background: linear-gradient(
     to top,
     rgba(10, 12, 17, 0.96) 0%,
-    rgba(10, 12, 17, 0.9) 68%,
+    rgba(10, 12, 17, 0.88) 70%,
     rgba(10, 12, 17, 0) 100%
   );
   color: #f4f6fa;
   opacity: 0;
-  transform: translateY(12px);
+  transform: translateY(10px);
   pointer-events: none;
   transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -1028,20 +1056,6 @@ tbody tr:hover {
 .discover-card:focus-within .discover-hover-info {
   opacity: 1;
   transform: translateY(0);
-  pointer-events: auto;
-}
-
-.poster-hover-info .tile-title,
-.discover-hover-info .tile-title {
-  color: #f8fafc;
-  margin-bottom: 4px;
-}
-
-.poster-hover-meta,
-.discover-hover-meta {
-  font-size: 12px;
-  color: #cbd5e1;
-  margin-bottom: 6px;
 }
 
 .poster-hover-overview,
@@ -1049,35 +1063,50 @@ tbody tr:hover {
   margin: 0;
   font-size: 12px;
   line-height: 1.4;
-  color: #dbe3ee;
+  color: #e2e8f0;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.poster-stage {
+  position: relative;
 }
 
 .poster-floating-actions,
 .discover-floating-actions {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 10px;
-  z-index: 4;
   display: flex;
   gap: 6px;
-  opacity: 0;
-  transform: translateY(12px);
-  pointer-events: none;
-  transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  padding: 0 12px 12px;
+  margin-top: auto;
 }
 
-.poster-card:hover .poster-floating-actions,
-.poster-card:focus-within .poster-floating-actions,
-.discover-card:hover .discover-floating-actions,
-.discover-card:focus-within .discover-floating-actions {
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
+@media (hover: hover) and (pointer: fine) {
+  .poster-floating-actions,
+  .discover-floating-actions {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    padding: 0;
+    margin-top: 0;
+    z-index: 4;
+    opacity: 0;
+    transform: translateY(10px);
+    pointer-events: none;
+    transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .poster-card:hover .poster-floating-actions,
+  .poster-card:focus-within .poster-floating-actions,
+  .discover-card:hover .discover-floating-actions,
+  .discover-card:focus-within .discover-floating-actions {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
 }
 
 .poster-floating-actions .btn,
@@ -1086,25 +1115,76 @@ tbody tr:hover {
   min-width: 0;
   height: 32px;
   padding: 0 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
 }
 
-.poster-floating-actions .btn-secondary,
-.poster-floating-actions .btn-ghost,
-.discover-floating-actions .btn-secondary,
-.discover-floating-actions .btn-ghost {
-  background: rgba(20, 24, 34, 0.88);
-  border-color: rgba(255, 255, 255, 0.22);
-  color: #f1f5f9;
-  backdrop-filter: blur(6px);
+@media (hover: hover) and (pointer: fine) {
+  .poster-floating-actions .btn,
+  .discover-floating-actions .btn {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  }
+
+  .poster-floating-actions .btn-secondary,
+  .poster-floating-actions .btn-ghost,
+  .discover-floating-actions .btn-secondary,
+  .discover-floating-actions .btn-ghost {
+    background: rgba(20, 24, 34, 0.88);
+    border-color: rgba(255, 255, 255, 0.22);
+    color: #f1f5f9;
+    backdrop-filter: blur(6px);
+  }
+
+  .poster-floating-actions .btn-secondary:hover:not(:disabled),
+  .poster-floating-actions .btn-ghost:hover:not(:disabled),
+  .discover-floating-actions .btn-secondary:hover:not(:disabled),
+  .discover-floating-actions .btn-ghost:hover:not(:disabled) {
+    background: rgba(34, 41, 58, 0.96);
+    color: #ffffff;
+  }
 }
 
-.poster-floating-actions .btn-secondary:hover:not(:disabled),
-.poster-floating-actions .btn-ghost:hover:not(:disabled),
-.discover-floating-actions .btn-secondary:hover:not(:disabled),
-.discover-floating-actions .btn-ghost:hover:not(:disabled) {
-  background: rgba(34, 41, 58, 0.96);
-  color: #ffffff;
+@media (hover: none), (max-width: 920px) {
+  .poster-stage {
+    display: contents;
+  }
+
+  .poster-stage > .poster-box {
+    order: 1;
+  }
+
+  .media-tile > .tile-body {
+    order: 2;
+  }
+
+  .poster-hover-info,
+  .discover-hover-info {
+    display: none;
+  }
+
+  .poster-floating-actions,
+  .discover-floating-actions {
+    order: 3;
+    position: static;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+    padding: 0 12px 12px;
+  }
+
+  .poster-floating-actions .btn,
+  .discover-floating-actions .btn {
+    min-height: 40px;
+    height: auto;
+    padding: 6px 10px;
+  }
+}
+
+.idx-err-text {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--danger);
+  max-width: 240px;
+  overflow-wrap: anywhere;
 }
 
 .player-sub-bar {
@@ -1246,6 +1326,19 @@ dialog.modal {
   width: min(640px, calc(100vw - 24px));
   max-height: calc(100vh - 36px);
   box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+dialog.modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.modal > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100vh - 36px);
 }
 
 dialog.modal-sm {
@@ -1265,15 +1358,19 @@ dialog.modal::backdrop {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 15px 20px;
   border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .modal-title {
   margin: 0;
   font-size: 16.5px;
   font-weight: 650;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .modal-sub {
@@ -1285,7 +1382,8 @@ dialog.modal::backdrop {
 .modal-body {
   padding: 18px 20px;
   overflow-y: auto;
-  max-height: calc(100vh - 165px);
+  flex: 1;
+  min-height: 0;
 }
 
 .modal-footer {
@@ -1295,6 +1393,7 @@ dialog.modal::backdrop {
   justify-content: flex-end;
   gap: 8px;
   background: var(--bg-rail);
+  flex-shrink: 0;
 }
 
 /* Lookup picker inside Add Movie / Add Series dialogs */
@@ -1376,20 +1475,46 @@ dialog.modal::backdrop {
   flex-direction: column;
   gap: 8px;
   z-index: 80;
+  max-width: calc(100vw - 36px);
 }
 
 .toast {
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  padding: 10px 14px;
+  padding: 10px 12px;
   font-size: 13px;
-  min-width: 250px;
-  max-width: 400px;
+  min-width: 240px;
+  max-width: 420px;
   box-shadow: var(--shadow-md);
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.toast-msg {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toast-close {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.75;
+  cursor: pointer;
+  padding: 2px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.toast-close:hover {
+  opacity: 1;
+  background: var(--bg-hover);
 }
 
 .toast.error {
@@ -1419,14 +1544,16 @@ dialog.modal::backdrop {
   position: absolute;
   top: 8px;
   left: 8px;
-  z-index: 2;
+  z-index: 3;
+  pointer-events: none;
 }
 
 .jf-badge-tr {
   position: absolute;
   top: 8px;
   right: 8px;
-  z-index: 2;
+  z-index: 3;
+  pointer-events: none;
 }
 
 .jf-play-overlay {
@@ -1692,6 +1819,18 @@ dialog.modal::backdrop {
     display: inline-flex;
   }
 
+  .input,
+  .select,
+  .textarea {
+    font-size: 16px;
+    min-height: 42px;
+  }
+
+  .icon-btn {
+    width: 42px;
+    height: 42px;
+  }
+
   .panel-grid {
     grid-template-columns: 1fr;
   }
@@ -1731,7 +1870,18 @@ dialog.modal::backdrop {
   }
 
   .jf-play-btn {
-    width: 38px;
-    height: 38px;
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

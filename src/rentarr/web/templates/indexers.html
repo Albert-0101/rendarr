@@ -27,7 +27,7 @@
 <div class="panel panel-pad">
   <form id="idx-search-form" class="toolbar" style="margin-bottom:14px">
     <div class="toolbar-left" style="flex:1">
-      <input class="input" id="idx-q" required placeholder="Search releases across all enabled indexers..." style="flex:1;min-width:220px">
+      <input class="input" id="idx-q" required aria-label="Search releases across indexers" placeholder="Search releases across all enabled indexers..." style="flex:1;min-width:220px">
       <select class="select" id="idx-type" aria-label="Search category" style="width:140px">
         <option value="search">All</option>
         <option value="movie">Movies</option>
@@ -176,10 +176,10 @@
               <td><span class="badge badge-neutral">${esc(ix.protocol)}</span></td>
               <td class="mono muted">${esc(ix.base_url)}</td>
               <td class="tabular">${ix.min_seeders}</td>
-              <td>${ix.last_error ? `<span class="badge badge-danger" title="${esc(ix.last_error)}">Error</span>` : (ix.enabled ? '<span class="badge badge-ok">Enabled</span>' : '<span class="badge badge-neutral">Disabled</span>')}</td>
+              <td>${ix.last_error ? `<span class="badge badge-danger" title="${esc(ix.last_error)}">Error</span><span class="idx-err-text">${esc(ix.last_error)}</span>` : (ix.enabled ? '<span class="badge badge-ok">Enabled</span>' : '<span class="badge badge-neutral">Disabled</span>')}</td>
               <td class="btn-row">
                 <button type="button" class="btn btn-secondary btn-sm" data-toggle-idx="${ix.id}">${ix.enabled ? "Disable" : "Enable"}</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-test-idx="${ix.id}">Test</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-test-idx="${ix.id}">${ix.last_error ? "Retest" : "Test"}</button>
                 <button type="button" class="btn btn-danger btn-sm" data-del-idx="${ix.id}" data-idx-name="${esc(ix.name)}">Delete</button>
               </td>
             </tr>
@@ -341,7 +341,7 @@
             name: ix.name,
             protocol: ix.protocol,
             base_url: ix.base_url,
-            api_key: "",
+            api_key: ix.api_key || "",
             categories: ix.categories || [2000, 5000],
             priority: ix.priority ?? 25,
             enabled: !ix.enabled,

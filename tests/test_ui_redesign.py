@@ -356,3 +356,81 @@ async def test_nested_subfolders_and_season_pack_subtitles(tmp_path: Path):
 
     ep2_tracks = find_sidecar_subtitle_files(ep2, search_root=pack_dir)
     assert [t["language"] for t in ep2_tracks] == ["fr"]
+
+
+@pytest.mark.asyncio
+async def test_ui_hardening_semantics_and_edge_cases(app_client):
+    _, client, _ = app_client
+
+    base = await client.get("/")
+    assert base.status_code == 200
+    assert 'aria-expanded="false"' in base.text
+    assert 'aria-controls="sidebar"' in base.text
+    assert 'aria-keyshortcuts="/"' in base.text
+
+    css_resp = await client.get("/static/css/app.css")
+    assert css_resp.status_code == 200
+    assert "@media (hover: hover) and (pointer: fine)" in css_resp.text
+    assert "@media (hover: none), (max-width: 920px)" in css_resp.text
+    assert "@media (prefers-reduced-motion: reduce)" in css_resp.text
+    assert ".poster-stage" in css_resp.text
+
+    js_resp = await client.get("/static/js/app.js")
+    assert js_resp.status_code == 200
+    assert "bindVideoErrorHandler" in js_resp.text
+    assert 'aria-live", "polite"' in js_resp.text
+    assert 'Dismiss notification' in js_resp.text
+
+    movies_resp = await client.get("/movies")
+    assert movies_resp.status_code == 200
+    assert 'aria-label="Filter movies"' in movies_resp.text
+    assert 'aria-label="Sort releases"' in movies_resp.text
+    assert "poster-trigger" in movies_resp.text
+    assert "tile-body" in movies_resp.text
+    assert "add-movie-form" in movies_resp.text
+    assert ".reset()" in movies_resp.text
+    assert "bindVideoErrorHandler" in movies_resp.text
+
+    series_resp = await client.get("/series")
+    assert series_resp.status_code == 200
+    assert 'aria-label="Filter TV series"' in series_resp.text
+    assert "poster-trigger" in series_resp.text
+    assert "add-series-form" in series_resp.text
+    # Delete button stays in table view/detail page rather than floating poster card actions
+    floating_block = series_resp.text.split('poster-floating-actions">', 1)[1].split("</div>", 1)[0]
+    assert "data-del-series" not in floating_block
+
+    discover_resp = await client.get("/discover")
+    assert discover_resp.status_code == 200
+    assert 'aria-label="Search movies and TV shows"' in discover_resp.text
+    assert "poster-trigger" in discover_resp.text
+    assert "tile-title-btn" in discover_resp.text
+
+    idx_resp = await client.get("/indexers")
+    assert idx_resp.status_code == 200
+    assert 'aria-label="Search releases across indexers"' in idx_resp.text
+    assert "ix.api_key || \"\"" in idx_resp.text
+    assert "idx-err-text" in idx_resp.text
+
+    req_resp = await client.get("/requests")
+    assert req_resp.status_code == 200
+    assert 'aria-label="Filter requests by title or user"' in req_resp.text
+
+    subs_resp = await client.get("/subtitles")
+    assert subs_resp.status_code == 200
+    assert 'aria-label="Filter missing subtitles by title"' in subs_resp.text
+
+    s_create = await client.post("/api/series", json={"title": "Severance", "year": 2022})
+    assert s_create.status_code in (200, 201)
+    sid = s_create.json()["id"]
+    detail_resp = await client.get(f"/series/{sid}")
+    assert detail_resp.status_code == 200
+    assert "bindVideoErrorHandler" in detail_resp.text
+
+    watch_redirect = await client.get("/watch", follow_redirects=False)
+    assert watch_redirect.status_code in (302, 307)
+    watch_tpl = Path("src/rentarr/web/templates/watch.html").read_text(encoding="utf-8")
+    assert 'aria-label="Filter playable titles"' in watch_tpl
+    assert "bindVideoErrorHandler" in watch_tpl
+
+

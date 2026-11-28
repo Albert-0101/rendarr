@@ -7,6 +7,8 @@ window.Rentarr = (() => {
       el = document.createElement("div");
       el.id = "toast-stack";
       el.className = "toast-stack";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
       document.body.appendChild(el);
     }
     return el;
@@ -15,9 +17,29 @@ window.Rentarr = (() => {
   function toast(message, kind = "ok") {
     const node = document.createElement("div");
     node.className = `toast ${kind}`;
-    node.textContent = message;
+    if (kind === "error") {
+      node.setAttribute("role", "alert");
+    }
+
+    const msgSpan = document.createElement("span");
+    msgSpan.className = "toast-msg";
+    msgSpan.textContent = message;
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "toast-close";
+    closeBtn.setAttribute("aria-label", "Dismiss notification");
+    closeBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+
+    const timer = setTimeout(() => node.remove(), kind === "error" ? 9000 : 4000);
+    closeBtn.addEventListener("click", () => {
+      clearTimeout(timer);
+      node.remove();
+    });
+
+    node.appendChild(msgSpan);
+    node.appendChild(closeBtn);
     toastStack().appendChild(node);
-    setTimeout(() => node.remove(), 4000);
   }
 
   async function api(path, options = {}) {
@@ -332,15 +354,21 @@ window.Rentarr = (() => {
     const sidebar = document.getElementById("sidebar");
     const backdrop = document.getElementById("sidebar-backdrop");
 
-    const setSidebarOpen = (open) => {
+    const setSidebarOpen = (open, { restoreFocus = false } = {}) => {
       if (!sidebar || !backdrop) return;
       sidebar.classList.toggle("open", open);
       backdrop.classList.toggle("open", open);
+      if (toggleBtn) toggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open && closeBtn) {
+        closeBtn.focus();
+      } else if (!open && restoreFocus && toggleBtn) {
+        toggleBtn.focus();
+      }
     };
 
     if (toggleBtn) toggleBtn.addEventListener("click", () => setSidebarOpen(true));
-    if (closeBtn) closeBtn.addEventListener("click", () => setSidebarOpen(false));
-    if (backdrop) backdrop.addEventListener("click", () => setSidebarOpen(false));
+    if (closeBtn) closeBtn.addEventListener("click", () => setSidebarOpen(false, { restoreFocus: true }));
+    if (backdrop) backdrop.addEventListener("click", () => setSidebarOpen(false, { restoreFocus: true }));
 
     const topSearchForm = document.getElementById("topbar-search-form");
     const topSearchInput = document.getElementById("topbar-search-input");
@@ -354,8 +382,8 @@ window.Rentarr = (() => {
       });
 
       document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") {
-          setSidebarOpen(false);
+        if (e.key === "Escape" && sidebar?.classList.contains("open")) {
+          setSidebarOpen(false, { restoreFocus: true });
         }
         if (
           e.key === "/" &&
@@ -664,6 +692,16 @@ window.Rentarr = (() => {
     return { tracks };
   }
 
+  function bindVideoErrorHandler(videoEl, labelFn) {
+    if (!videoEl || videoEl.dataset.errBound === "1") return;
+    videoEl.dataset.errBound = "1";
+    videoEl.addEventListener("error", () => {
+      if (!videoEl.getAttribute("src")) return;
+      const title = typeof labelFn === "function" ? labelFn() : "media stream";
+      toast(`Failed to load ${title}. Check that the file exists or the download has started.`, "error");
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", initShell);
 
   return {
@@ -681,5 +719,6 @@ window.Rentarr = (() => {
     applyTheme,
     refreshNavBadges,
     attachPlayerSubtitles,
+    bindVideoErrorHandler,
   };
 })();

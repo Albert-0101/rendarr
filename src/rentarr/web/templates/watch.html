@@ -6,7 +6,7 @@
       <button type="button" class="jf-tab active" data-watch-tab="movies">Movies</button>
       <button type="button" class="jf-tab" data-watch-tab="series">TV Series</button>
     </div>
-    <input class="input" id="watch-filter" type="search" placeholder="Filter playable titles..." style="width:240px">
+    <input class="input" id="watch-filter" type="search" aria-label="Filter playable titles" placeholder="Filter playable titles..." style="width:240px">
   </div>
   <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-watch">Refresh</button>
 </div>
@@ -54,9 +54,14 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, esc } = window.Rentarr;
+  const { api, toast, esc, bindVideoErrorHandler } = window.Rentarr;
   let watchData = { movies: [], series: [] };
   let activeTab = "movies";
+
+  bindVideoErrorHandler(
+    document.getElementById("watch-video"),
+    () => document.getElementById("watch-now-title").textContent,
+  );
 
   function playStream(url, title, subtitle) {
     const wrap = document.getElementById("watch-player-wrap");
@@ -167,8 +172,12 @@
   }
 
   async function loadWatch() {
-    watchData = await api("/api/watch");
-    renderWatch();
+    try {
+      watchData = await api("/api/watch");
+      renderWatch();
+    } catch (err) {
+      toast(err.message, "error");
+    }
   }
 
   document.querySelectorAll("[data-watch-tab]").forEach(btn => {

@@ -6,7 +6,7 @@
       <button type="button" class="jf-tab active" data-movie-tab="all" id="tab-movies-all">All Movies</button>
       <button type="button" class="jf-tab" data-movie-tab="watch" id="tab-movies-watch">Live Watch</button>
     </div>
-    <input class="input" id="movie-filter" type="search" placeholder="Filter movies..." style="width:210px">
+    <input class="input" id="movie-filter" type="search" aria-label="Filter movies" placeholder="Filter movies..." style="width:210px">
     <select class="select" id="movie-status-filter" aria-label="Filter by status" style="width:170px">
       <option value="all">All Statuses</option>
       <option value="playable">Playable (Ready &amp; Live)</option>
@@ -145,11 +145,20 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, confirm, formatBytes, esc, emptyState, refreshNavBadges, attachPlayerSubtitles } = window.Rentarr;
+  const { api, toast, confirm, formatBytes, esc, emptyState, refreshNavBadges, attachPlayerSubtitles, bindVideoErrorHandler } = window.Rentarr;
   let allMovies = [];
   let viewMode = "grid";
   let movieTab = new URLSearchParams(window.location.search).get("tab") === "watch" ? "watch" : "all";
   let pickedMeta = null;
+
+  bindVideoErrorHandler(
+    document.getElementById("movie-watch-video"),
+    () => document.getElementById("movie-watch-now-title").textContent,
+  );
+  bindVideoErrorHandler(
+    document.getElementById("mp-video"),
+    () => document.getElementById("mp-title").textContent,
+  );
 
   function isPlayableMovie(m) {
     return Boolean(m.playable || m.has_file);
@@ -374,31 +383,39 @@
         const cardAttr = movieTab === "watch"
           ? `data-watch-movie="${m.id}" aria-label="Watch ${esc(m.title)}"`
           : `data-open-movie="${m.id}" aria-label="View metadata for ${esc(m.title)}"`;
+        const metaLine = `${m.year || "Movie"}${m.runtime_minutes ? ` · ${m.runtime_minutes}m` : ""}${!m.monitored ? " · Paused" : ""}`;
         return `
-        <article class="media-tile jf-card poster-card" tabindex="0" role="button" ${cardAttr}>
-          <div class="poster-box">
-            <span class="badge jf-badge-tl ${badgeCls}">${badgeLabel}</span>
-            ${m.quality ? `<span class="badge badge-neutral jf-badge-tr">${esc(m.quality)}</span>` : ""}
-            ${m.poster_url
-              ? `<img src="${esc(m.poster_url)}" alt="${esc(m.title)}" loading="lazy">`
-              : `<div class="poster-fallback">${esc(m.title)}</div>`
-            }
-            ${playable ? `
-              <div class="jf-play-overlay">
-                <button type="button" class="jf-play-btn" aria-label="Watch ${esc(m.title)}" data-watch-movie="${m.id}">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
-                </button>
+        <article class="media-tile jf-card poster-card">
+          <div class="poster-stage">
+            <div class="poster-box">
+              <button type="button" class="poster-trigger" ${cardAttr}>
+                ${m.poster_url
+                  ? `<img src="${esc(m.poster_url)}" alt="${esc(m.title)}" loading="lazy">`
+                  : `<div class="poster-fallback">${esc(m.title)}</div>`
+                }
+              </button>
+              <span class="badge jf-badge-tl ${badgeCls}">${badgeLabel}</span>
+              ${m.quality ? `<span class="badge badge-neutral jf-badge-tr">${esc(m.quality)}</span>` : ""}
+              ${playable ? `
+                <div class="jf-play-overlay">
+                  <button type="button" class="jf-play-btn" aria-label="Watch ${esc(m.title)}" data-watch-movie="${m.id}">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                  </button>
+                </div>
+              ` : ""}
+              <div class="poster-hover-info">
+                <div class="poster-hover-meta">${metaLine}</div>
+                ${m.overview ? `<p class="poster-hover-overview">${esc(m.overview)}</p>` : ""}
               </div>
-            ` : ""}
+            </div>
+            <div class="poster-floating-actions">
+              ${playable ? `<button type="button" class="btn btn-primary btn-sm" data-watch-movie="${m.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
+              <button type="button" class="btn btn-secondary btn-sm" data-search-movie="${m.id}" data-title="${esc(m.title)}" data-year="${m.year || ""}">Search</button>
+            </div>
           </div>
-          <div class="poster-hover-info">
-            <h3 class="tile-title">${esc(m.title)}</h3>
-            <div class="poster-hover-meta">${m.year || "Movie"}${m.runtime_minutes ? ` · ${m.runtime_minutes}m` : ""}${!m.monitored ? " · Paused" : ""}</div>
-            ${m.overview ? `<p class="poster-hover-overview">${esc(m.overview)}</p>` : ""}
-          </div>
-          <div class="poster-floating-actions">
-            ${playable ? `<button type="button" class="btn btn-primary btn-sm" data-watch-movie="${m.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
-            <button type="button" class="btn btn-secondary btn-sm" data-search-movie="${m.id}" data-title="${esc(m.title)}" data-year="${m.year || ""}">Search</button>
+          <div class="tile-body">
+            <h3 class="tile-title"><button type="button" class="tile-title-btn" ${cardAttr}>${esc(m.title)}</button></h3>
+            <div class="tile-meta">${metaLine}</div>
           </div>
         </article>
       `;}).join("")}
@@ -481,6 +498,7 @@
   document.getElementById("movie-sort").addEventListener("change", renderMovies);
   document.getElementById("btn-open-add-movie").addEventListener("click", () => {
     pickedMeta = null;
+    document.getElementById("add-movie-form").reset();
     document.getElementById("m-lookup-results").hidden = true;
     document.getElementById("add-movie-dialog").showModal();
   });
@@ -545,16 +563,6 @@
     }
   });
 
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      const card = e.target.closest("[data-open-movie], article[data-watch-movie]");
-      if (card && !e.target.closest("button")) {
-        e.preventDefault();
-        card.click();
-      }
-    }
-  });
-
   document.addEventListener("click", async (e) => {
     const watchBtn = e.target.closest("[data-watch-movie]");
     if (watchBtn) {
@@ -574,7 +582,7 @@
       autoBtn.textContent = "Searching...";
       try {
         const res = await api(`/api/movies/${autoBtn.dataset.autoMovie}/search`, { method: "POST" });
-        toast(res.grabbed ? "Best matching release sent to download queue" : "No matching release grabbed");
+        toast(res.grabbed ? "Best matching release sent to download queue" : "No matching release grabbed — try Search Releases to inspect all results");
         refreshNavBadges();
       } catch (err) {
         toast(err.message, "error");
@@ -652,7 +660,7 @@
           body.innerHTML = `
             <div class="toolbar" style="margin-bottom:10px">
               <span class="muted">${sorted.length} release(s) found</span>
-              <select class="select" id="rel-sort-select" style="width:165px">
+              <select class="select" id="rel-sort-select" aria-label="Sort releases" style="width:165px">
                 <option value="score" ${sortBy === "score" ? "selected" : ""}>Sort: Best Score</option>
                 <option value="seeders" ${sortBy === "seeders" ? "selected" : ""}>Sort: Most Seeds</option>
                 <option value="size" ${sortBy === "size" ? "selected" : ""}>Sort: Largest Size</option>

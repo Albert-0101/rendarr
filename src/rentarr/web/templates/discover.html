@@ -2,7 +2,7 @@
 {% block content %}
 <div class="toolbar">
   <form class="toolbar-left" id="discover-form" style="flex:1;max-width:660px">
-    <input class="input" id="discover-q" type="search" placeholder="Search movies & TV shows by title..." style="flex:1;min-width:210px" autocomplete="off">
+    <input class="input" id="discover-q" type="search" aria-label="Search movies and TV shows" placeholder="Search movies & TV shows by title..." style="flex:1;min-width:210px" autocomplete="off">
     <select class="select" id="discover-type" aria-label="Filter by media type" style="width:140px">
       <option value="multi">All Media</option>
       <option value="movie">Movies</option>
@@ -158,21 +158,28 @@
       `;
       const metaLine = `${item.year ? item.year : (item.media_type === "movie" ? "Movie" : "TV Series")}${item.imdb_id ? " · " + esc(item.imdb_id) : ""}`;
       return `
-        <article class="media-tile jf-card discover-card" tabindex="0" role="button" aria-label="View metadata for ${esc(item.title)}" data-detail-idx="${idx}">
-          <div class="poster-box">
-            ${st.badge}
-            ${item.vote_average ? `<span class="badge badge-warn jf-badge-tr">${starIcon(11)} ${Number(item.vote_average).toFixed(1)}</span>` : ""}
-            ${item.poster_url
-              ? `<img src="${esc(item.poster_url)}" alt="${esc(item.title)}" loading="lazy">`
-              : `<div class="poster-fallback">${esc(item.title)}</div>`
-            }
+        <article class="media-tile jf-card discover-card">
+          <div class="poster-stage">
+            <div class="poster-box">
+              <button type="button" class="poster-trigger" data-detail-idx="${idx}" aria-label="View metadata for ${esc(item.title)}">
+                ${item.poster_url
+                  ? `<img src="${esc(item.poster_url)}" alt="${esc(item.title)}" loading="lazy">`
+                  : `<div class="poster-fallback">${esc(item.title)}</div>`
+                }
+              </button>
+              ${st.badge}
+              ${item.vote_average ? `<span class="badge badge-warn jf-badge-tr">${starIcon(11)} ${Number(item.vote_average).toFixed(1)}</span>` : ""}
+              <div class="discover-hover-info">
+                <div class="discover-hover-meta">${metaLine}</div>
+                ${item.overview ? `<p class="discover-hover-overview">${esc(item.overview)}</p>` : ""}
+              </div>
+            </div>
+            <div class="discover-floating-actions">${actions}</div>
           </div>
-          <div class="discover-hover-info">
-            <h3 class="tile-title">${esc(item.title)}</h3>
-            <div class="discover-hover-meta">${metaLine}</div>
-            ${item.overview ? `<p class="discover-hover-overview">${esc(item.overview)}</p>` : ""}
+          <div class="tile-body">
+            <h3 class="tile-title"><button type="button" class="tile-title-btn" data-detail-idx="${idx}">${esc(item.title)}</button></h3>
+            <div class="tile-meta">${metaLine}</div>
           </div>
-          <div class="discover-floating-actions">${actions}</div>
         </article>
       `;
     }).join("");
@@ -367,16 +374,6 @@
     }
   });
 
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      const card = e.target.closest("[data-detail-idx]");
-      if (card && !e.target.closest("button") && !e.target.closest("a")) {
-        e.preventDefault();
-        openDiscoverDetail(Number(card.dataset.detailIdx));
-      }
-    }
-  });
-
   document.addEventListener("click", async (e) => {
     const reqBtn = e.target.closest("[data-req-idx]");
     if (reqBtn) {
@@ -469,7 +466,7 @@
     }
 
     const detailCard = e.target.closest("[data-detail-idx]");
-    if (detailCard && !e.target.closest("a") && !e.target.closest("button")) {
+    if (detailCard) {
       openDiscoverDetail(Number(detailCard.dataset.detailIdx));
     }
   });
