@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="toolbar">
+  <form class="toolbar-left" id="discover-form" style="flex:1;max-width:600px">
+    <input class="input" id="discover-q" type="search" placeholder="Search movies & TV shows (TMDB / TVMaze)..." style="flex:1;min-width:200px">
+    <select class="select" id="discover-type" style="width:130px">
+      <option value="multi">All Media</option>
+      <option value="movie">Movies</option>
+      <option value="series">TV Series</option>
+    </select>
+    <button class="btn btn-primary" type="submit">Search</button>
+  </form>
+  <div class="muted" id="discover-source" style="font-size:12.5px"></div>
+</div>
+
+<div class="media-grid" id="discover-grid">
+  <div class="panel panel-pad"><div class="skeleton-row"></div></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, toast, esc } = window.Rentarr;
+  let currentItems = [];
+
+  function renderGrid(items, sourceLabel, tmdbConfigured) {
+    currentItems = items;
+    const srcEl = document.getElementById("discover-source");
+    srcEl.textContent = tmdbConfigured
+      ? "Metadata source: TMDB"
+      : "Metadata source: TVMaze fallback (add TMDB API key in Settings for movies & posters)";
+
+    const grid = document.getElementById("discover-grid");
+    if (!items.length) {
+      grid.innerHTML = `<div class="panel empty-state" style="grid-column:1/-1"><h3>No results found</h3><p>Try another query or configure a TMDB API key in <a href="/settings" style="color:var(--accent)">Settings</a> for movie metadata.</p></div>`;
+      return;
+    }
+
+    grid.innerHTML = items.map((item, idx) => `
+      <article class="media-tile">
+        <div class="poster-box">
+          ${item.poster_url
+            ? `<img src="${esc(item.poster_url)}" alt="${esc(item.title)}" loading="lazy">`
+            : `<div class="poster-fallback">${esc(item.title)}</div>`
+          }
+        </div>
+        <div class="tile-body">
+          <h3 class="tile-title">${esc(item.title)}</h3>
+          <div class="tile-meta">${item.media_type === "movie" ? "Movie" : "TV Series"}${item.year ? " · " + item.year : ""}${item.vote_average ? " · ★ " + Number(item.vote_average).toFixed(1) : ""}</div>
+          <div class="tile-actions">
+            <button class="btn btn-primary btn-sm" data-req-idx="${idx}">Request</button>
+            <button class="btn btn-secondary btn-sm" data-add-idx="${idx}">Add</button>
+          </div>
+        </div>
+      </article>
+    `).join("");
+  }
+
+  async function loadInitial() {
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("q");
+    if (q) {
+      document.getElementById("discover-q").value = q;
+      const data = await api(`/api/discover/search?q=${encodeURIComponent(q)}`);
+      renderGrid(data.results, data.source, data.tmdb_configured);
+    } else {
+      const data = await api("/api/discover");
+      renderGrid(data.results, data.source, data.tmdb_configured);
+    }
+  }
+
+  document.getElementById("discover-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = document.getElementById("discover-q").value.trim();
+    const type = document.getElementById("discover-type").value;
+    if (!q) {
+      const data = await api(`/api/discover?media_type=${type === "multi" ? "all" : type}`);
+      renderGrid(data.results, data.source, data.tmdb_configured);
+      return;
+    }
+    const data = await api(`/api/discover/search?q=${encodeURIComponent(q)}&media_type=${type}`);
+    renderGrid(data.results, data.source, data.tmdb_configured);
+  });
+
+  document.addEventListener("click", async (e) => {
+    const reqBtn = e.target.closest("[data-req-idx]");
+    if (reqBtn) {
+      const item = currentItems[Number(reqBtn.dataset.reqIdx)];
+      reqBtn.disabled = true;
+      try {
+        const res = await api("/api/requests", {
+          method: "POST",
+          body: JSON.stringify({
+            media_type: item.media_type,
+            tmdb_id: item.tmdb_id,
+            title: item.title,
+            year: item.year,
+            overview: item.overview || "",
+            poster_url: item.poster_url,
+          }),
+        });
+        toast(`Request created (${res.status})`);
+      } catch (err) {
+        toast(err.message, "error");
+      } finally {
+        reqBtn.disabled = false;
+      }
+    }
+
+    const addBtn = e.target.closest("[data-add-idx]");
+    if (addBtn) {
+      const item = currentItems[Number(addBtn.dataset.addIdx)];
+      addBtn.disabled = true;
+      try {
+        if (item.media_type === "movie") {
+          await api("/api/movies", {
+            method: "POST",
+            body: JSON.stringify({
+              tmdb_id: item.tmdb_id,
+              title: item.title,
+              year: item.year,
+              overview: item.overview || "",
+              poster_url: item.poster_url,
+              backdrop_url: item.backdrop_url,
+              genres: item.genres || [],
+            }),
+          });
+          toast(`Added ${item.title} to Movies`);
+        } else {
+          await api("/api/series", {
+            method: "POST",
+            body: JSON.stringify({
+              tmdb_id: item.tmdb_id,
+              tvdb_id: item.tvdb_id,
+              imdb_id: item.imdb_id,
+              title: item.title,
+              year: item.year,
+              overview: item.overview || "",
+              network: item.network,
+              poster_url: item.poster_url,
+              backdrop_url: item.backdrop_url,
+              genres: item.genres || [],
+            }),
+          });
+          toast(`Added ${item.title} to TV Series`);
+        }
+      } catch (err) {
+        toast(err.message, "error");
+      } finally {
+        addBtn.disabled = false;
+      }
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", loadInitial);
+})();
+</script>
+{% endblock %}

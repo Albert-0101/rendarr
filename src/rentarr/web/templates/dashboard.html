@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="metrics-strip" id="metrics-strip">
+  <div class="metric-cell"><div class="skeleton-row"></div></div>
+  <div class="metric-cell"><div class="skeleton-row"></div></div>
+  <div class="metric-cell"><div class="skeleton-row"></div></div>
+  <div class="metric-cell"><div class="skeleton-row"></div></div>
+  <div class="metric-cell"><div class="skeleton-row"></div></div>
+</section>
+
+<div class="panel-grid">
+  <div>
+    <div class="section-head">
+      <h2 class="section-title">Active Downloads</h2>
+      <div class="btn-row">
+        <button class="btn btn-secondary btn-sm" id="btn-sync-queue">Sync Queue</button>
+        <a href="/downloads" class="btn btn-ghost btn-sm">View All</a>
+      </div>
+    </div>
+    <div class="panel" id="dash-queue"></div>
+
+    <div class="section-head">
+      <h2 class="section-title">Pending Requests</h2>
+      <a href="/requests" class="btn btn-ghost btn-sm">Manage Requests</a>
+    </div>
+    <div class="panel" id="dash-requests"></div>
+  </div>
+
+  <div>
+    <div class="section-head">
+      <h2 class="section-title">Automation Jobs</h2>
+    </div>
+    <div class="panel" id="dash-tasks"></div>
+
+    <div class="section-head">
+      <h2 class="section-title">Recent History</h2>
+    </div>
+    <div class="panel" id="dash-history"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, toast, formatBytes, esc, statusBadge } = window.Rentarr;
+
+  async function loadDashboard() {
+    try {
+      const [status, queue, reqs, history] = await Promise.all([
+        api("/api/system/status"),
+        api("/api/queue"),
+        api("/api/requests"),
+        api("/api/system/history?limit=10"),
+      ]);
+
+      const c = status.counts;
+      document.getElementById("metrics-strip").innerHTML = `
+        <a href="/movies" class="metric-cell">
+          <div class="metric-label">Movies</div>
+          <div class="metric-value tabular">${c.movies_with_files} / ${c.movies_total}</div>
+          <div class="metric-sub">Files imported</div>
+        </a>
+        <a href="/series" class="metric-cell">
+          <div class="metric-label">TV Episodes</div>
+          <div class="metric-value tabular">${c.episodes_with_files} / ${c.episodes_total}</div>
+          <div class="metric-sub">${c.series_total} series tracked</div>
+        </a>
+        <a href="/indexers" class="metric-cell">
+          <div class="metric-label">Indexers</div>
+          <div class="metric-value tabular">${c.indexers_enabled}</div>
+          <div class="metric-sub">${c.clients_enabled} download client(s)</div>
+        </a>
+        <a href="/downloads" class="metric-cell">
+          <div class="metric-label">Active Queue</div>
+          <div class="metric-value tabular">${c.queue_active}</div>
+          <div class="metric-sub">${c.requests_pending} pending requests</div>
+        </a>
+        <a href="/subtitles" class="metric-cell">
+          <div class="metric-label">Missing Subtitles</div>
+          <div class="metric-value tabular">${c.missing_subtitles}</div>
+          <div class="metric-sub">Across available files</div>
+        </a>
+      `;
+
+      // Queue
+      const qEl = document.getElementById("dash-queue");
+      if (!queue.length) {
+        qEl.innerHTML = `<div class="empty-state"><h3>Queue is idle</h3><p>Grab releases from <a href="/indexers" style="color:var(--accent)">Indexers</a> or approve a request to start downloading.</p></div>`;
+      } else {
+        qEl.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Title</th><th>Status</th><th>Progress</th><th>Size</th></tr></thead><tbody>${
+          queue.slice(0, 6).map(item => `
+            <tr>
+              <td>${esc(item.title)}</td>
+              <td>${statusBadge(item.status)}</td>
+              <td class="tabular" style="min-width:110px">
+                <div class="progress-track"><div class="progress-fill ${item.progress >= 100 ? 'done' : ''}" style="width:${item.progress}%"></div></div>
+                <span class="dim" style="font-size:11px">${item.progress}%</span>
+              </td>
+              <td class="tabular muted">${formatBytes(item.size_bytes)}</td>
+            </tr>
+          `).join("")
+        }</tbody></table></div>`;
+      }
+
+      // Requests
+      const rEl = document.getElementById("dash-requests");
+      const pending = reqs.filter(r => r.status === "pending");
+      if (!pending.length) {
+        rEl.innerHTML = `<div class="empty-state"><h3>No pending requests</h3><p>Users can request movies and shows from <a href="/discover" style="color:var(--accent)">Discover</a>.</p></div>`;
+      } else {
+        rEl.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Title</th><th>By</th><th>Actions</th></tr></thead><tbody>${
+          pending.slice(0, 5).map(r => `
+            <tr>
+              <td>${esc(r.title)} <span class="dim">${r.year || ""}</span></td>
+              <td class="muted">${esc(r.requested_by)}</td>
+              <td class="btn-row">
+                <button class="btn btn-primary btn-sm" data-act="approve" data-id="${r.id}">Approve</button>
+                <button class="btn btn-danger btn-sm" data-act="decline" data-id="${r.id}">Decline</button>
+              </td>
+            </tr>
+          `).join("")
+        }</tbody></table></div>`;
+      }
+
+      // Tasks
+      const tEl = document.getElementById("dash-tasks");
+      tEl.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Job</th><th>Schedule</th><th></th></tr></thead><tbody>${
+        status.tasks.map(t => `
+          <tr>
+            <td>
+              <div>${esc(t.name)}</div>
+              <div class="dim" style="font-size:11.5px">${t.last_run ? "Last: " + new Date(t.last_run).toLocaleTimeString() : "Not run yet"}</div>
+            </td>
+            <td class="muted tabular">${esc(t.interval)}</td>
+            <td><button class="btn btn-secondary btn-sm" data-run-job="${t.id}">Run</button></td>
+          </tr>
+        `).join("")
+      }</tbody></table></div>`;
+
+      // History
+      const hEl = document.getElementById("dash-history");
+      if (!history.length) {
+        hEl.innerHTML = `<div class="empty-state"><h3>No activity recorded</h3><p>Library additions, grabs, imports, and subtitle downloads appear here.</p></div>`;
+      } else {
+        hEl.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Event</th><th>Title</th><th>When</th></tr></thead><tbody>${
+          history.map(ev => `
+            <tr>
+              <td><span class="badge badge-neutral">${esc(ev.event_type)}</span></td>
+              <td>${esc(ev.title)}</td>
+              <td class="dim tabular">${new Date(ev.created_at).toLocaleString()}</td>
+            </tr>
+          `).join("")
+        }</tbody></table></div>`;
+      }
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  }
+
+  document.addEventListener("click", async (e) => {
+    const jobBtn = e.target.closest("[data-run-job]");
+    if (jobBtn) {
+      const id = jobBtn.dataset.runJob;
+      jobBtn.disabled = true;
+      try {
+        await api(`/api/system/tasks/${id}/run`, { method: "POST" });
+        toast(`Executed ${id}`);
+        loadDashboard();
+      } catch (err) {
+        toast(err.message, "error");
+      } finally {
+        jobBtn.disabled = false;
+      }
+    }
+
+    const actBtn = e.target.closest("[data-act]");
+    if (actBtn) {
+      try {
+        await api(`/api/requests/${actBtn.dataset.id}/action`, {
+          method: "POST",
+          body: JSON.stringify({ action: actBtn.dataset.act }),
+        });
+        toast(`Request ${actBtn.dataset.act}d`);
+        loadDashboard();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    }
+  });
+
+  document.getElementById("btn-sync-queue").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/queue/sync", { method: "POST" });
+      toast(`Synced ${res.synced} torrent(s), imported ${res.imported}`);
+      loadDashboard();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", loadDashboard);
+})();
+</script>
+{% endblock %}

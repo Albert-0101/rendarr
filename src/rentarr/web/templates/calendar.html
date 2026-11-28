@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel" id="calendar-container">
+  <div class="panel-pad"><div class="skeleton-row"></div></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, esc } = window.Rentarr;
+
+  async function loadCalendar() {
+    const events = await api("/api/calendar");
+    const el = document.getElementById("calendar-container");
+    if (!events.length) {
+      el.innerHTML = `<div class="empty-state"><h3>No upcoming releases</h3><p>Movies and TV episodes with air dates within the next 30 days appear here.</p></div>`;
+      return;
+    }
+    el.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>Date</th><th>Type</th><th>Title</th><th>Details</th><th>Status</th></tr></thead>
+      <tbody>
+        ${events.map(ev => `
+          <tr>
+            <td class="tabular muted">${esc(ev.date)}</td>
+            <td><span class="badge badge-neutral">${esc(ev.media_type)}</span></td>
+            <td><strong>${esc(ev.title)}</strong></td>
+            <td class="muted">${esc(ev.subtitle)}</td>
+            <td>${ev.has_file ? '<span class="badge badge-ok">On Disk</span>' : '<span class="badge badge-warn">Upcoming / Missing</span>'}</td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table></div>`;
+  }
+
+  document.addEventListener("DOMContentLoaded", loadCalendar);
+})();
+</script>
+{% endblock %}

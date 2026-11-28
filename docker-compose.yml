@@ -1,0 +1,14 @@
+services:
+  rentarr:
+    build: .
+    container_name: rentarr
+    ports:
+      - "7878:7878"
+    volumes:
+      - ./data:/data
+    environment:
+      RENTARR_DATA_DIR: /data
+      RENTARR_AUTO_APPROVE_REQUESTS: "true"
+      # RENTARR_TMDB_API_KEY: "your-tmdb-key"
+      # RENTARR_OPENSUBTITLES_API_KEY: "your-opensubtitles-key"
+    restart: unless-stopped

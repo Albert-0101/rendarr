@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="section-head">
+  <h2 class="section-title">Configured Indexers (Torznab / Newznab)</h2>
+  <button class="btn btn-primary" id="btn-open-add-idx">+ Add Indexer</button>
+</div>
+
+<div class="panel" id="indexers-container" style="margin-bottom:24px">
+  <div class="panel-pad"><div class="skeleton-row"></div></div>
+</div>
+
+<div class="section-head">
+  <h2 class="section-title">Unified Release Search</h2>
+</div>
+<div class="panel panel-pad">
+  <form id="idx-search-form" class="toolbar" style="margin-bottom:14px">
+    <div class="toolbar-left" style="flex:1">
+      <input class="input" id="idx-q" required placeholder="Search releases across all enabled indexers..." style="flex:1;min-width:220px">
+      <select class="select" id="idx-type" style="width:140px">
+        <option value="search">All</option>
+        <option value="movie">Movies</option>
+        <option value="tv">TV Shows</option>
+      </select>
+      <button class="btn btn-primary" type="submit">Search Indexers</button>
+    </div>
+  </form>
+  <div id="idx-results">
+    <div class="empty-state"><h3>Ready to search</h3><p>Enter a title above to query all enabled Torznab and Newznab indexers concurrently.</p></div>
+  </div>
+</div>
+
+<dialog class="modal" id="add-idx-dialog">
+  <form id="add-idx-form">
+    <div class="modal-header">
+      <h2 class="modal-title">Add Indexer</h2>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('add-idx-dialog').close()">Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="ix-name">Name</label>
+          <input class="input" id="ix-name" required placeholder="1337x (Jackett)">
+        </div>
+        <div class="field">
+          <label for="ix-proto">Protocol</label>
+          <select class="select" id="ix-proto">
+            <option value="torznab">Torznab</option>
+            <option value="newznab">Newznab</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="ix-url">Base URL (Torznab/Newznab endpoint)</label>
+        <input class="input" id="ix-url" required placeholder="http://localhost:9117/api/v2.0/indexers/all/results/torznab">
+      </div>
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="ix-key">API Key</label>
+          <input class="input" id="ix-key" placeholder="Optional or indexer API key">
+        </div>
+        <div class="field">
+          <label for="ix-seeds">Min Seeders</label>
+          <input class="input" id="ix-seeds" type="number" value="1" min="0">
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <label class="checkbox-row"><input type="checkbox" id="ix-rss" checked> Enable RSS Sync</label>
+        <label class="checkbox-row"><input type="checkbox" id="ix-search" checked> Enable Interactive Search</label>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('add-idx-dialog').close()">Cancel</button>
+      <button type="submit" class="btn btn-primary">Save Indexer</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, toast, formatBytes, esc } = window.Rentarr;
+
+  async function loadIndexers() {
+    const rows = await api("/api/indexers");
+    const el = document.getElementById("indexers-container");
+    if (!rows.length) {
+      el.innerHTML = `<div class="empty-state"><h3>No indexers configured</h3><p>Add any Torznab or Newznab endpoint (e.g. Jackett, Prowlarr, or native tracker feeds) to search and automate grabs.</p></div>`;
+      return;
+    }
+
+    el.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>Name</th><th>Protocol</th><th>Endpoint</th><th>Min Seeds</th><th>Health</th><th>Actions</th></tr></thead>
+      <tbody>
+        ${rows.map(ix => `
+          <tr>
+            <td><strong>${esc(ix.name)}</strong></td>
+            <td><span class="badge badge-neutral">${esc(ix.protocol)}</span></td>
+            <td class="mono muted">${esc(ix.base_url)}</td>
+            <td class="tabular">${ix.min_seeders}</td>
+            <td>${ix.last_error ? `<span class="badge badge-danger" title="${esc(ix.last_error)}">Error</span>` : (ix.enabled ? '<span class="badge badge-ok">Enabled</span>' : '<span class="badge badge-neutral">Disabled</span>')}</td>
+            <td class="btn-row">
+              <button class="btn btn-secondary btn-sm" data-test-idx="${ix.id}">Test</button>
+              <button class="btn btn-danger btn-sm" data-del-idx="${ix.id}">Delete</button>
+            </td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table></div>`;
+  }
+
+  document.getElementById("btn-open-add-idx").addEventListener("click", () => {
+    document.getElementById("add-idx-dialog").showModal();
+  });
+
+  document.getElementById("add-idx-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/indexers", {
+        method: "POST",
+        body: JSON.stringify({
+          name: document.getElementById("ix-name").value.trim(),
+          protocol: document.getElementById("ix-proto").value,
+          base_url: document.getElementById("ix-url").value.trim(),
+          api_key: document.getElementById("ix-key").value.trim(),
+          min_seeders: Number(document.getElementById("ix-seeds").value || 1),
+          enable_rss: document.getElementById("ix-rss").checked,
+          enable_search: document.getElementById("ix-search").checked,
+        }),
+      });
+      document.getElementById("add-idx-dialog").close();
+      e.target.reset();
+      toast("Indexer saved");
+      loadIndexers();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  document.getElementById("idx-search-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = document.getElementById("idx-q").value.trim();
+    const type = document.getElementById("idx-type").value;
+    const out = document.getElementById("idx-results");
+    out.innerHTML = `<div class="skeleton-row"></div>`;
+    try {
+      const releases = await api(`/api/indexers/search?q=${encodeURIComponent(q)}&media_type=${type}`);
+      if (!releases.length) {
+        out.innerHTML = `<div class="empty-state"><h3>No releases returned</h3><p>Ensure at least one enabled indexer matches your query.</p></div>`;
+        return;
+      }
+      out.innerHTML = `<div class="table-wrap"><table>
+        <thead><tr><th>Release Title</th><th>Indexer</th><th>Quality</th><th>Seeds</th><th>Size</th><th>Score</th><th></th></tr></thead>
+        <tbody>
+          ${releases.map((r, i) => `
+            <tr>
+              <td class="mono">${esc(r.title)}</td>
+              <td class="muted">${esc(r.indexer_name)}</td>
+              <td><span class="badge ${r.accepted ? 'badge-ok' : 'badge-warn'}">${esc(r.quality)}</span></td>
+              <td class="tabular">${r.seeders}</td>
+              <td class="tabular muted">${formatBytes(r.size_bytes)}</td>
+              <td class="tabular">${r.score}</td>
+              <td><button class="btn btn-primary btn-sm" data-grab-res="${i}">Grab</button></td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table></div>`;
+      out.querySelectorAll("[data-grab-res]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const r = releases[Number(btn.dataset.grabRes)];
+          await api("/api/indexers/grab", {
+            method: "POST",
+            body: JSON.stringify({
+              indexer_id: r.indexer_id,
+              title: r.title,
+              download_url: r.download_url,
+              media_type: type === "tv" ? "episode" : "movie",
+              info_hash: r.info_hash,
+              size_bytes: r.size_bytes,
+            }),
+          });
+          toast("Release sent to download queue");
+        });
+      });
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  document.addEventListener("click", async (e) => {
+    const testBtn = e.target.closest("[data-test-idx]");
+    if (testBtn) {
+      testBtn.disabled = true;
+      try {
+        const res = await api(`/api/indexers/${testBtn.dataset.testIdx}/test`, { method: "POST" });
+        toast(`Connected: ${res.server_title} (${res.category_count} categories)`);
+      } catch (err) {
+        toast(err.message, "error");
+      } finally {
+        testBtn.disabled = false;
+        loadIndexers();
+      }
+      return;
+    }
+    const delBtn = e.target.closest("[data-del-idx]");
+    if (delBtn) {
+      await api(`/api/indexers/${delBtn.dataset.delIdx}`, { method: "DELETE" });
+      toast("Indexer deleted");
+      loadIndexers();
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", loadIndexers);
+})();
+</script>
+{% endblock %}

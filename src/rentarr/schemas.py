@@ -1,0 +1,381 @@
+"""Pydantic v2 request and response schemas for Rentarr API."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class OrmBase(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- Profiles & Root Folders ---
+
+
+class QualityProfileIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    cutoff: str = "1080p"
+    upgrade_allowed: bool = True
+    allowed_qualities: list[str] = Field(default_factory=lambda: ["1080p", "720p"])
+    min_size_mb: int = 100
+    max_size_mb: int = 50000
+
+
+class QualityProfileOut(OrmBase, QualityProfileIn):
+    id: int
+
+
+class SubtitleProfileIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    languages: list[str] = Field(default_factory=lambda: ["en"])
+    hearing_impaired: bool = False
+    forced: bool = False
+
+
+class SubtitleProfileOut(OrmBase, SubtitleProfileIn):
+    id: int
+
+
+class RootFolderIn(BaseModel):
+    path: str = Field(min_length=1, max_length=500)
+    media_type: Literal["movie", "series"]
+    is_default: bool = False
+
+
+class RootFolderOut(OrmBase, RootFolderIn):
+    id: int
+    free_space_bytes: int | None = None
+
+
+# --- Movies (Radarr) ---
+
+
+class MovieCreate(BaseModel):
+    tmdb_id: int | None = None
+    imdb_id: str | None = None
+    title: str = Field(min_length=1, max_length=300)
+    original_title: str | None = None
+    year: int | None = None
+    overview: str = ""
+    status: str = "released"
+    runtime_minutes: int | None = None
+    genres: list[str] = Field(default_factory=list)
+    poster_url: str | None = None
+    backdrop_url: str | None = None
+    released_date: date | None = None
+    monitored: bool = True
+    quality_profile_id: int | None = None
+    subtitle_profile_id: int | None = None
+    root_folder_id: int | None = None
+    search_on_add: bool = False
+
+
+class MovieUpdate(BaseModel):
+    monitored: bool | None = None
+    quality_profile_id: int | None = None
+    subtitle_profile_id: int | None = None
+    root_folder_id: int | None = None
+
+
+class MovieOut(OrmBase):
+    id: int
+    tmdb_id: int | None
+    imdb_id: str | None
+    title: str
+    original_title: str | None
+    year: int | None
+    overview: str
+    status: str
+    runtime_minutes: int | None
+    genres: list[str]
+    poster_url: str | None
+    backdrop_url: str | None
+    released_date: date | None
+    monitored: bool
+    quality_profile_id: int | None
+    subtitle_profile_id: int | None
+    root_folder_id: int | None
+    has_file: bool
+    file_path: str | None
+    file_size_bytes: int
+    quality: str | None
+    release_group: str | None
+    subtitles_found: list[str]
+    added_at: datetime
+
+
+# --- Series & Episodes (Sonarr) ---
+
+
+class EpisodeSeed(BaseModel):
+    season_number: int = Field(ge=0)
+    episode_number: int = Field(ge=0)
+    title: str = "TBA"
+    overview: str = ""
+    air_date: date | None = None
+    monitored: bool = True
+
+
+class SeriesCreate(BaseModel):
+    tmdb_id: int | None = None
+    tvdb_id: int | None = None
+    imdb_id: str | None = None
+    title: str = Field(min_length=1, max_length=300)
+    year: int | None = None
+    overview: str = ""
+    status: str = "continuing"
+    network: str | None = None
+    genres: list[str] = Field(default_factory=list)
+    poster_url: str | None = None
+    backdrop_url: str | None = None
+    monitored: bool = True
+    season_folder: bool = True
+    quality_profile_id: int | None = None
+    subtitle_profile_id: int | None = None
+    root_folder_id: int | None = None
+    episodes: list[EpisodeSeed] = Field(default_factory=list)
+    search_on_add: bool = False
+
+
+class SeriesUpdate(BaseModel):
+    monitored: bool | None = None
+    season_folder: bool | None = None
+    quality_profile_id: int | None = None
+    subtitle_profile_id: int | None = None
+    root_folder_id: int | None = None
+
+
+class EpisodeOut(OrmBase):
+    id: int
+    series_id: int
+    season_number: int
+    episode_number: int
+    title: str
+    overview: str
+    air_date: date | None
+    monitored: bool
+    has_file: bool
+    file_path: str | None
+    file_size_bytes: int
+    quality: str | None
+    release_group: str | None
+    subtitles_found: list[str]
+
+
+class SeriesOut(OrmBase):
+    id: int
+    tmdb_id: int | None
+    tvdb_id: int | None
+    imdb_id: str | None
+    title: str
+    year: int | None
+    overview: str
+    status: str
+    network: str | None
+    genres: list[str]
+    poster_url: str | None
+    backdrop_url: str | None
+    monitored: bool
+    season_folder: bool
+    quality_profile_id: int | None
+    subtitle_profile_id: int | None
+    root_folder_id: int | None
+    added_at: datetime
+    episode_count: int = 0
+    episode_file_count: int = 0
+
+
+class SeriesDetailOut(SeriesOut):
+    episodes: list[EpisodeOut] = Field(default_factory=list)
+
+
+# --- Indexers (Prowlarr) ---
+
+
+class IndexerIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    protocol: Literal["torznab", "newznab"] = "torznab"
+    base_url: str = Field(min_length=1, max_length=500)
+    api_key: str = ""
+    categories: list[int] = Field(default_factory=lambda: [2000, 5000])
+    priority: int = 25
+    enabled: bool = True
+    enable_rss: bool = True
+    enable_search: bool = True
+    min_seeders: int = 1
+
+
+class IndexerOut(OrmBase, IndexerIn):
+    id: int
+    last_sync_at: datetime | None = None
+    last_error: str | None = None
+
+
+class ReleaseResult(BaseModel):
+    indexer_id: int
+    indexer_name: str
+    protocol: str
+    title: str
+    guid: str
+    download_url: str
+    info_hash: str | None = None
+    size_bytes: int = 0
+    seeders: int = 0
+    peers: int = 0
+    publish_date: str | None = None
+    quality: str = "Unknown"
+    resolution: str | None = None
+    source: str | None = None
+    codec: str | None = None
+    release_group: str | None = None
+    score: int = 0
+    accepted: bool = True
+    rejection_reasons: list[str] = Field(default_factory=list)
+
+
+class GrabReleaseIn(BaseModel):
+    indexer_id: int | None = None
+    title: str
+    download_url: str
+    media_type: Literal["movie", "episode"]
+    movie_id: int | None = None
+    episode_id: int | None = None
+    info_hash: str | None = None
+    size_bytes: int = 0
+
+
+# --- Download Clients & Queue ---
+
+
+class DownloadClientIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    client_type: Literal["qbittorrent", "transmission"]
+    host: str = "localhost"
+    port: int = Field(ge=1, le=65535, default=8080)
+    use_ssl: bool = False
+    username: str = ""
+    password: str = ""
+    url_base: str = ""
+    category_movies: str = "rentarr-movies"
+    category_tv: str = "rentarr-tv"
+    enabled: bool = True
+    priority: int = 1
+
+
+class DownloadClientOut(OrmBase):
+    id: int
+    name: str
+    client_type: str
+    host: str
+    port: int
+    use_ssl: bool
+    username: str
+    url_base: str
+    category_movies: str
+    category_tv: str
+    enabled: bool
+    priority: int
+
+
+class DownloadQueueOut(OrmBase):
+    id: int
+    download_client_id: int | None
+    external_id: str
+    title: str
+    media_type: str
+    movie_id: int | None
+    episode_id: int | None
+    indexer_id: int | None
+    info_hash: str | None
+    status: str
+    progress: float
+    size_bytes: int
+    eta_seconds: int | None
+    download_speed: int
+    save_path: str | None
+    error_message: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+# --- Media Requests (Overseerr) ---
+
+
+class MediaRequestCreate(BaseModel):
+    media_type: Literal["movie", "series"]
+    tmdb_id: int | None = None
+    title: str = Field(min_length=1, max_length=300)
+    year: int | None = None
+    overview: str = ""
+    poster_url: str | None = None
+    requested_by: str = "admin"
+    seasons: list[int] | None = None
+    notes: str = ""
+
+
+class MediaRequestAction(BaseModel):
+    action: Literal["approve", "decline"]
+    notes: str | None = None
+
+
+class MediaRequestOut(OrmBase):
+    id: int
+    media_type: str
+    tmdb_id: int | None
+    title: str
+    year: int | None
+    overview: str
+    poster_url: str | None
+    requested_by: str
+    status: str
+    seasons: list[int] | None
+    movie_id: int | None
+    series_id: int | None
+    notes: str
+    created_at: datetime
+    updated_at: datetime
+
+
+# --- Subtitles (Bazarr) ---
+
+
+class SubtitleSearchResult(BaseModel):
+    provider: str
+    file_id: str
+    language: str
+    release_name: str
+    download_count: int = 0
+    hearing_impaired: bool = False
+    forced: bool = False
+    score: float = 0.0
+
+
+class SubtitleDownloadIn(BaseModel):
+    media_type: Literal["movie", "episode"]
+    media_id: int
+    language: str = "en"
+    file_id: str | None = None
+
+
+# --- Settings & System ---
+
+
+class SettingsUpdate(BaseModel):
+    tmdb_api_key: str | None = None
+    opensubtitles_api_key: str | None = None
+    auto_approve_requests: bool | None = None
+    movie_naming_format: str | None = None
+    series_naming_format: str | None = None
+
+
+class HistoryEventOut(OrmBase):
+    id: int
+    event_type: str
+    media_type: str
+    title: str
+    source_title: str | None
+    details: dict[str, Any]
+    created_at: datetime

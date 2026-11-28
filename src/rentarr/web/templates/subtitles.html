@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="toolbar">
+  <div class="muted">Tracks downloaded movies and episodes missing languages from their assigned Subtitle Profile.</div>
+  <button class="btn btn-secondary btn-sm" id="btn-sub-sync">Run Subtitle Sync</button>
+</div>
+
+<div class="panel" id="subs-container">
+  <div class="panel-pad"><div class="skeleton-row"></div></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, toast, esc } = window.Rentarr;
+
+  async function loadMissing() {
+    const rows = await api("/api/subtitles/missing");
+    const el = document.getElementById("subs-container");
+    if (!rows.length) {
+      el.innerHTML = `<div class="empty-state"><h3>No missing subtitles</h3><p>All imported media files have matching sidecar subtitles for their configured language profiles.</p></div>`;
+      return;
+    }
+
+    el.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>Title</th><th>Type</th><th>Found</th><th>Missing</th><th>Action</th></tr></thead>
+      <tbody>
+        ${rows.map(r => `
+          <tr>
+            <td><strong>${esc(r.title)}</strong></td>
+            <td class="muted">${esc(r.media_type)}</td>
+            <td>${(r.found_languages || []).map(l => `<span class="badge badge-ok">${esc(l)}</span>`).join(" ") || '<span class="dim">None</span>'}</td>
+            <td>${r.missing_languages.map(l => `<span class="badge badge-warn">${esc(l)}</span>`).join(" ")}</td>
+            <td class="btn-row">
+              ${r.missing_languages.map(l => `<button class="btn btn-primary btn-sm" data-dl-sub data-type="${r.media_type}" data-id="${r.media_id}" data-lang="${esc(l)}">Fetch ${esc(l)}</button>`).join("")}
+            </td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table></div>`;
+  }
+
+  document.getElementById("btn-sub-sync").addEventListener("click", async () => {
+    const res = await api("/api/system/tasks/subtitle_sync/run", { method: "POST" });
+    toast(`Subtitle sync: downloaded ${res.result.downloaded}`);
+    loadMissing();
+  });
+
+  document.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-dl-sub]");
+    if (!btn) return;
+    btn.disabled = true;
+    try {
+      const res = await api("/api/subtitles/download", {
+        method: "POST",
+        body: JSON.stringify({
+          media_type: btn.dataset.type,
+          media_id: Number(btn.dataset.id),
+          language: btn.dataset.lang,
+        }),
+      });
+      toast(`Saved subtitle: ${res.path}`);
+      loadMissing();
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", loadMissing);
+})();
+</script>
+{% endblock %}

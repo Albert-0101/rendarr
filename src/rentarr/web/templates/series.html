@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="toolbar">
+  <div class="toolbar-left">
+    <input class="input" id="series-filter" type="search" placeholder="Filter TV series..." style="width:240px">
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-primary" id="btn-open-add-series">+ Add Series</button>
+  </div>
+</div>
+
+<div class="panel" id="series-container">
+  <div class="panel-pad"><div class="skeleton-row"></div></div>
+</div>
+
+<dialog class="modal" id="add-series-dialog">
+  <form id="add-series-form">
+    <div class="modal-header">
+      <h2 class="modal-title">Add TV Series</h2>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('add-series-dialog').close()">Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="s-title">Title</label>
+          <input class="input" id="s-title" required placeholder="Severance">
+        </div>
+        <div class="field">
+          <label for="s-year">Year</label>
+          <input class="input" id="s-year" type="number" placeholder="2022">
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="s-tmdb">TMDB ID (auto-loads episodes when TMDB key set)</label>
+          <input class="input" id="s-tmdb" type="number" placeholder="95396">
+        </div>
+        <div class="field">
+          <label for="s-network">Network</label>
+          <input class="input" id="s-network" placeholder="Apple TV+">
+        </div>
+      </div>
+      <div class="field">
+        <label for="s-overview">Overview</label>
+        <textarea class="textarea" id="s-overview" rows="2"></textarea>
+      </div>
+      <div class="form-grid-2">
+        <label class="checkbox-row"><input type="checkbox" id="s-monitored" checked> Monitored</label>
+        <label class="checkbox-row"><input type="checkbox" id="s-season-folder" checked> Use Season Folders</label>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('add-series-dialog').close()">Cancel</button>
+      <button type="submit" class="btn btn-primary">Add Series</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, toast, esc } = window.Rentarr;
+  let allSeries = [];
+
+  async function loadSeries() {
+    allSeries = await api("/api/series");
+    renderSeries();
+  }
+
+  function renderSeries() {
+    const q = document.getElementById("series-filter").value.toLowerCase();
+    const rows = allSeries.filter(s => !q || s.title.toLowerCase().includes(q));
+    const el = document.getElementById("series-container");
+    if (!rows.length) {
+      el.innerHTML = `<div class="empty-state"><h3>No TV series in library</h3><p>Add a show manually or search <a href="/discover" style="color:var(--accent)">Discover</a> to import series metadata and episodes.</p></div>`;
+      return;
+    }
+
+    el.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>Series</th><th>Year</th><th>Network</th><th>Status</th><th>Episodes</th><th>Actions</th></tr></thead>
+      <tbody>
+        ${rows.map(s => {
+          const pct = s.episode_count ? Math.round((s.episode_file_count / s.episode_count) * 100) : 0;
+          return `
+            <tr>
+              <td><a href="/series/${s.id}" style="color:var(--accent);font-weight:600">${esc(s.title)}</a></td>
+              <td class="tabular muted">${s.year || "—"}</td>
+              <td class="muted">${esc(s.network || "—")}</td>
+              <td><span class="badge ${s.monitored ? 'badge-ok' : 'badge-neutral'}">${s.monitored ? "Monitored" : "Paused"}</span></td>
+              <td style="min-width:150px">
+                <div class="progress-track"><div class="progress-fill ${pct === 100 && s.episode_count > 0 ? 'done' : ''}" style="width:${pct}%"></div></div>
+                <span class="dim tabular" style="font-size:11.5px">${s.episode_file_count} / ${s.episode_count} files</span>
+              </td>
+              <td class="btn-row">
+                <a href="/series/${s.id}" class="btn btn-secondary btn-sm">Episodes</a>
+                <button class="btn btn-danger btn-sm" data-del-series="${s.id}">Delete</button>
+              </td>
+            </tr>
+          `;
+        }).join("")}
+      </tbody>
+    </table></div>`;
+  }
+
+  document.getElementById("series-filter").addEventListener("input", renderSeries);
+  document.getElementById("btn-open-add-series").addEventListener("click", () => {
+    document.getElementById("add-series-dialog").showModal();
+  });
+
+  document.getElementById("add-series-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const tmdbVal = document.getElementById("s-tmdb").value.trim();
+      const yearVal = document.getElementById("s-year").value.trim();
+      await api("/api/series", {
+        method: "POST",
+        body: JSON.stringify({
+          title: document.getElementById("s-title").value.trim(),
+          year: yearVal ? Number(yearVal) : null,
+          tmdb_id: tmdbVal ? Number(tmdbVal) : null,
+          network: document.getElementById("s-network").value.trim() || null,
+          overview: document.getElementById("s-overview").value.trim(),
+          monitored: document.getElementById("s-monitored").checked,
+          season_folder: document.getElementById("s-season-folder").checked,
+        }),
+      });
+      document.getElementById("add-series-dialog").close();
+      e.target.reset();
+      toast("Series added");
+      loadSeries();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  document.addEventListener("click", async (e) => {
+    const del = e.target.closest("[data-del-series]");
+    if (del) {
+      await api(`/api/series/${del.dataset.delSeries}`, { method: "DELETE" });
+      toast("Series removed");
+      loadSeries();
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", loadSeries);
+})();
+</script>
+{% endblock %}

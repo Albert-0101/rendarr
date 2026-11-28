@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="toolbar">
+  <div class="toolbar-left">
+    <input class="input" id="movie-filter" type="search" placeholder="Filter movies..." style="width:240px">
+    <select class="select" id="movie-status-filter" style="width:160px">
+      <option value="all">All Statuses</option>
+      <option value="available">Available</option>
+      <option value="missing">Missing File</option>
+    </select>
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-secondary" id="btn-scan-lib">Scan Disk</button>
+    <button class="btn btn-primary" id="btn-open-add-movie">+ Add Movie</button>
+  </div>
+</div>
+
+<div class="panel" id="movies-container">
+  <div class="panel-pad"><div class="skeleton-row"></div></div>
+</div>
+
+<dialog class="modal" id="add-movie-dialog">
+  <form id="add-movie-form">
+    <div class="modal-header">
+      <h2 class="modal-title">Add Movie</h2>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('add-movie-dialog').close()">Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="m-title">Title</label>
+          <input class="input" id="m-title" required placeholder="Dune: Part Two">
+        </div>
+        <div class="field">
+          <label for="m-year">Year</label>
+          <input class="input" id="m-year" type="number" placeholder="2024">
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="m-tmdb">TMDB ID (optional)</label>
+          <input class="input" id="m-tmdb" type="number" placeholder="693134">
+        </div>
+        <div class="field">
+          <label for="m-imdb">IMDB ID (optional)</label>
+          <input class="input" id="m-imdb" placeholder="tt15239678">
+        </div>
+      </div>
+      <div class="field">
+        <label for="m-overview">Overview</label>
+        <textarea class="textarea" id="m-overview" rows="2"></textarea>
+      </div>
+      <div class="form-grid-2">
+        <label class="checkbox-row"><input type="checkbox" id="m-monitored" checked> Monitored</label>
+        <label class="checkbox-row"><input type="checkbox" id="m-search"> Search indexers on add</label>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('add-movie-dialog').close()">Cancel</button>
+      <button type="submit" class="btn btn-primary">Save Movie</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="modal" id="movie-releases-dialog">
+  <div class="modal-header">
+    <h2 class="modal-title" id="releases-modal-title">Interactive Search</h2>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('movie-releases-dialog').close()">Close</button>
+  </div>
+  <div class="modal-body" id="releases-modal-body"></div>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, toast, formatBytes, esc } = window.Rentarr;
+  let allMovies = [];
+
+  async function loadMovies() {
+    allMovies = await api("/api/movies");
+    renderMovies();
+  }
+
+  function renderMovies() {
+    const q = document.getElementById("movie-filter").value.toLowerCase();
+    const st = document.getElementById("movie-status-filter").value;
+    const rows = allMovies.filter(m => {
+      if (q && !m.title.toLowerCase().includes(q)) return false;
+      if (st === "available" && !m.has_file) return false;
+      if (st === "missing" && m.has_file) return false;
+      return true;
+    });
+
+    const el = document.getElementById("movies-container");
+    if (!rows.length) {
+      el.innerHTML = `<div class="empty-state"><h3>No movies match</h3><p>Add a movie manually or browse <a href="/discover" style="color:var(--accent)">Discover</a> to import from TMDB.</p></div>`;
+      return;
+    }
+
+    el.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>Title</th><th>Year</th><th>Monitored</th><th>Status</th><th>Quality</th><th>Size</th><th>Subtitles</th><th>Actions</th></tr></thead>
+      <tbody>
+        ${rows.map(m => `
+          <tr>
+            <td><strong>${esc(m.title)}</strong></td>
+            <td class="tabular muted">${m.year || "—"}</td>
+            <td><button class="btn btn-sm ${m.monitored ? 'btn-secondary' : 'btn-ghost'}" data-toggle-monitored="${m.id}" data-val="${!m.monitored}">${m.monitored ? "Monitored" : "Unmonitored"}</button></td>
+            <td>${m.has_file ? '<span class="badge badge-ok">Downloaded</span>' : '<span class="badge badge-warn">Missing</span>'}</td>
+            <td class="muted">${esc(m.quality || "—")}</td>
+            <td class="tabular muted">${m.file_size_bytes ? formatBytes(m.file_size_bytes) : "—"}</td>
+            <td>${(m.subtitles_found || []).map(l => `<span class="badge badge-neutral">${esc(l)}</span>`).join(" ") || '<span class="dim">None</span>'}</td>
+            <td class="btn-row">
+              <button class="btn btn-secondary btn-sm" data-search-movie="${m.id}" data-title="${esc(m.title)}" data-year="${m.year || ""}">Search</button>
+              <button class="btn btn-danger btn-sm" data-del-movie="${m.id}">Delete</button>
+            </td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table></div>`;
+  }
+
+  document.getElementById("movie-filter").addEventListener("input", renderMovies);
+  document.getElementById("movie-status-filter").addEventListener("change", renderMovies);
+  document.getElementById("btn-open-add-movie").addEventListener("click", () => {
+    document.getElementById("add-movie-dialog").showModal();
+  });
+
+  document.getElementById("btn-scan-lib").addEventListener("click", async () => {
+    const res = await api("/api/system/tasks/library_scan/run", { method: "POST" });
+    toast(`Scan complete: ${res.result.movies_updated} movie(s) updated`);
+    loadMovies();
+  });
+
+  document.getElementById("add-movie-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const tmdbVal = document.getElementById("m-tmdb").value.trim();
+      const yearVal = document.getElementById("m-year").value.trim();
+      await api("/api/movies", {
+        method: "POST",
+        body: JSON.stringify({
+          title: document.getElementById("m-title").value.trim(),
+          year: yearVal ? Number(yearVal) : null,
+          tmdb_id: tmdbVal ? Number(tmdbVal) : null,
+          imdb_id: document.getElementById("m-imdb").value.trim() || null,
+          overview: document.getElementById("m-overview").value.trim(),
+          monitored: document.getElementById("m-monitored").checked,
+          search_on_add: document.getElementById("m-search").checked,
+        }),
+      });
+      document.getElementById("add-movie-dialog").close();
+      e.target.reset();
+      toast("Movie added");
+      loadMovies();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  document.addEventListener("click", async (e) => {
+    const toggle = e.target.closest("[data-toggle-monitored]");
+    if (toggle) {
+      await api(`/api/movies/${toggle.dataset.toggleMonitored}`, {
+        method: "PATCH",
+        body: JSON.stringify({ monitored: toggle.dataset.val === "true" }),
+      });
+      loadMovies();
+      return;
+    }
+
+    const del = e.target.closest("[data-del-movie]");
+    if (del) {
+      await api(`/api/movies/${del.dataset.delMovie}`, { method: "DELETE" });
+      toast("Movie removed");
+      loadMovies();
+      return;
+    }
+
+    const searchBtn = e.target.closest("[data-search-movie]");
+    if (searchBtn) {
+      const id = Number(searchBtn.dataset.searchMovie);
+      const q = `${searchBtn.dataset.title} ${searchBtn.dataset.year}`.trim();
+      const dlg = document.getElementById("movie-releases-dialog");
+      const body = document.getElementById("releases-modal-body");
+      document.getElementById("releases-modal-title").textContent = `Releases for ${q}`;
+      body.innerHTML = `<div class="skeleton-row"></div>`;
+      dlg.showModal();
+      try {
+        const releases = await api(`/api/indexers/search?q=${encodeURIComponent(q)}&media_type=movie`);
+        if (!releases.length) {
+          body.innerHTML = `<div class="empty-state"><h3>No releases found</h3><p>Check that at least one Torznab/Newznab indexer is enabled in <a href="/indexers" style="color:var(--accent)">Indexers</a>.</p></div>`;
+          return;
+        }
+        body.innerHTML = `<table><thead><tr><th>Release</th><th>Indexer</th><th>Quality</th><th>Seeds</th><th>Size</th><th></th></tr></thead><tbody>${
+          releases.map((r, idx) => `
+            <tr>
+              <td class="mono">${esc(r.title)}</td>
+              <td class="muted">${esc(r.indexer_name)}</td>
+              <td><span class="badge ${r.accepted ? 'badge-ok' : 'badge-warn'}">${esc(r.quality)}</span></td>
+              <td class="tabular">${r.seeders}</td>
+              <td class="tabular muted">${formatBytes(r.size_bytes)}</td>
+              <td><button class="btn btn-primary btn-sm" data-grab-idx="${idx}">Grab</button></td>
+            </tr>
+          `).join("")
+        }</tbody></table>`;
+        body.querySelectorAll("[data-grab-idx]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const rel = releases[Number(btn.dataset.grabIdx)];
+            await api("/api/indexers/grab", {
+              method: "POST",
+              body: JSON.stringify({
+                indexer_id: rel.indexer_id,
+                title: rel.title,
+                download_url: rel.download_url,
+                media_type: "movie",
+                movie_id: id,
+                info_hash: rel.info_hash,
+                size_bytes: rel.size_bytes,
+              }),
+            });
+            toast("Sent release to download queue");
+            dlg.close();
+          });
+        });
+      } catch (err) {
+        body.innerHTML = `<p class="muted">${esc(err.message)}</p>`;
+      }
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", loadMovies);
+})();
+</script>
+{% endblock %}

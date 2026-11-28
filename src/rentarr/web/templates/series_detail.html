@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="toolbar">
+  <div class="toolbar-left">
+    <a href="/series" class="btn btn-secondary btn-sm">Back to Series</a>
+  </div>
+</div>
+
+<div class="panel panel-pad" id="series-header" style="margin-bottom:16px">
+  <div class="skeleton-row"></div>
+</div>
+
+<div id="seasons-list"></div>
+
+<dialog class="modal" id="ep-search-dialog">
+  <div class="modal-header">
+    <h2 class="modal-title" id="ep-modal-title">Episode Releases</h2>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('ep-search-dialog').close()">Close</button>
+  </div>
+  <div class="modal-body" id="ep-modal-body"></div>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const SERIES_ID = {{ series_id }};
+  const { api, toast, formatBytes, esc } = window.Rentarr;
+  let seriesData = null;
+
+  async function loadDetail() {
+    seriesData = await api(`/api/series/${SERIES_ID}`);
+    document.getElementById("series-header").innerHTML = `
+      <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap">
+        <div>
+          <h2 style="margin:0 0 4px;font-size:18px">${esc(seriesData.title)} <span class="muted tabular">${seriesData.year ? `(${seriesData.year})` : ""}</span></h2>
+          <div class="muted" style="font-size:13px;margin-bottom:8px">${esc(seriesData.network || "TV Series")} · ${seriesData.episode_file_count} / ${seriesData.episode_count} episodes on disk</div>
+          <p class="muted" style="margin:0;max-width:72ch">${esc(seriesData.overview || "No overview available.")}</p>
+        </div>
+        <div class="btn-row" style="align-self:flex-start">
+          <button class="btn btn-secondary btn-sm" id="btn-toggle-series-monitored">${seriesData.monitored ? "Pause Monitoring" : "Monitor Series"}</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("btn-toggle-series-monitored").addEventListener("click", async () => {
+      await api(`/api/series/${SERIES_ID}`, {
+        method: "PATCH",
+        body: JSON.stringify({ monitored: !seriesData.monitored }),
+      });
+      loadDetail();
+    });
+
+    const seasons = new Map();
+    for (const ep of seriesData.episodes) {
+      if (!seasons.has(ep.season_number)) seasons.set(ep.season_number, []);
+      seasons.get(ep.season_number).push(ep);
+    }
+
+    const container = document.getElementById("seasons-list");
+    if (!seasons.size) {
+      container.innerHTML = `<div class="panel"><div class="empty-state"><h3>No episodes loaded</h3><p>Series added without a TMDB ID have no episode manifest yet.</p></div></div>`;
+      return;
+    }
+
+    container.innerHTML = Array.from(seasons.entries()).map(([sNum, eps]) => `
+      <div class="section-head">
+        <h3 class="section-title">Season ${String(sNum).padStart(2, "0")}</h3>
+        <span class="dim tabular">${eps.filter(e => e.has_file).length} / ${eps.length} files</span>
+      </div>
+      <div class="panel">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>Title</th><th>Air Date</th><th>Status</th><th>Quality</th><th>Subtitles</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${eps.map(ep => `
+                <tr>
+                  <td class="tabular muted">E${String(ep.episode_number).padStart(2, "0")}</td>
+                  <td>${esc(ep.title)}</td>
+                  <td class="tabular muted">${ep.air_date || "TBA"}</td>
+                  <td>${ep.has_file ? '<span class="badge badge-ok">Downloaded</span>' : (ep.monitored ? '<span class="badge badge-warn">Missing</span>' : '<span class="badge badge-neutral">Unmonitored</span>')}</td>
+                  <td class="muted">${esc(ep.quality || "—")}</td>
+                  <td>${(ep.subtitles_found || []).map(l => `<span class="badge badge-neutral">${esc(l)}</span>`).join(" ") || '<span class="dim">—</span>'}</td>
+                  <td class="btn-row">
+                    <button class="btn btn-ghost btn-sm" data-ep-mon="${ep.id}" data-val="${!ep.monitored}">${ep.monitored ? "Unmonitor" : "Monitor"}</button>
+                    <button class="btn btn-secondary btn-sm" data-ep-search="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Search</button>
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  document.addEventListener("click", async (e) => {
+    const mon = e.target.closest("[data-ep-mon]");
+    if (mon) {
+      await api(`/api/episodes/${mon.dataset.epMon}?monitored=${mon.dataset.val}`, { method: "PATCH" });
+      loadDetail();
+      return;
+    }
+
+    const searchBtn = e.target.closest("[data-ep-search]");
+    if (searchBtn) {
+      const epId = Number(searchBtn.dataset.epSearch);
+      const s = Number(searchBtn.dataset.s);
+      const ep = Number(searchBtn.dataset.e);
+      const tag = `S${String(s).padStart(2, "0")}E${String(ep).padStart(2, "0")}`;
+      const dlg = document.getElementById("ep-search-dialog");
+      const body = document.getElementById("ep-modal-body");
+      document.getElementById("ep-modal-title").textContent = `${seriesData.title} ${tag}`;
+      body.innerHTML = `<div class="skeleton-row"></div>`;
+      dlg.showModal();
+      const releases = await api(`/api/indexers/search?q=${encodeURIComponent(seriesData.title + " " + tag)}&media_type=tv&season=${s}&episode=${ep}`);
+      if (!releases.length) {
+        body.innerHTML = `<div class="empty-state"><h3>No releases found</h3><p>Try adding or enabling indexers in <a href="/indexers" style="color:var(--accent)">Indexers</a>.</p></div>`;
+        return;
+      }
+      body.innerHTML = `<table><thead><tr><th>Release</th><th>Quality</th><th>Seeds</th><th>Size</th><th></th></tr></thead><tbody>${
+        releases.map((r, i) => `
+          <tr>
+            <td class="mono">${esc(r.title)}</td>
+            <td><span class="badge ${r.accepted ? 'badge-ok' : 'badge-warn'}">${esc(r.quality)}</span></td>
+            <td class="tabular">${r.seeders}</td>
+            <td class="tabular muted">${formatBytes(r.size_bytes)}</td>
+            <td><button class="btn btn-primary btn-sm" data-grab-ep="${i}">Grab</button></td>
+          </tr>
+        `).join("")
+      }</tbody></table>`;
+      body.querySelectorAll("[data-grab-ep]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const rel = releases[Number(btn.dataset.grabEp)];
+          await api("/api/indexers/grab", {
+            method: "POST",
+            body: JSON.stringify({
+              indexer_id: rel.indexer_id,
+              title: rel.title,
+              download_url: rel.download_url,
+              media_type: "episode",
+              episode_id: epId,
+              info_hash: rel.info_hash,
+              size_bytes: rel.size_bytes,
+            }),
+          });
+          toast(`Grabbed ${tag}`);
+          dlg.close();
+        });
+      });
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", loadDetail);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="section-head">
+  <h2 class="section-title">Download Queue</h2>
+  <button class="btn btn-secondary btn-sm" id="btn-sync-now">Sync Clients Now</button>
+</div>
+<div class="panel" id="queue-container" style="margin-bottom:24px">
+  <div class="panel-pad"><div class="skeleton-row"></div></div>
+</div>
+
+<div class="section-head">
+  <h2 class="section-title">Download Clients (qBittorrent / Transmission)</h2>
+  <button class="btn btn-primary btn-sm" id="btn-open-add-dc">+ Add Client</button>
+</div>
+<div class="panel" id="clients-container">
+  <div class="panel-pad"><div class="skeleton-row"></div></div>
+</div>
+
+<dialog class="modal" id="add-dc-dialog">
+  <form id="add-dc-form">
+    <div class="modal-header">
+      <h2 class="modal-title">Add Download Client</h2>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('add-dc-dialog').close()">Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="dc-name">Name</label>
+          <input class="input" id="dc-name" required placeholder="qBittorrent">
+        </div>
+        <div class="field">
+          <label for="dc-type">Client Type</label>
+          <select class="select" id="dc-type">
+            <option value="qbittorrent">qBittorrent</option>
+            <option value="transmission">Transmission</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="dc-host">Host</label>
+          <input class="input" id="dc-host" value="localhost" required>
+        </div>
+        <div class="field">
+          <label for="dc-port">Port</label>
+          <input class="input" id="dc-port" type="number" value="8080" required>
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="dc-user">Username</label>
+          <input class="input" id="dc-user" placeholder="admin">
+        </div>
+        <div class="field">
+          <label for="dc-pass">Password</label>
+          <input class="input" id="dc-pass" type="password">
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="dc-cat-m">Movies Category</label>
+          <input class="input" id="dc-cat-m" value="rentarr-movies">
+        </div>
+        <div class="field">
+          <label for="dc-cat-t">TV Category</label>
+          <input class="input" id="dc-cat-t" value="rentarr-tv">
+        </div>
+      </div>
+      <label class="checkbox-row"><input type="checkbox" id="dc-ssl"> Use HTTPS / SSL</label>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('add-dc-dialog').close()">Cancel</button>
+      <button type="submit" class="btn btn-primary">Save Client</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, toast, formatBytes, formatSpeed, formatEta, esc, statusBadge } = window.Rentarr;
+
+  async function loadAll() {
+    const [queue, clients] = await Promise.all([api("/api/queue"), api("/api/download-clients")]);
+
+    const qEl = document.getElementById("queue-container");
+    if (!queue.length) {
+      qEl.innerHTML = `<div class="empty-state"><h3>Download queue is empty</h3><p>Grab a release from Indexers or approve a request to queue downloads here.</p></div>`;
+    } else {
+      qEl.innerHTML = `<div class="table-wrap"><table>
+        <thead><tr><th>Release</th><th>Type</th><th>Status</th><th>Progress</th><th>Speed</th><th>ETA</th><th>Size</th><th></th></tr></thead>
+        <tbody>
+          ${queue.map(q => `
+            <tr>
+              <td>
+                <div>${esc(q.title)}</div>
+                ${q.error_message ? `<div class="dim" style="font-size:11.5px;color:#f48787">${esc(q.error_message)}</div>` : ""}
+              </td>
+              <td class="muted">${esc(q.media_type)}</td>
+              <td>${statusBadge(q.status)}</td>
+              <td style="min-width:120px">
+                <div class="progress-track"><div class="progress-fill ${q.progress >= 100 ? 'done' : ''}" style="width:${q.progress}%"></div></div>
+                <span class="dim tabular" style="font-size:11px">${q.progress}%</span>
+              </td>
+              <td class="tabular muted">${formatSpeed(q.download_speed)}</td>
+              <td class="tabular muted">${formatEta(q.eta_seconds)}</td>
+              <td class="tabular muted">${formatBytes(q.size_bytes)}</td>
+              <td><button class="btn btn-danger btn-sm" data-del-q="${q.id}">Remove</button></td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table></div>`;
+    }
+
+    const cEl = document.getElementById("clients-container");
+    if (!clients.length) {
+      cEl.innerHTML = `<div class="empty-state"><h3>No download clients configured</h3><p>Connect qBittorrent or Transmission so Rentarr can send grabs and import completed files.</p></div>`;
+    } else {
+      cEl.innerHTML = `<div class="table-wrap"><table>
+        <thead><tr><th>Name</th><th>Type</th><th>Endpoint</th><th>Categories</th><th>Actions</th></tr></thead>
+        <tbody>
+          ${clients.map(c => `
+            <tr>
+              <td><strong>${esc(c.name)}</strong></td>
+              <td><span class="badge badge-neutral">${esc(c.client_type)}</span></td>
+              <td class="mono muted">${c.use_ssl ? "https" : "http"}://${esc(c.host)}:${c.port}</td>
+              <td class="muted">${esc(c.category_movies)} / ${esc(c.category_tv)}</td>
+              <td class="btn-row">
+                <button class="btn btn-secondary btn-sm" data-test-dc="${c.id}">Test</button>
+                <button class="btn btn-danger btn-sm" data-del-dc="${c.id}">Delete</button>
+              </td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table></div>`;
+    }
+  }
+
+  document.getElementById("dc-type").addEventListener("change", (e) => {
+    document.getElementById("dc-port").value = e.target.value === "transmission" ? "9091" : "8080";
+  });
+
+  document.getElementById("btn-open-add-dc").addEventListener("click", () => {
+    document.getElementById("add-dc-dialog").showModal();
+  });
+
+  document.getElementById("btn-sync-now").addEventListener("click", async () => {
+    const res = await api("/api/queue/sync", { method: "POST" });
+    toast(`Synced ${res.synced} item(s), imported ${res.imported}`);
+    loadAll();
+  });
+
+  document.getElementById("add-dc-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/download-clients", {
+        method: "POST",
+        body: JSON.stringify({
+          name: document.getElementById("dc-name").value.trim(),
+          client_type: document.getElementById("dc-type").value,
+          host: document.getElementById("dc-host").value.trim(),
+          port: Number(document.getElementById("dc-port").value),
+          username: document.getElementById("dc-user").value.trim(),
+          password: document.getElementById("dc-pass").value,
+          category_movies: document.getElementById("dc-cat-m").value.trim(),
+          category_tv: document.getElementById("dc-cat-t").value.trim(),
+          use_ssl: document.getElementById("dc-ssl").checked,
+        }),
+      });
+      document.getElementById("add-dc-dialog").close();
+      e.target.reset();
+      toast("Download client saved");
+      loadAll();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  document.addEventListener("click", async (e) => {
+    const testDc = e.target.closest("[data-test-dc]");
+    if (testDc) {
+      try {
+        const res = await api(`/api/download-clients/${testDc.dataset.testDc}/test`, { method: "POST" });
+        toast(`Connected (${res.client_type} v${res.version})`);
+      } catch (err) {
+        toast(err.message, "error");
+      }
+      return;
+    }
+    const delDc = e.target.closest("[data-del-dc]");
+    if (delDc) {
+      await api(`/api/download-clients/${delDc.dataset.delDc}`, { method: "DELETE" });
+      toast("Client removed");
+      loadAll();
+      return;
+    }
+    const delQ = e.target.closest("[data-del-q]");
+    if (delQ) {
+      await api(`/api/queue/${delQ.dataset.delQ}`, { method: "DELETE" });
+      toast("Queue item removed");
+      loadAll();
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", loadAll);
+})();
+</script>
+{% endblock %}

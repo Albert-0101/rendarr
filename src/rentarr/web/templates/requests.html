@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="toolbar">
+  <div class="toolbar-left">
+    <select class="select" id="req-status-filter" style="width:170px">
+      <option value="all">All Requests</option>
+      <option value="pending">Pending</option>
+      <option value="processing">Processing</option>
+      <option value="available">Available</option>
+      <option value="declined">Declined</option>
+    </select>
+  </div>
+  <button class="btn btn-primary" id="btn-open-new-req">+ New Request</button>
+</div>
+
+<div class="panel" id="requests-container">
+  <div class="panel-pad"><div class="skeleton-row"></div></div>
+</div>
+
+<dialog class="modal" id="new-req-dialog">
+  <form id="new-req-form">
+    <div class="modal-header">
+      <h2 class="modal-title">Create Media Request</h2>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('new-req-dialog').close()">Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="r-type">Media Type</label>
+          <select class="select" id="r-type">
+            <option value="movie">Movie</option>
+            <option value="series">TV Series</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="r-by">Requested By</label>
+          <input class="input" id="r-by" value="household">
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="r-title">Title</label>
+          <input class="input" id="r-title" required placeholder="Arrival">
+        </div>
+        <div class="field">
+          <label for="r-year">Year</label>
+          <input class="input" id="r-year" type="number" placeholder="2016">
+        </div>
+      </div>
+      <div class="field">
+        <label for="r-notes">Notes</label>
+        <input class="input" id="r-notes" placeholder="Prefer 1080p or 4K">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('new-req-dialog').close()">Cancel</button>
+      <button type="submit" class="btn btn-primary">Submit Request</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, toast, esc, statusBadge } = window.Rentarr;
+  let allReqs = [];
+
+  async function loadRequests() {
+    allReqs = await api("/api/requests");
+    renderRequests();
+  }
+
+  function renderRequests() {
+    const f = document.getElementById("req-status-filter").value;
+    const rows = allReqs.filter(r => f === "all" || r.status === f);
+    const el = document.getElementById("requests-container");
+    if (!rows.length) {
+      el.innerHTML = `<div class="empty-state"><h3>No requests found</h3><p>Submit a request from <a href="/discover" style="color:var(--accent)">Discover</a> or create one directly.</p></div>`;
+      return;
+    }
+
+    el.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>Title</th><th>Type</th><th>Requested By</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+      <tbody>
+        ${rows.map(r => `
+          <tr>
+            <td><strong>${esc(r.title)}</strong> <span class="dim tabular">${r.year || ""}</span></td>
+            <td class="muted">${esc(r.media_type)}</td>
+            <td class="muted">${esc(r.requested_by)}</td>
+            <td>${statusBadge(r.status)}</td>
+            <td class="dim tabular">${new Date(r.created_at).toLocaleDateString()}</td>
+            <td class="btn-row">
+              ${r.status === "pending" ? `<button class="btn btn-primary btn-sm" data-req-act="approve" data-id="${r.id}">Approve</button><button class="btn btn-danger btn-sm" data-req-act="decline" data-id="${r.id}">Decline</button>` : ""}
+              <button class="btn btn-ghost btn-sm" data-req-del="${r.id}">Remove</button>
+            </td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table></div>`;
+  }
+
+  document.getElementById("req-status-filter").addEventListener("change", renderRequests);
+  document.getElementById("btn-open-new-req").addEventListener("click", () => {
+    document.getElementById("new-req-dialog").showModal();
+  });
+
+  document.getElementById("new-req-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const y = document.getElementById("r-year").value.trim();
+    const res = await api("/api/requests", {
+      method: "POST",
+      body: JSON.stringify({
+        media_type: document.getElementById("r-type").value,
+        title: document.getElementById("r-title").value.trim(),
+        year: y ? Number(y) : null,
+        requested_by: document.getElementById("r-by").value.trim() || "admin",
+        notes: document.getElementById("r-notes").value.trim(),
+      }),
+    });
+    document.getElementById("new-req-dialog").close();
+    e.target.reset();
+    toast(`Request created (${res.status})`);
+    loadRequests();
+  });
+
+  document.addEventListener("click", async (e) => {
+    const act = e.target.closest("[data-req-act]");
+    if (act) {
+      await api(`/api/requests/${act.dataset.id}/action`, {
+        method: "POST",
+        body: JSON.stringify({ action: act.dataset.reqAct }),
+      });
+      toast(`Request ${act.dataset.reqAct}d`);
+      loadRequests();
+      return;
+    }
+    const del = e.target.closest("[data-req-del]");
+    if (del) {
+      await api(`/api/requests/${del.dataset.reqDel}`, { method: "DELETE" });
+      toast("Request deleted");
+      loadRequests();
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", loadRequests);
+})();
+</script>
+{% endblock %}
