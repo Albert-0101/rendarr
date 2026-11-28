@@ -995,11 +995,7 @@ tbody tr:hover {
 }
 
 .discover-card .poster-box::after {
-  background: linear-gradient(to top, rgba(8, 10, 14, 0.72) 0%, rgba(8, 10, 14, 0.18) 28%, transparent 52%);
-}
-
-.discover-card .poster-fallback {
-  padding-bottom: 58px;
+  background: linear-gradient(to top, rgba(8, 10, 14, 0.25) 0%, transparent 25%);
 }
 
 .discover-hover-info {
@@ -1059,6 +1055,17 @@ tbody tr:hover {
   z-index: 4;
   display: flex;
   gap: 6px;
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.discover-card:hover .discover-floating-actions,
+.discover-card:focus-within .discover-floating-actions {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
 }
 
 .discover-floating-actions .btn {
