@@ -328,7 +328,7 @@
                     </button>
                   </div>
                 ` : ""}
-                <div class="jf-card-progress"><span style="width:${pct}%"></span></div>
+                ${pct > 0 ? `<div class="jf-card-progress"><span style="width:${pct}%"></span></div>` : ""}
                 <div class="poster-hover-info">
                   <div class="poster-hover-meta">${metaLine}</div>
                   ${s.overview ? `<p class="poster-hover-overview">${esc(s.overview)}</p>` : ""}
