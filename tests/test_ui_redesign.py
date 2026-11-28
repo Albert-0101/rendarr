@@ -318,3 +318,41 @@ async def test_online_addic7ed_fallback_prefers_release_synced_subtitle(
     vtt = await client.get(body["tracks"][0]["url"])
     assert vtt.status_code == 200
     assert "Synced to NTb." in vtt.text
+
+
+@pytest.mark.asyncio
+async def test_nested_subfolders_and_season_pack_subtitles(tmp_path: Path):
+    from rentarr.services.importer import find_sidecar_subtitle_files
+
+    # 1. Arbitrary nested subfolder inside a single-movie torrent folder
+    movie_dir = tmp_path / "Dune.2024"
+    deep_sub = movie_dir / "Bonus" / "Spanish" / "forced"
+    deep_sub.mkdir(parents=True)
+    m_video = movie_dir / "Dune.2024.mkv"
+    m_video.write_bytes(b"MOVIE")
+    (deep_sub / "track01.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nHola\n", encoding="utf-8")
+
+    m_tracks = find_sidecar_subtitle_files(m_video, search_root=movie_dir)
+    assert len(m_tracks) == 1
+    assert m_tracks[0]["language"] == "es"
+
+    # 2. Multi-episode season-pack folder with per-episode subfolders under Subs/
+    pack_dir = tmp_path / "Severance.S01"
+    ep1 = pack_dir / "Severance.S01E01.1080p.mkv"
+    ep2 = pack_dir / "Severance.S01E02.1080p.mkv"
+    pack_dir.mkdir(parents=True)
+    ep1.write_bytes(b"EP1")
+    ep2.write_bytes(b"EP2")
+
+    s1_dir = pack_dir / "Subs" / "Severance.S01E01"
+    s2_dir = pack_dir / "Subs" / "Severance.S01E02"
+    s1_dir.mkdir(parents=True)
+    s2_dir.mkdir(parents=True)
+    (s1_dir / "2_English.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nEp1\n", encoding="utf-8")
+    (s2_dir / "3_French.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nEp2\n", encoding="utf-8")
+
+    ep1_tracks = find_sidecar_subtitle_files(ep1, search_root=pack_dir)
+    assert [t["language"] for t in ep1_tracks] == ["en"]
+
+    ep2_tracks = find_sidecar_subtitle_files(ep2, search_root=pack_dir)
+    assert [t["language"] for t in ep2_tracks] == ["fr"]

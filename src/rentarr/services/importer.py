@@ -134,26 +134,41 @@ def normalize_language_code(raw: str | None) -> str:
     return "und"
 
 
-def _extract_subtitle_language(video_stem: str, sub_path: Path) -> str:
-    """Extract normalized language token from a sidecar or torrent-folder subtitle filename."""
+def _extract_subtitle_language(
+    video_stem: str, sub_path: Path, *, root: Path | None = None
+) -> str:
+    """Extract normalized language token from a sidecar or nested-subfolder subtitle path."""
     sub_stem = sub_path.stem
     if sub_stem.startswith(video_stem):
         remainder = sub_stem[len(video_stem) :].lstrip("._- ")
     else:
         remainder = sub_stem
-    if not remainder:
-        return "und"
-    parts = [p.lower() for p in re.split(r"[._\s-]+", remainder) if p]
+    parts = [p.lower() for p in re.split(r"[._\s-]+", remainder) if p] if remainder else []
     for token in reversed(parts):
         stripped = re.sub(r"^\d+", "", token)
         if stripped in {"hi", "forced", "sdh", "cc", "srt", "vtt", "ass"}:
             continue
         if stripped in LANGUAGE_ALIASES:
             return LANGUAGE_ALIASES[stripped]
-    # Also check parent folder name (e.g. Subs/English/2_Eng.srt)
-    parent_token = normalize_language_code(sub_path.parent.name)
-    if parent_token != "und":
-        return parent_token
+
+    # Walk ancestor folder names up to root (e.g. Subs/Spanish/forced/track.srt -> 'es')
+    ancestor_names: list[str] = []
+    if root and root.is_dir():
+        try:
+            rel_parts = sub_path.resolve().relative_to(root.resolve()).parts[:-1]
+            ancestor_names = list(reversed(rel_parts))
+        except ValueError:
+            ancestor_names = [p.name for p in sub_path.parents[:4]]
+    else:
+        ancestor_names = [p.name for p in sub_path.parents[:4]]
+
+    for folder_name in ancestor_names:
+        if folder_name.lower() in {"hi", "forced", "sdh", "cc", "sub", "subs", "subtitle", "subtitles"}:
+            continue
+        folder_token = normalize_language_code(folder_name)
+        if folder_token != "und":
+            return folder_token
+
     for token in parts:
         stripped = re.sub(r"^\d+", "", token)
         if stripped in {"hi", "forced", "sdh", "cc"} or stripped.isdigit():
@@ -178,8 +193,26 @@ def _is_language_only_stem(sub_stem: str) -> bool:
     return True
 
 
+def _episode_tag_matches(video_path: Path, sub_path: Path, root: Path) -> bool | None:
+    """Return True/False when video and subtitle path both encode episode numbers, else None."""
+    vid_parsed = parse_release_title(video_path.stem)
+    if vid_parsed.season is None or not vid_parsed.episodes:
+        return None
+    try:
+        rel_str = " ".join(sub_path.resolve().relative_to(root.resolve()).parts)
+    except ValueError:
+        rel_str = f"{sub_path.parent.name} {sub_path.stem}"
+    sub_parsed = parse_release_title(rel_str)
+    if sub_parsed.season is None or not sub_parsed.episodes:
+        return None
+    return (
+        sub_parsed.season == vid_parsed.season
+        and bool(set(sub_parsed.episodes) & set(vid_parsed.episodes))
+    )
+
+
 def _collect_subtitle_candidates(video_path: Path, search_root: Path | None = None) -> list[Path]:
-    """Collect sidecar subtitles near a video or recursively within a torrent folder."""
+    """Collect sidecar subtitles near a video and across every subfolder under search_root."""
     stem = video_path.stem
     root = search_root if search_root and search_root.is_dir() else video_path.parent
     candidates: list[Path] = []
@@ -191,7 +224,7 @@ def _collect_subtitle_candidates(video_path: Path, search_root: Path | None = No
             seen.add(resolved)
             candidates.append(p)
 
-    # Count non-sample video files in root to avoid cross-matching subtitles in shared folders
+    # Count non-sample video files in root to avoid cross-matching siblings in shared folders
     video_count = 0
     if root.is_dir():
         video_count = sum(
@@ -201,7 +234,7 @@ def _collect_subtitle_candidates(video_path: Path, search_root: Path | None = No
         )
     single_video_folder = video_count <= 1
 
-    # 1. Direct stem matches beside the video file
+    # 1. Direct siblings beside the video file
     if video_path.parent.is_dir():
         for sibling in sorted(video_path.parent.iterdir()):
             if not sibling.is_file() or sibling.suffix.lower() not in SUBTITLE_EXTENSIONS:
@@ -211,7 +244,7 @@ def _collect_subtitle_candidates(video_path: Path, search_root: Path | None = No
             ):
                 _add(sibling)
 
-    # 2. Subtitles in Subs/Subtitles folders or nested inside the torrent folder
+    # 2. Check every subfolder under root
     if root.is_dir():
         for p in sorted(root.rglob("*")):
             if not p.is_file() or p.suffix.lower() not in SUBTITLE_EXTENSIONS:
@@ -220,7 +253,29 @@ def _collect_subtitle_candidates(video_path: Path, search_root: Path | None = No
                 continue
             if p.parent == video_path.parent:
                 continue
-            if p.stem.startswith(stem) or p.parent.name.startswith(stem) or single_video_folder:
+
+            if single_video_folder:
+                _add(p)
+                continue
+
+            ep_match = _episode_tag_matches(video_path, p, root)
+            if ep_match is True:
+                _add(p)
+                continue
+            if ep_match is False:
+                continue
+
+            try:
+                rel_parts = p.resolve().relative_to(root.resolve()).parts[:-1]
+            except ValueError:
+                rel_parts = (p.parent.name,)
+
+            in_video_dir = video_path.parent != root and video_path.parent in p.parents
+            matches_stem = p.stem.startswith(stem) or any(part.startswith(stem) for part in rel_parts)
+            in_sub_dir = any(
+                part.lower() in {"sub", "subs", "subtitle", "subtitles"} for part in rel_parts
+            )
+            if in_video_dir or matches_stem or in_sub_dir:
                 _add(p)
 
     return candidates
@@ -229,15 +284,16 @@ def _collect_subtitle_candidates(video_path: Path, search_root: Path | None = No
 def find_sidecar_subtitle_files(
     video_path: Path, *, search_root: Path | None = None
 ) -> list[dict[str, Any]]:
-    """Return discovered sidecar or torrent-folder subtitle files near a video file."""
+    """Return discovered sidecar or nested-subfolder subtitle files for a video file."""
     if not video_path.exists():
         return []
     stem = video_path.stem
+    root = search_root if search_root and search_root.is_dir() else video_path.parent
     candidates = _collect_subtitle_candidates(video_path, search_root=search_root)
 
     tracks: list[dict[str, Any]] = []
     for idx, sub_path in enumerate(candidates):
-        lang = _extract_subtitle_language(stem, sub_path)
+        lang = _extract_subtitle_language(stem, sub_path, root=root)
         base_label = LANGUAGE_LABELS.get(lang, lang.upper())
         tracks.append(
             {
