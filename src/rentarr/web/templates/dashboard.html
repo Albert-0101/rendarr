@@ -3,15 +3,12 @@
 <section class="quick-bar" aria-label="Quick actions">
   <div class="quick-bar-copy">
     <h2 class="quick-bar-title">Archive &amp; Live Stream</h2>
-    <p class="quick-bar-sub" id="dash-summary-line">Loading library, active streams, and automation status...</p>
   </div>
   <div class="btn-row">
     <a href="/discover" class="btn btn-primary btn-sm">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       Discover Media
     </a>
-    <a href="/movies" class="btn btn-secondary btn-sm">Movies</a>
-    <a href="/series" class="btn btn-secondary btn-sm">TV Series</a>
     <button type="button" class="btn btn-secondary btn-sm" id="btn-dash-scan">Scan Disk</button>
     <button type="button" class="btn btn-secondary btn-sm" id="btn-sync-queue">Sync Queue</button>
   </div>
@@ -47,12 +44,12 @@
       <div class="panel-pad"><div class="skeleton-row"></div></div>
     </div>
 
-    <div class="section-head">
-      <h2 class="section-title">Pending Requests</h2>
-      <a href="/requests" class="btn btn-ghost btn-sm">Manage All</a>
-    </div>
-    <div class="panel" id="dash-requests">
-      <div class="panel-pad"><div class="skeleton-row"></div></div>
+    <div id="dash-requests-wrap" hidden>
+      <div class="section-head">
+        <h2 class="section-title">Pending Requests</h2>
+        <a href="/requests" class="btn btn-ghost btn-sm">Manage All</a>
+      </div>
+      <div class="panel" id="dash-requests"></div>
     </div>
   </div>
 
@@ -195,12 +192,6 @@
       const playable = buildPlayableLookup(watchRes);
 
       const c = status.counts;
-      const summaryParts = [
-        `${c.movies_with_files} movies & ${c.episodes_with_files} episodes on disk`,
-        c.queue_active > 0 ? `${c.queue_active} download(s) active` : "queue idle",
-        `${c.indexers_enabled} active indexer(s)`,
-      ];
-      document.getElementById("dash-summary-line").textContent = summaryParts.join(" · ");
 
       document.getElementById("metrics-strip").innerHTML = `
         <a href="/movies" class="ledger-cell">
@@ -285,16 +276,16 @@
 
       renderQueuePanel(document.getElementById("dash-queue"), queue, playable);
 
-      // Requests
+      // Requests (only render panel when pending requests exist)
+      const rWrap = document.getElementById("dash-requests-wrap");
       const rEl = document.getElementById("dash-requests");
       if (!isInteractionActive(rEl)) {
         const pending = reqs.filter(r => r.status === "pending");
         if (!pending.length) {
-          rEl.innerHTML = emptyState({
-            title: "No pending requests",
-            description: `Requests submitted from <a href="/discover" class="inline-link">Discover</a> appear here.`,
-          });
+          rWrap.hidden = true;
+          rEl.innerHTML = "";
         } else {
+          rWrap.hidden = false;
           rEl.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Title</th><th>Requested By</th><th>Actions</th></tr></thead><tbody>${
             pending.slice(0, 5).map(r => `
               <tr>

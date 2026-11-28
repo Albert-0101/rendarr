@@ -72,34 +72,39 @@
         <div class="lookup-results" id="s-lookup-results" hidden></div>
       </div>
 
-      <div class="form-grid-2">
-        <div class="field">
-          <label for="s-title">Title</label>
-          <input class="input" id="s-title" required placeholder="Severance">
-        </div>
-        <div class="field">
-          <label for="s-year">Year</label>
-          <input class="input" id="s-year" type="number" placeholder="2022">
-        </div>
-      </div>
-      <div class="form-grid-2">
-        <div class="field">
-          <label for="s-imdb">IMDb ID (auto-loads episodes &amp; poster)</label>
-          <input class="input mono" id="s-imdb" placeholder="tt11280740">
-        </div>
-        <div class="field">
-          <label for="s-tmdb">TMDB ID (optional)</label>
-          <input class="input mono" id="s-tmdb" type="number" placeholder="95396">
-        </div>
-      </div>
       <div class="field">
-        <label for="s-network">Network</label>
-        <input class="input" id="s-network" placeholder="Apple TV+">
+        <label for="s-title">Title</label>
+        <input class="input" id="s-title" required placeholder="Severance">
       </div>
-      <div class="field">
-        <label for="s-overview">Overview</label>
-        <textarea class="textarea" id="s-overview" rows="2"></textarea>
-      </div>
+      <details style="margin-bottom:14px">
+        <summary class="muted" style="cursor:pointer;font-size:12.5px;font-weight:600">Metadata &amp; external IDs (auto-filled by lookup)</summary>
+        <div style="margin-top:10px">
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="s-year">Year</label>
+              <input class="input" id="s-year" type="number" placeholder="2022">
+            </div>
+            <div class="field">
+              <label for="s-network">Network</label>
+              <input class="input" id="s-network" placeholder="Apple TV+">
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="s-imdb">IMDb ID</label>
+              <input class="input mono" id="s-imdb" placeholder="tt11280740">
+            </div>
+            <div class="field">
+              <label for="s-tmdb">TMDB ID</label>
+              <input class="input mono" id="s-tmdb" type="number" placeholder="95396">
+            </div>
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label for="s-overview">Overview</label>
+            <textarea class="textarea" id="s-overview" rows="2"></textarea>
+          </div>
+        </div>
+      </details>
       <div class="form-grid-2">
         <label class="checkbox-row"><input type="checkbox" id="s-monitored" checked> Monitored</label>
         <label class="checkbox-row"><input type="checkbox" id="s-season-folder" checked> Use Season Folders</label>

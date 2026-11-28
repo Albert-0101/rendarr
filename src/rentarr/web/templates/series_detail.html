@@ -18,23 +18,6 @@
 
 <div id="seasons-list"></div>
 
-<dialog class="modal modal-wide" id="ep-player-dialog">
-  <div class="modal-header">
-    <h2 class="modal-title" id="ep-player-title">Watch Episode</h2>
-    <div class="player-sub-bar">
-      <select class="select player-sub-select" id="ep-player-sub-select" aria-label="Subtitle track"></select>
-      <span class="player-sub-bar" id="ep-player-sub-sync" hidden></span>
-      <button type="button" class="btn btn-secondary btn-sm" id="ep-player-sub-fetch" hidden>Fetch</button>
-      <button type="button" class="btn btn-ghost btn-sm" id="ep-player-close">Close</button>
-    </div>
-  </div>
-  <div class="modal-body" style="padding:12px">
-    <div class="jf-player-shell" style="margin-bottom:0">
-      <video id="ep-player-video" controls playsinline crossorigin="anonymous"></video>
-    </div>
-  </div>
-</dialog>
-
 <dialog class="modal modal-wide" id="ep-search-dialog">
   <div class="modal-header">
     <h2 class="modal-title" id="ep-modal-title">Episode Releases</h2>
@@ -48,46 +31,18 @@
 <script>
 (() => {
   const SERIES_ID = {{ series_id }};
-  const { api, toast, confirm, formatBytes, esc, emptyState, refreshNavBadges, attachPlayerSubtitles, bindVideoErrorHandler } = window.Rentarr;
+  const { api, toast, confirm, formatBytes, esc, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
   let seriesData = null;
 
-  bindVideoErrorHandler(
-    document.getElementById("ep-player-video"),
-    () => document.getElementById("ep-player-title").textContent,
-  );
-
   function openEpisodePlayer(epId, label, hasFile) {
-    const dlg = document.getElementById("ep-player-dialog");
-    const video = document.getElementById("ep-player-video");
-    document.getElementById("ep-player-title").textContent = `${seriesData.title} · ${label}`;
-    video.src = `/api/episodes/${epId}/stream`;
-    attachPlayerSubtitles({
-      videoEl: video,
-      selectEl: document.getElementById("ep-player-sub-select"),
-      syncBoxEl: document.getElementById("ep-player-sub-sync"),
-      fetchBtn: document.getElementById("ep-player-sub-fetch"),
+    openPlayerModal({
+      url: `/api/episodes/${epId}/stream`,
+      title: `${seriesData.title} · ${label}`,
+      subtitle: hasFile ? "Library file" : "Streaming active download",
       mediaType: "episode",
       mediaId: epId,
     });
-    dlg.showModal();
-    video.play().catch(() => {});
   }
-
-  function closeEpisodePlayer() {
-    const dlg = document.getElementById("ep-player-dialog");
-    const video = document.getElementById("ep-player-video");
-    video.pause();
-    video.removeAttribute("src");
-    video.querySelectorAll("track").forEach(tr => tr.remove());
-    video.load();
-    dlg.close();
-  }
-
-  document.getElementById("ep-player-close").addEventListener("click", closeEpisodePlayer);
-  document.getElementById("ep-player-dialog").addEventListener("cancel", (e) => {
-    e.preventDefault();
-    closeEpisodePlayer();
-  });
 
   document.getElementById("btn-expand-all").addEventListener("click", () => {
     document.querySelectorAll(".season-block").forEach(d => { d.open = true; });
@@ -103,7 +58,7 @@
       const bgStyle = seriesData.backdrop_url || seriesData.poster_url
         ? `style="background-image:url('${esc(seriesData.backdrop_url || seriesData.poster_url)}')"`
         : "";
-      const genres = (seriesData.genres || []).map(g => `<span class="badge badge-neutral">${esc(g)}</span>`).join(" ");
+      const genres = (seriesData.genres || []).join(", ");
       const pct = seriesData.episode_count
         ? Math.round((seriesData.episode_file_count / seriesData.episode_count) * 100)
         : 0;
@@ -122,7 +77,7 @@
               <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px">
                 <div>
                   <h2 style="margin:0 0 4px;font-size:22px">${esc(seriesData.title)} <span class="muted tabular">${seriesData.year ? `(${seriesData.year})` : ""}</span></h2>
-                  <div class="muted" style="font-size:13px">${esc(seriesData.network || "TV Series")} · ${seriesData.episode_file_count} / ${seriesData.episode_count} episodes on disk${seriesData.playable_count ? ` · ${seriesData.playable_count} playable` : ""}${seriesData.imdb_id ? ` · <span class="mono">${esc(seriesData.imdb_id)}</span>` : ""}</div>
+                  <div class="muted" style="font-size:13px">${esc(seriesData.network || "TV Series")} · ${seriesData.episode_file_count} / ${seriesData.episode_count} episodes on disk${seriesData.playable_count ? ` · ${seriesData.playable_count} playable` : ""}${genres ? ` · ${esc(genres)}` : ""}${seriesData.imdb_id ? ` · <span class="mono">${esc(seriesData.imdb_id)}</span>` : ""}</div>
                 </div>
                 <div class="btn-row" style="align-self:flex-start">
                   <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-series-monitored">${seriesData.monitored ? "Pause Monitoring" : "Monitor Series"}</button>
@@ -130,7 +85,6 @@
                 </div>
               </div>
               <div class="progress-track" style="max-width:340px;margin-bottom:10px"><div class="progress-fill ${pct === 100 && seriesData.episode_count > 0 ? 'done' : ''}" style="width:${pct}%"></div></div>
-              ${genres ? `<div class="btn-row" style="margin-bottom:10px">${genres}</div>` : ""}
               <p class="muted" style="margin:0;max-width:72ch">${esc(seriesData.overview || "No overview available.")}</p>
             </div>
           </div>

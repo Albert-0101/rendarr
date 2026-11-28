@@ -192,13 +192,19 @@
     const bgStyle = item.backdrop_url || item.poster_url
       ? `style="background-image:url('${esc(item.backdrop_url || item.poster_url)}')"`
       : "";
-    const genres = (item.genres || []).map(g => `<span class="badge badge-neutral">${esc(g)}</span>`).join(" ");
+    const genres = (item.genres || []).join(", ");
     const eps = item.episodes || [];
     const st = itemStatusHtml(item);
     const actionBtns = st.actions || `
       <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add to Library</button>
       <button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>
     `;
+    const metaFacts = [
+      item.media_type === "movie" ? "Movie" : "TV Series",
+      item.runtime_minutes ? `${item.runtime_minutes} min` : "",
+      genres,
+      item.imdb_id ? item.imdb_id : "",
+    ].filter(Boolean).join(" · ");
 
     const epSection = item.media_type === "series"
       ? (loading
@@ -229,13 +235,10 @@
             }
           </div>
           <div>
-            <div class="btn-row" style="margin-bottom:8px">
-              <span class="badge badge-info">${item.media_type === "movie" ? "Movie" : "TV Series"}</span>
+            <div class="btn-row" style="margin-bottom:6px">
               ${item.vote_average ? `<span class="badge badge-warn">${starIcon(11)} ${Number(item.vote_average).toFixed(1)}</span>` : ""}
-              ${item.runtime_minutes ? `<span class="badge badge-neutral">${item.runtime_minutes} min</span>` : ""}
-              ${item.imdb_id ? `<span class="badge badge-neutral mono">${esc(item.imdb_id)}</span>` : ""}
+              <span class="dim tabular" style="font-size:12.5px">${esc(metaFacts)}</span>
             </div>
-            ${genres ? `<div class="btn-row" style="margin-bottom:10px">${genres}</div>` : ""}
             <p class="muted" style="margin:0 0 14px;line-height:1.55">${esc(item.overview || (loading ? "Loading overview..." : "No overview available."))}</p>
             <div class="btn-row">${actionBtns}</div>
           </div>

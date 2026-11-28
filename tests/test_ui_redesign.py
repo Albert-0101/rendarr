@@ -34,7 +34,7 @@ async def test_redesigned_ui_shell_and_pages(app_client):
         "poster-hover-info",
         "poster-floating-actions",
         'id="movie-watch-sub-select"',
-        'id="mp-sub-select"',
+        'id="sp-sub-select"',
     ]:
         assert marker in movies.text
 
@@ -67,7 +67,7 @@ async def test_redesigned_ui_shell_and_pages(app_client):
         'id="btn-collapse-all"',
         "season-block",
         "btn-delete-series",
-        'id="ep-player-sub-select"',
+        'id="sp-sub-select"',
     ]:
         assert marker in detail.text
 
@@ -425,7 +425,7 @@ async def test_ui_hardening_semantics_and_edge_cases(app_client):
     sid = s_create.json()["id"]
     detail_resp = await client.get(f"/series/{sid}")
     assert detail_resp.status_code == 200
-    assert "bindVideoErrorHandler" in detail_resp.text
+    assert "openPlayerModal" in detail_resp.text
 
     watch_redirect = await client.get("/watch", follow_redirects=False)
     assert watch_redirect.status_code in (302, 307)

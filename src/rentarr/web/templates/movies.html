@@ -59,36 +59,19 @@
   <div class="modal-body" id="md-body"></div>
 </dialog>
 
-<dialog class="modal modal-wide" id="movie-player-dialog">
-  <div class="modal-header">
-    <h2 class="modal-title" id="mp-title">Watch Movie</h2>
-    <div class="player-sub-bar">
-      <select class="select player-sub-select" id="mp-sub-select" aria-label="Subtitle track"></select>
-      <span class="player-sub-bar" id="mp-sub-sync" hidden></span>
-      <button type="button" class="btn btn-secondary btn-sm" id="mp-sub-fetch" hidden>Fetch</button>
-      <button type="button" class="btn btn-ghost btn-sm" id="mp-close">Close</button>
-    </div>
-  </div>
-  <div class="modal-body" style="padding:12px">
-    <div class="jf-player-shell" style="margin-bottom:0">
-      <video id="mp-video" controls playsinline crossorigin="anonymous"></video>
-    </div>
-  </div>
-</dialog>
-
 <dialog class="modal" id="add-movie-dialog">
   <form id="add-movie-form">
     <div class="modal-header">
       <div>
         <h2 class="modal-title">Add Movie</h2>
-        <div class="modal-sub">Search by title to auto-fill metadata, or enter details manually.</div>
+        <div class="modal-sub">Look up a title or enter manually.</div>
       </div>
       <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('add-movie-dialog').close()">Close</button>
     </div>
     <div class="modal-body">
       <div class="lookup-box">
         <div class="field" style="margin-bottom:6px">
-          <label for="m-lookup-q">Quick Lookup (TMDB / IMDb)</label>
+          <label for="m-lookup-q">Quick Lookup</label>
           <div class="input-with-action">
             <input class="input" id="m-lookup-q" placeholder="Search movie title, e.g. Dune: Part Two">
             <button type="button" class="btn btn-secondary" id="m-lookup-btn">Look Up</button>
@@ -97,30 +80,33 @@
         <div class="lookup-results" id="m-lookup-results" hidden></div>
       </div>
 
-      <div class="form-grid-2">
-        <div class="field">
-          <label for="m-title">Title</label>
-          <input class="input" id="m-title" required placeholder="Dune: Part Two">
-        </div>
-        <div class="field">
-          <label for="m-year">Year</label>
-          <input class="input" id="m-year" type="number" placeholder="2024">
-        </div>
-      </div>
-      <div class="form-grid-2">
-        <div class="field">
-          <label for="m-imdb">IMDb ID (optional, auto-loads poster)</label>
-          <input class="input mono" id="m-imdb" placeholder="tt15239678">
-        </div>
-        <div class="field">
-          <label for="m-tmdb">TMDB ID (optional)</label>
-          <input class="input mono" id="m-tmdb" type="number" placeholder="693134">
-        </div>
-      </div>
       <div class="field">
-        <label for="m-overview">Overview</label>
-        <textarea class="textarea" id="m-overview" rows="2"></textarea>
+        <label for="m-title">Title</label>
+        <input class="input" id="m-title" required placeholder="Dune: Part Two">
       </div>
+      <details style="margin-bottom:14px">
+        <summary class="muted" style="cursor:pointer;font-size:12.5px;font-weight:600">Metadata &amp; external IDs (auto-filled by lookup)</summary>
+        <div style="margin-top:10px">
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="m-year">Year</label>
+              <input class="input" id="m-year" type="number" placeholder="2024">
+            </div>
+            <div class="field">
+              <label for="m-imdb">IMDb ID</label>
+              <input class="input mono" id="m-imdb" placeholder="tt15239678">
+            </div>
+          </div>
+          <div class="field">
+            <label for="m-tmdb">TMDB ID</label>
+            <input class="input mono" id="m-tmdb" type="number" placeholder="693134">
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label for="m-overview">Overview</label>
+            <textarea class="textarea" id="m-overview" rows="2"></textarea>
+          </div>
+        </div>
+      </details>
       <div class="form-grid-2">
         <label class="checkbox-row"><input type="checkbox" id="m-monitored" checked> Monitored</label>
         <label class="checkbox-row"><input type="checkbox" id="m-search"> Search indexers on add</label>
@@ -145,7 +131,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, confirm, formatBytes, esc, emptyState, refreshNavBadges, attachPlayerSubtitles, bindVideoErrorHandler } = window.Rentarr;
+  const { api, toast, confirm, formatBytes, esc, emptyState, refreshNavBadges, attachPlayerSubtitles, bindVideoErrorHandler, openPlayerModal } = window.Rentarr;
   let allMovies = [];
   let viewMode = "grid";
   let movieTab = new URLSearchParams(window.location.search).get("tab") === "watch" ? "watch" : "all";
@@ -154,10 +140,6 @@
   bindVideoErrorHandler(
     document.getElementById("movie-watch-video"),
     () => document.getElementById("movie-watch-now-title").textContent,
-  );
-  bindVideoErrorHandler(
-    document.getElementById("mp-video"),
-    () => document.getElementById("mp-title").textContent,
   );
 
   function isPlayableMovie(m) {
@@ -228,30 +210,14 @@
       playInlineMovie(movie);
       return;
     }
-    const dlg = document.getElementById("movie-player-dialog");
-    const video = document.getElementById("mp-video");
-    document.getElementById("mp-title").textContent = `${movie.title}${movie.year ? ` (${movie.year})` : ""}`;
-    video.src = movie.stream_url || `/api/movies/${movie.id}/stream`;
-    attachPlayerSubtitles({
-      videoEl: video,
-      selectEl: document.getElementById("mp-sub-select"),
-      syncBoxEl: document.getElementById("mp-sub-sync"),
-      fetchBtn: document.getElementById("mp-sub-fetch"),
+    const live = isLiveMovie(movie);
+    openPlayerModal({
+      url: movie.stream_url || `/api/movies/${movie.id}/stream`,
+      title: `${movie.title}${movie.year ? ` (${movie.year})` : ""}`,
+      subtitle: live ? "Streaming active download" : "Library file",
       mediaType: "movie",
       mediaId: movie.id,
     });
-    dlg.showModal();
-    video.play().catch(() => {});
-  }
-
-  function closePlayer() {
-    const dlg = document.getElementById("movie-player-dialog");
-    const video = document.getElementById("mp-video");
-    video.pause();
-    video.removeAttribute("src");
-    video.querySelectorAll("track").forEach(tr => tr.remove());
-    video.load();
-    dlg.close();
   }
 
   function openMovieDetail(movieId) {
@@ -260,8 +226,14 @@
     const playable = isPlayableMovie(m);
     const live = isLiveMovie(m);
     document.getElementById("md-title").textContent = `${m.title}${m.year ? ` (${m.year})` : ""}`;
-    const genres = (m.genres || []).map(g => `<span class="badge badge-neutral">${esc(g)}</span>`).join(" ");
-    const subs = (m.subtitles_found || []).map(l => `<span class="badge badge-neutral">${esc(l)}</span>`).join(" ");
+    const genres = (m.genres || []).join(", ");
+    const subs = (m.subtitles_found || []).join(", ");
+    const metaFacts = [
+      m.quality || "",
+      m.runtime_minutes ? `${m.runtime_minutes} min` : "",
+      genres,
+      m.imdb_id || "",
+    ].filter(Boolean).join(" · ");
     const bgStyle = m.backdrop_url || m.poster_url
       ? `style="background-image:url('${esc(m.backdrop_url || m.poster_url)}')"`
       : "";
@@ -279,16 +251,13 @@
           <div>
             <div class="btn-row" style="margin-bottom:8px">
               ${m.has_file ? '<span class="badge badge-ok">Downloaded</span>' : (live ? '<span class="badge badge-live"><span class="live-dot" aria-hidden="true"></span>Live Download</span>' : '<span class="badge badge-warn">Missing</span>')}
-              ${m.quality ? `<span class="badge badge-info">${esc(m.quality)}</span>` : ""}
-              ${m.runtime_minutes ? `<span class="badge badge-neutral">${m.runtime_minutes} min</span>` : ""}
-              ${m.imdb_id ? `<span class="badge badge-neutral mono">${esc(m.imdb_id)}</span>` : ""}
+              ${metaFacts ? `<span class="dim tabular" style="font-size:12.5px">${esc(metaFacts)}</span>` : ""}
             </div>
-            ${genres ? `<div class="btn-row" style="margin-bottom:10px">${genres}</div>` : ""}
             <p class="muted" style="margin:0 0 12px;line-height:1.55">${esc(m.overview || "No overview available.")}</p>
             <div class="dim" style="font-size:12px;margin-bottom:14px">
               ${m.file_size_bytes ? `Size: ${formatBytes(m.file_size_bytes)}` : (live ? "Downloading now — live streaming available" : "Not yet downloaded")}
               ${m.file_path ? ` · <span class="mono">${esc(m.file_path)}</span>` : ""}
-              ${subs ? `<div style="margin-top:6px">Subtitles: ${subs}</div>` : ""}
+              ${subs ? ` · Subtitles: ${esc(subs)}` : ""}
             </div>
             <div class="btn-row">
               ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-watch-movie="${m.id}">${live ? "Watch Live" : "Watch Now"}</button>` : ""}
@@ -502,12 +471,7 @@
     document.getElementById("m-lookup-results").hidden = true;
     document.getElementById("add-movie-dialog").showModal();
   });
-  document.getElementById("mp-close").addEventListener("click", closePlayer);
   document.getElementById("btn-close-movie-watch-player").addEventListener("click", closeInlinePlayer);
-  document.getElementById("movie-player-dialog").addEventListener("cancel", (e) => {
-    e.preventDefault();
-    closePlayer();
-  });
 
   document.getElementById("btn-scan-lib").addEventListener("click", async (e) => {
     const btn = e.currentTarget;

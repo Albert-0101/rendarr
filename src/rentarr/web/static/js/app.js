@@ -488,8 +488,6 @@ window.Rentarr = (() => {
         if (e.target !== dlg || dlg.id === "onboarding-dialog") return;
         if (dlg.id === "shared-player-dialog") {
           closePlayerModal();
-        } else if (dlg.id === "movie-player-dialog" || dlg.id === "ep-player-dialog") {
-          dlg.dispatchEvent(new CustomEvent("cancel", { cancelable: true }));
         } else {
           dlg.close();
         }
