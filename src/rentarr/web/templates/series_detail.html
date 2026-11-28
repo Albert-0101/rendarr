@@ -198,6 +198,12 @@
                 <span class="dim tabular" style="font-size:12px">${sPct}%</span>
               </div>
             </summary>
+            <div class="season-actions">
+              <span class="dim tabular" style="font-size:12px">${eps.filter(e => e.monitored).length} of ${eps.length} monitored</span>
+              <div class="btn-row">
+                <button type="button" class="btn btn-secondary btn-sm" data-season-mon="${sNum}" data-val="${eps.some(e => !e.monitored) ? 'true' : 'false'}">${eps.some(e => !e.monitored) ? "Monitor All" : "Unmonitor All"}</button>
+              </div>
+            </div>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>#</th><th>Title</th><th>Air Date</th><th>Status</th><th>Quality</th><th>Subtitles</th><th>Actions</th></tr></thead>
@@ -212,11 +218,11 @@
                           ${ep.overview ? `<div class="dim" style="font-size:12px;max-width:48ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(ep.overview)}">${esc(ep.overview)}</div>` : ""}
                         </td>
                         <td class="tabular muted">${ep.air_date || "TBA"}</td>
-                        <td>${ep.has_file ? '<span class="badge badge-ok">Downloaded</span>' : (ep.is_live_download ? '<span class="badge badge-info">Live Download</span>' : (ep.monitored ? '<span class="badge badge-warn">Missing</span>' : '<span class="badge badge-neutral">Unmonitored</span>'))}</td>
+                        <td>${ep.has_file ? '<span class="badge badge-ok">Downloaded</span>' : (ep.is_live_download ? '<span class="badge badge-live"><span class="live-dot" aria-hidden="true"></span>Live Download</span>' : (ep.monitored ? '<span class="badge badge-warn">Missing</span>' : '<span class="badge badge-neutral">Unmonitored</span>'))}</td>
                         <td class="muted">${esc(ep.quality || "—")}</td>
                         <td>${(ep.subtitles_found || []).map(l => `<span class="badge badge-neutral">${esc(l)}</span>`).join(" ") || '<span class="dim">—</span>'}</td>
                         <td class="btn-row">
-                          ${(ep.playable || ep.has_file) ? `<button type="button" class="btn btn-primary btn-sm" data-ep-watch="${ep.id}" data-has-file="${ep.has_file ? 'true' : 'false'}" data-label="${esc(tag + " - " + ep.title)}">${ep.is_live_download && !ep.has_file ? "Watch Live" : "Watch"}</button>` : ""}
+                          ${(ep.playable || ep.has_file) ? `<button type="button" class="btn ${ep.is_live_download && !ep.has_file ? 'btn-live' : 'btn-primary'} btn-sm" data-ep-watch="${ep.id}" data-has-file="${ep.has_file ? 'true' : 'false'}" data-label="${esc(tag + " - " + ep.title)}">${ep.is_live_download && !ep.has_file ? "Watch Live" : "Watch"}</button>` : ""}
                           <button type="button" class="btn btn-ghost btn-sm" data-ep-mon="${ep.id}" data-val="${!ep.monitored}">${ep.monitored ? "Unmonitor" : "Monitor"}</button>
                           <button type="button" class="btn btn-secondary btn-sm" data-ep-search="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Search</button>
                         </td>
@@ -242,6 +248,23 @@
         watchBtn.dataset.label || "",
         watchBtn.dataset.hasFile === "true",
       );
+      return;
+    }
+
+    const seasonMon = e.target.closest("[data-season-mon]");
+    if (seasonMon && seriesData) {
+      const sNum = Number(seasonMon.dataset.seasonMon);
+      const val = seasonMon.dataset.val;
+      const targets = (seriesData.episodes || []).filter(ep => ep.season_number === sNum);
+      seasonMon.disabled = true;
+      try {
+        await Promise.all(targets.map(ep => api(`/api/episodes/${ep.id}?monitored=${val}`, { method: "PATCH" })));
+        toast(`Season ${String(sNum).padStart(2, "0")} ${val === "true" ? "monitored" : "unmonitored"}`);
+        loadDetail();
+      } catch (err) {
+        toast(err.message, "error");
+        seasonMon.disabled = false;
+      }
       return;
     }
 

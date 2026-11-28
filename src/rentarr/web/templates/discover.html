@@ -109,7 +109,9 @@
   function itemStatusHtml(item) {
     const lib = findLibraryMatch(item);
     if (lib) {
-      const href = item.media_type === "movie" ? "/movies" : `/series/${lib.id}`;
+      const href = item.media_type === "movie"
+        ? `/movies?q=${encodeURIComponent(item.title || "")}`
+        : `/series/${lib.id}`;
       return {
         inLibrary: true,
         requested: false,
@@ -153,8 +155,8 @@
     grid.innerHTML = items.map((item, idx) => {
       const st = itemStatusHtml(item);
       const actions = st.actions || `
-        <button type="button" class="btn btn-primary btn-sm" data-req-idx="${idx}">Request</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-add-idx="${idx}">Add</button>
+        <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>
       `;
       const metaLine = `${item.year ? item.year : (item.media_type === "movie" ? "Movie" : "TV Series")}${item.imdb_id ? " · " + esc(item.imdb_id) : ""}`;
       return `
@@ -177,7 +179,7 @@
             <div class="discover-floating-actions">${actions}</div>
           </div>
           <div class="tile-body">
-            <h3 class="tile-title"><button type="button" class="tile-title-btn" data-detail-idx="${idx}">${esc(item.title)}</button></h3>
+            <h3 class="tile-title"><button type="button" class="tile-title-btn" tabindex="-1" data-detail-idx="${idx}">${esc(item.title)}</button></h3>
             <div class="tile-meta">${metaLine}</div>
           </div>
         </article>
@@ -185,7 +187,7 @@
     }).join("");
   }
 
-  function renderDetailModal(item, idx, loading = false) {
+  function renderDetailModal(item, idx, loading = false, detailNote = "") {
     document.getElementById("dd-title").textContent = `${item.title}${item.year ? ` (${item.year})` : ""}`;
     const bgStyle = item.backdrop_url || item.poster_url
       ? `style="background-image:url('${esc(item.backdrop_url || item.poster_url)}')"`
@@ -194,8 +196,8 @@
     const eps = item.episodes || [];
     const st = itemStatusHtml(item);
     const actionBtns = st.actions || `
-      <button type="button" class="btn btn-primary btn-sm" data-req-idx="${idx}">Request</button>
-      <button type="button" class="btn btn-secondary btn-sm" data-add-idx="${idx}">Add to Library</button>
+      <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add to Library</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>
     `;
 
     const epSection = item.media_type === "series"

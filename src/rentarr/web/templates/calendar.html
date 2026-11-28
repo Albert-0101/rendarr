@@ -2,10 +2,10 @@
 {% block content %}
 <div class="toolbar">
   <div class="toolbar-left">
-    <div class="pill-tabs" role="tablist" aria-label="Filter calendar by media type">
-      <button type="button" class="pill-tab active" data-cal-type="all">All Media</button>
-      <button type="button" class="pill-tab" data-cal-type="movie">Movies</button>
-      <button type="button" class="pill-tab" data-cal-type="episode">TV Episodes</button>
+    <div class="jf-tabs" role="tablist" aria-label="Filter calendar by media type">
+      <button type="button" class="jf-tab active" data-cal-type="all">All Media</button>
+      <button type="button" class="jf-tab" data-cal-type="movie">Movies</button>
+      <button type="button" class="jf-tab" data-cal-type="episode">TV Episodes</button>
     </div>
     <select class="select" id="cal-status" aria-label="Filter by availability" style="width:170px">
       <option value="all">All Statuses</option>
@@ -28,13 +28,20 @@
   let allEvents = [];
   let mediaFilter = "all";
 
+  function formatLocalIso(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
   function formatDayLabel(isoDate) {
     if (!isoDate) return "Unscheduled";
     const today = new Date();
-    const todayIso = today.toISOString().slice(0, 10);
+    const todayIso = formatLocalIso(today);
     const tomorrow = new Date(today);
     tomorrow.setDate(today.getDate() + 1);
-    const tomorrowIso = tomorrow.toISOString().slice(0, 10);
+    const tomorrowIso = formatLocalIso(tomorrow);
     const pretty = new Date(`${isoDate}T00:00:00`).toLocaleDateString(undefined, {
       weekday: "short",
       month: "short",
@@ -84,7 +91,7 @@
             <thead><tr><th>Type</th><th>Title</th><th>Details</th><th>Status</th></tr></thead>
             <tbody>
               ${items.map(ev => {
-                const href = ev.media_type === "episode" && ev.series_id ? `/series/${ev.series_id}` : "/movies";
+                const href = ev.media_type === "episode" && ev.series_id ? `/series/${ev.series_id}` : `/movies?q=${encodeURIComponent(ev.title || "")}`;
                 return `
                   <tr>
                     <td><span class="badge badge-neutral">${ev.media_type === "movie" ? "Movie" : "Episode"}</span></td>

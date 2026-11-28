@@ -278,7 +278,7 @@
           </div>
           <div>
             <div class="btn-row" style="margin-bottom:8px">
-              ${m.has_file ? '<span class="badge badge-ok">Downloaded</span>' : (live ? '<span class="badge badge-info">Live Download</span>' : '<span class="badge badge-warn">Missing</span>')}
+              ${m.has_file ? '<span class="badge badge-ok">Downloaded</span>' : (live ? '<span class="badge badge-live"><span class="live-dot" aria-hidden="true"></span>Live Download</span>' : '<span class="badge badge-warn">Missing</span>')}
               ${m.quality ? `<span class="badge badge-info">${esc(m.quality)}</span>` : ""}
               ${m.runtime_minutes ? `<span class="badge badge-neutral">${m.runtime_minutes} min</span>` : ""}
               ${m.imdb_id ? `<span class="badge badge-neutral mono">${esc(m.imdb_id)}</span>` : ""}
@@ -291,7 +291,7 @@
               ${subs ? `<div style="margin-top:6px">Subtitles: ${subs}</div>` : ""}
             </div>
             <div class="btn-row">
-              ${playable ? `<button type="button" class="btn btn-primary btn-sm" data-watch-movie="${m.id}">${live ? "Watch Live" : "Watch Now"}</button>` : ""}
+              ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-watch-movie="${m.id}">${live ? "Watch Live" : "Watch Now"}</button>` : ""}
               <button type="button" class="btn btn-secondary btn-sm" data-auto-movie="${m.id}">Auto-Grab Best</button>
               <button type="button" class="btn btn-secondary btn-sm" data-search-movie="${m.id}" data-title="${esc(m.title)}" data-year="${m.year || ""}">Search Releases</button>
               <button type="button" class="btn btn-secondary btn-sm" data-toggle-monitored="${m.id}" data-val="${!m.monitored}">${m.monitored ? "Unmonitor" : "Monitor"}</button>
@@ -356,14 +356,14 @@
             const live = isLiveMovie(m);
             return `
             <tr>
-              <td><button type="button" class="btn btn-ghost btn-sm" style="padding:0;height:auto;color:var(--accent);font-weight:600" data-open-movie="${m.id}">${esc(m.title)}</button></td>
+              <td><button type="button" class="btn btn-ghost btn-sm" style="padding:0;height:auto;color:var(--accent-text);font-weight:600" data-open-movie="${m.id}">${esc(m.title)}</button></td>
               <td class="tabular muted">${m.year || "—"}</td>
               <td><button type="button" class="btn btn-sm ${m.monitored ? 'btn-secondary' : 'btn-ghost'}" data-toggle-monitored="${m.id}" data-val="${!m.monitored}">${m.monitored ? "Monitored" : "Unmonitored"}</button></td>
-              <td>${m.has_file ? '<span class="badge badge-ok">Downloaded</span>' : (live ? '<span class="badge badge-info">Live Download</span>' : '<span class="badge badge-warn">Missing</span>')}</td>
+              <td>${m.has_file ? '<span class="badge badge-ok">Downloaded</span>' : (live ? '<span class="badge badge-live"><span class="live-dot" aria-hidden="true"></span>Live Download</span>' : '<span class="badge badge-warn">Missing</span>')}</td>
               <td class="muted">${esc(m.quality || "—")}</td>
               <td class="tabular muted">${m.file_size_bytes ? formatBytes(m.file_size_bytes) : "—"}</td>
               <td class="btn-row">
-                ${playable ? `<button type="button" class="btn btn-primary btn-sm" data-watch-movie="${m.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
+                ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-watch-movie="${m.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
                 <button type="button" class="btn btn-secondary btn-sm" data-search-movie="${m.id}" data-title="${esc(m.title)}" data-year="${m.year || ""}">Search</button>
                 <button type="button" class="btn btn-danger btn-sm" data-del-movie="${m.id}" data-movie-title="${esc(m.title)}">Delete</button>
               </td>
@@ -378,8 +378,8 @@
       ${rows.map(m => {
         const playable = isPlayableMovie(m);
         const live = isLiveMovie(m);
-        const badgeCls = m.has_file ? "badge-ok" : (live ? "badge-info" : "badge-warn");
-        const badgeLabel = m.has_file ? (movieTab === "watch" ? "Ready" : "Available") : (live ? "Live" : "Missing");
+        const badgeCls = m.has_file ? "badge-ok" : (live ? "badge-live" : "badge-warn");
+        const badgeLabel = m.has_file ? (movieTab === "watch" ? "Ready" : "Available") : (live ? '<span class="live-dot" aria-hidden="true"></span>Live' : "Missing");
         const cardAttr = movieTab === "watch"
           ? `data-watch-movie="${m.id}" aria-label="Watch ${esc(m.title)}"`
           : `data-open-movie="${m.id}" aria-label="View metadata for ${esc(m.title)}"`;
@@ -398,7 +398,7 @@
               ${m.quality ? `<span class="badge badge-neutral jf-badge-tr">${esc(m.quality)}</span>` : ""}
               ${playable ? `
                 <div class="jf-play-overlay">
-                  <button type="button" class="jf-play-btn" aria-label="Watch ${esc(m.title)}" data-watch-movie="${m.id}">
+                  <button type="button" class="jf-play-btn" tabindex="-1" aria-hidden="true" data-watch-movie="${m.id}">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
                   </button>
                 </div>
@@ -409,12 +409,12 @@
               </div>
             </div>
             <div class="poster-floating-actions">
-              ${playable ? `<button type="button" class="btn btn-primary btn-sm" data-watch-movie="${m.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
+              ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-watch-movie="${m.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
               <button type="button" class="btn btn-secondary btn-sm" data-search-movie="${m.id}" data-title="${esc(m.title)}" data-year="${m.year || ""}">Search</button>
             </div>
           </div>
           <div class="tile-body">
-            <h3 class="tile-title"><button type="button" class="tile-title-btn" ${cardAttr}>${esc(m.title)}</button></h3>
+            <h3 class="tile-title"><button type="button" class="tile-title-btn" tabindex="-1" ${cardAttr}>${esc(m.title)}</button></h3>
             <div class="tile-meta">${metaLine}</div>
           </div>
         </article>
@@ -582,7 +582,10 @@
       autoBtn.textContent = "Searching...";
       try {
         const res = await api(`/api/movies/${autoBtn.dataset.autoMovie}/search`, { method: "POST" });
-        toast(res.grabbed ? "Best matching release sent to download queue" : "No matching release grabbed — try Search Releases to inspect all results");
+        toast(
+          res.grabbed ? "Best matching release sent to download queue" : "No matching release grabbed — try Search Releases to inspect all results",
+          res.grabbed ? "ok" : "warn",
+        );
         refreshNavBadges();
       } catch (err) {
         toast(err.message, "error");
@@ -635,6 +638,8 @@
     const searchBtn = e.target.closest("[data-search-movie]");
     if (searchBtn) {
       e.stopPropagation();
+      const detailDlg = document.getElementById("movie-detail-dialog");
+      if (detailDlg && detailDlg.open) detailDlg.close();
       const id = Number(searchBtn.dataset.searchMovie);
       const q = `${searchBtn.dataset.title} ${searchBtn.dataset.year}`.trim();
       const dlg = document.getElementById("movie-releases-dialog");
@@ -723,6 +728,8 @@
   });
 
   document.addEventListener("DOMContentLoaded", () => {
+    const qParam = new URLSearchParams(window.location.search).get("q");
+    if (qParam) document.getElementById("movie-filter").value = qParam;
     syncMovieTabs();
     loadMovies();
   });

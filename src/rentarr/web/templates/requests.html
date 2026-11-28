@@ -2,12 +2,12 @@
 {% block content %}
 <div class="toolbar">
   <div class="toolbar-left">
-    <div class="pill-tabs" id="req-status-tabs" role="tablist" aria-label="Filter requests by status">
-      <button type="button" class="pill-tab active" data-req-status="all">All</button>
-      <button type="button" class="pill-tab" data-req-status="pending">Pending</button>
-      <button type="button" class="pill-tab" data-req-status="processing">Processing</button>
-      <button type="button" class="pill-tab" data-req-status="available">Available</button>
-      <button type="button" class="pill-tab" data-req-status="declined">Declined</button>
+    <div class="jf-tabs" id="req-status-tabs" role="tablist" aria-label="Filter requests by status">
+      <button type="button" class="jf-tab active" data-req-status="all">All</button>
+      <button type="button" class="jf-tab" data-req-status="pending">Pending</button>
+      <button type="button" class="jf-tab" data-req-status="processing">Processing</button>
+      <button type="button" class="jf-tab" data-req-status="available">Available</button>
+      <button type="button" class="jf-tab" data-req-status="declined">Declined</button>
     </div>
     <input class="input" id="req-search" type="search" aria-label="Filter requests by title or user" placeholder="Filter by title or user..." style="width:220px">
   </div>
@@ -110,7 +110,7 @@
     if (!rows.length) {
       el.innerHTML = emptyState({
         title: "No requests match",
-        description: `Browse <a href="/discover" class="inline-link">Discover</a> to request movies or TV shows, or submit one directly.`,
+        description: `Browse <a href="/discover" class="inline-link">Discover</a> to add or request movies and TV shows.`,
         actionHtml: `<a href="/discover" class="btn btn-primary btn-sm">Open Discover</a>`,
       });
       return;
@@ -155,6 +155,8 @@
   document.getElementById("req-search").addEventListener("input", renderRequests);
 
   document.getElementById("btn-open-new-req").addEventListener("click", () => {
+    document.getElementById("new-req-form").reset();
+    document.getElementById("r-by").value = "household";
     document.getElementById("new-req-dialog").showModal();
   });
 

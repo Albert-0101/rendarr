@@ -27,12 +27,12 @@
       <div class="field">
         <label for="st-mfmt">Movie Naming Format</label>
         <input class="input mono" id="st-mfmt">
-        <span class="field-hint">Available tokens: <code>{title}</code>, <code>{year}</code>, <code>{quality}</code></span>
+        <span class="field-hint">Tokens: <code>{title}</code>, <code>{year}</code>, <code>{quality}</code> · <span id="st-mfmt-preview"></span></span>
       </div>
       <div class="field">
         <label for="st-sfmt">Series Naming Format</label>
         <input class="input mono" id="st-sfmt">
-        <span class="field-hint">Available tokens: <code>{series}</code>, <code>{season:02d}</code>, <code>{episode:02d}</code>, <code>{title}</code></span>
+        <span class="field-hint">Tokens: <code>{series}</code>, <code>{season:02d}</code>, <code>{episode:02d}</code>, <code>{title}</code> · <span id="st-sfmt-preview"></span></span>
       </div>
       <div class="field">
         <label class="checkbox-row">
@@ -64,7 +64,7 @@
     <div class="panel panel-pad" style="margin-bottom:20px">
       <div class="jf-tabs" role="radiogroup" aria-label="Color theme">
         <button type="button" class="jf-tab" data-set-theme="dark">Cinema Dark</button>
-        <button type="button" class="jf-tab" data-set-theme="light">Daylight</button>
+        <button type="button" class="jf-tab" data-set-theme="light">Archival Paper</button>
       </div>
     </div>
 
@@ -209,23 +209,24 @@
       document.getElementById("st-os").value = cfg.opensubtitles_api_key || "";
       document.getElementById("st-mfmt").value = cfg.movie_naming_format || "";
       document.getElementById("st-sfmt").value = cfg.series_naming_format || "";
+      updateNamingPreviews();
       document.getElementById("st-auto-approve").checked = Boolean(cfg.auto_approve_requests);
 
       document.getElementById("qp-list").innerHTML = qps.length
-        ? `<div class="table-wrap"><table><thead><tr><th>Name</th><th>Cutoff</th><th>Allowed</th><th></th></tr></thead><tbody>${
-            qps.map(q => `<tr><td><strong>${esc(q.name)}</strong></td><td class="muted">${esc(q.cutoff)}</td><td class="muted">${esc(q.allowed_qualities.join(", "))}</td><td><button type="button" class="btn btn-ghost btn-sm" data-del-qp="${q.id}" data-label="${esc(q.name)}">Delete</button></td></tr>`).join("")
+        ? `<div class="table-wrap settings-profiles-table"><table><thead><tr><th>Name</th><th class="col-cutoff">Cutoff</th><th>Allowed</th><th></th></tr></thead><tbody>${
+            qps.map(q => `<tr><td><strong>${esc(q.name)}</strong></td><td class="muted col-cutoff">${esc(q.cutoff)}</td><td class="muted">${esc(q.allowed_qualities.join(", "))}</td><td style="text-align:right"><button type="button" class="btn btn-danger btn-sm" data-del-qp="${q.id}" data-label="${esc(q.name)}">Delete</button></td></tr>`).join("")
           }</tbody></table></div>`
         : emptyState({ title: "No quality profiles", description: "Add a quality profile to rank and filter releases." });
 
       document.getElementById("sp-list").innerHTML = sps.length
         ? `<div class="table-wrap"><table><thead><tr><th>Name</th><th>Languages</th><th></th></tr></thead><tbody>${
-            sps.map(s => `<tr><td><strong>${esc(s.name)}</strong></td><td class="muted">${esc(s.languages.join(", "))}</td><td><button type="button" class="btn btn-ghost btn-sm" data-del-sp="${s.id}" data-label="${esc(s.name)}">Delete</button></td></tr>`).join("")
+            sps.map(s => `<tr><td><strong>${esc(s.name)}</strong></td><td class="muted">${esc(s.languages.join(", "))}</td><td><button type="button" class="btn btn-danger btn-sm" data-del-sp="${s.id}" data-label="${esc(s.name)}">Delete</button></td></tr>`).join("")
           }</tbody></table></div>`
         : emptyState({ title: "No subtitle profiles", description: "Add a language profile to track missing subtitles." });
 
       document.getElementById("rf-list").innerHTML = rfs.length
         ? `<div class="table-wrap"><table><thead><tr><th>Path</th><th>Type</th><th>Free</th><th></th></tr></thead><tbody>${
-            rfs.map(r => `<tr><td class="mono">${esc(r.path)}</td><td><span class="badge badge-neutral">${esc(r.media_type)}</span></td><td class="tabular muted">${r.free_space_bytes ? formatBytes(r.free_space_bytes) : "—"}</td><td><button type="button" class="btn btn-ghost btn-sm" data-del-rf="${r.id}" data-label="${esc(r.path)}">Delete</button></td></tr>`).join("")
+            rfs.map(r => `<tr><td class="mono">${esc(r.path)}</td><td><span class="badge badge-neutral">${esc(r.media_type)}</span></td><td class="tabular muted">${r.free_space_bytes ? formatBytes(r.free_space_bytes) : "—"}</td><td><button type="button" class="btn btn-danger btn-sm" data-del-rf="${r.id}" data-label="${esc(r.path)}">Delete</button></td></tr>`).join("")
           }</tbody></table></div>`
         : emptyState({ title: "No root folders", description: "Add a folder path where Rentarr stores Movies or TV Series." });
     } catch (err) {
@@ -259,9 +260,43 @@
     }
   });
 
-  document.getElementById("btn-add-rf").addEventListener("click", () => document.getElementById("rf-dialog").showModal());
-  document.getElementById("btn-add-qp").addEventListener("click", () => document.getElementById("qp-dialog").showModal());
-  document.getElementById("btn-add-sp").addEventListener("click", () => document.getElementById("sp-dialog").showModal());
+  function updateNamingPreviews() {
+    const mfRaw = document.getElementById("st-mfmt").value || "{title} ({year})";
+    const mf = mfRaw
+      .replaceAll("{Movie Title}", "Arrival")
+      .replaceAll("{Release Year}", "2016")
+      .replaceAll("{title}", "Arrival")
+      .replaceAll("{year}", "2016")
+      .replaceAll("{quality}", "1080p");
+    const sfRaw = document.getElementById("st-sfmt").value || "{series}/Season {season:02d}/{series} - S{season:02d}E{episode:02d} - {title}";
+    const sf = sfRaw
+      .replaceAll("{Series Title}", "Severance")
+      .replaceAll("{series}", "Severance")
+      .replaceAll("{season:02d}", "01")
+      .replaceAll("{season:00}", "01")
+      .replaceAll("{episode:02d}", "01")
+      .replaceAll("{episode:00}", "01")
+      .replaceAll("{title}", "Pilot");
+    const mp = document.getElementById("st-mfmt-preview");
+    const sp = document.getElementById("st-sfmt-preview");
+    if (mp) mp.textContent = `Example: ${mf}.mkv`;
+    if (sp) sp.textContent = `Example: ${sf}.mkv`;
+  }
+  document.getElementById("st-mfmt").addEventListener("input", updateNamingPreviews);
+  document.getElementById("st-sfmt").addEventListener("input", updateNamingPreviews);
+
+  document.getElementById("btn-add-rf").addEventListener("click", () => {
+    document.getElementById("rf-form").reset();
+    document.getElementById("rf-dialog").showModal();
+  });
+  document.getElementById("btn-add-qp").addEventListener("click", () => {
+    document.getElementById("qp-form").reset();
+    document.getElementById("qp-dialog").showModal();
+  });
+  document.getElementById("btn-add-sp").addEventListener("click", () => {
+    document.getElementById("sp-form").reset();
+    document.getElementById("sp-dialog").showModal();
+  });
 
   document.getElementById("rf-form").addEventListener("submit", async (e) => {
     e.preventDefault();

@@ -1,16 +1,16 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="metrics-strip" id="dl-metrics" style="margin-bottom:18px">
-  <div class="metric-cell"><div class="skeleton-row"></div></div>
-  <div class="metric-cell"><div class="skeleton-row"></div></div>
-  <div class="metric-cell"><div class="skeleton-row"></div></div>
-  <div class="metric-cell"><div class="skeleton-row"></div></div>
+<section class="status-ledger" id="dl-metrics" aria-label="Download summary" style="margin-bottom:20px">
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
 </section>
 
 <div class="section-head" style="margin-top:0">
   <div>
     <h2 class="section-title">Download Queue</h2>
-    <p class="section-sub">Auto-refreshes every 4 seconds while downloads are active.</p>
+    <p class="section-sub">Updates every 4 seconds while active; playable torrents stream directly from here.</p>
   </div>
   <button type="button" class="btn btn-secondary btn-sm" id="btn-sync-now">Sync Clients Now</button>
 </div>
@@ -97,7 +97,10 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, confirm, formatBytes, formatSpeed, formatEta, esc, statusBadge, emptyState, refreshNavBadges } = window.Rentarr;
+  const {
+    api, toast, confirm, formatBytes, formatSpeed, formatEta, esc,
+    statusBadge, emptyState, refreshNavBadges, openPlayerModal, isInteractionActive,
+  } = window.Rentarr;
 
   let pollTimer = null;
 
@@ -119,97 +122,173 @@
     }
   }
 
+  function buildPlayableMap(watchRes) {
+    const movieMap = new Map();
+    const episodeMap = new Map();
+    for (const m of (watchRes.movies || [])) {
+      movieMap.set(m.id, {
+        url: m.stream_url || `/api/movies/${m.id}/stream`,
+        title: m.title,
+        subtitle: m.is_live_download ? "Streaming active download" : "Library file",
+        mediaType: "movie",
+        mediaId: m.id,
+      });
+    }
+    for (const s of (watchRes.series || [])) {
+      for (const ep of (s.playable_episodes || [])) {
+        const tag = `S${String(ep.season_number).padStart(2, "0")}E${String(ep.episode_number).padStart(2, "0")}`;
+        episodeMap.set(ep.id, {
+          url: ep.stream_url || `/api/episodes/${ep.id}/stream`,
+          title: `${s.title} · ${tag}`,
+          subtitle: ep.title,
+          mediaType: "episode",
+          mediaId: ep.id,
+        });
+      }
+    }
+    return { movieMap, episodeMap };
+  }
+
+  function renderQueue(qEl, queue, playable) {
+    if (!queue.length) {
+      qEl.innerHTML = emptyState({
+        title: "Download queue is empty",
+        description: `Grab a release from <a href="/indexers" class="inline-link">Indexers</a> or add a title in Discover.`,
+        actionHtml: `<a href="/discover" class="btn btn-primary btn-sm">Open Discover</a>`,
+      });
+      return;
+    }
+
+    const existingIds = Array.from(qEl.querySelectorAll("tr[data-queue-id]")).map(r => Number(r.dataset.queueId));
+    const nextIds = queue.map(q => q.id);
+    const sameOrder = existingIds.length === nextIds.length && existingIds.every((id, i) => id === nextIds[i]);
+
+    if (sameOrder) {
+      queue.forEach((q) => {
+        const row = qEl.querySelector(`tr[data-queue-id="${q.id}"]`);
+        if (!row) return;
+        const stCell = row.querySelector("[data-q-status]");
+        const bar = row.querySelector("[data-q-bar]");
+        const pct = row.querySelector("[data-q-pct]");
+        const speed = row.querySelector("[data-q-speed]");
+        const eta = row.querySelector("[data-q-eta]");
+        if (stCell) stCell.innerHTML = statusBadge(q.status);
+        if (bar) {
+          bar.style.width = `${q.progress}%`;
+          bar.classList.toggle("done", q.progress >= 100);
+        }
+        if (pct) pct.textContent = `${q.progress}%`;
+        if (speed) speed.textContent = formatSpeed(q.download_speed);
+        if (eta) eta.textContent = formatEta(q.eta_seconds);
+      });
+      return;
+    }
+
+    if (isInteractionActive(qEl)) return;
+
+    qEl.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>Release</th><th>Type</th><th>Status</th><th>Progress</th><th>Speed</th><th>ETA</th><th>Size</th><th>Actions</th></tr></thead>
+      <tbody>
+        ${queue.map(q => {
+          const stream = q.movie_id
+            ? playable.movieMap.get(q.movie_id)
+            : (q.episode_id ? playable.episodeMap.get(q.episode_id) : null);
+          return `
+            <tr data-queue-id="${q.id}">
+              <td>
+                <div><strong>${esc(q.title)}</strong></div>
+                ${q.error_message ? `<div class="idx-err-text">${esc(q.error_message)}</div>` : ""}
+              </td>
+              <td><span class="badge badge-neutral">${esc(q.media_type)}</span></td>
+              <td data-q-status>${statusBadge(q.status)}</td>
+              <td style="min-width:125px">
+                <div class="progress-track"><div class="progress-fill ${q.progress >= 100 ? 'done' : ''}" data-q-bar style="width:${q.progress}%"></div></div>
+                <span class="dim tabular" data-q-pct style="font-size:11.5px">${q.progress}%</span>
+              </td>
+              <td class="tabular muted" data-q-speed>${formatSpeed(q.download_speed)}</td>
+              <td class="tabular muted" data-q-eta>${formatEta(q.eta_seconds)}</td>
+              <td class="tabular muted">${formatBytes(q.size_bytes)}</td>
+              <td class="btn-row">
+                ${stream ? `<button type="button" class="btn btn-live btn-sm" data-q-stream='${esc(JSON.stringify(stream))}'>Watch Live</button>` : ""}
+                <button type="button" class="btn btn-danger btn-sm" data-del-q="${q.id}" data-q-title="${esc(q.title)}">Remove</button>
+              </td>
+            </tr>
+          `;
+        }).join("")}
+      </tbody>
+    </table></div>`;
+  }
+
   async function loadAll() {
     try {
-      const [queue, clients] = await Promise.all([api("/api/queue"), api("/api/download-clients")]);
+      const [queue, clients, watchRes] = await Promise.all([
+        api("/api/queue"),
+        api("/api/download-clients"),
+        api("/api/watch").catch(() => ({ movies: [], series: [] })),
+      ]);
       schedulePoll(queue);
       refreshNavBadges();
+      const playable = buildPlayableMap(watchRes);
 
       const active = queue.filter(q => q.status === "queued" || q.status === "downloading" || q.status === "paused");
       const completed = queue.filter(q => q.status === "completed" || q.status === "imported");
       const totalSpeed = active.reduce((sum, q) => sum + (q.download_speed || 0), 0);
 
       document.getElementById("dl-metrics").innerHTML = `
-        <div class="metric-cell">
-          <div class="metric-label">Active Queue</div>
-          <div class="metric-value tabular">${active.length}</div>
-          <div class="metric-sub">Queued or downloading</div>
+        <div class="ledger-cell">
+          <div class="ledger-top">
+            <span class="ledger-label">Active Queue</span>
+            ${active.length > 0 ? `<span class="live-dot" aria-hidden="true"></span>` : ""}
+          </div>
+          <div class="ledger-value tabular">${active.length}</div>
+          <div class="ledger-sub">Queued or downloading</div>
         </div>
-        <div class="metric-cell">
-          <div class="metric-label">Total Speed</div>
-          <div class="metric-value tabular">${formatSpeed(totalSpeed)}</div>
-          <div class="metric-sub">Combined throughput</div>
+        <div class="ledger-cell">
+          <div class="ledger-label">Total Speed</div>
+          <div class="ledger-value tabular">${formatSpeed(totalSpeed)}</div>
+          <div class="ledger-sub">Combined throughput</div>
         </div>
-        <div class="metric-cell">
-          <div class="metric-label">Completed / Imported</div>
-          <div class="metric-value tabular">${completed.length}</div>
-          <div class="metric-sub">Out of ${queue.length} item(s)</div>
+        <div class="ledger-cell">
+          <div class="ledger-label">Completed / Imported</div>
+          <div class="ledger-value tabular">${completed.length}</div>
+          <div class="ledger-sub">Out of ${queue.length} item(s)</div>
         </div>
-        <div class="metric-cell">
-          <div class="metric-label">Download Clients</div>
-          <div class="metric-value tabular">${clients.filter(c => c.enabled).length}</div>
-          <div class="metric-sub">${clients.length} configured</div>
+        <div class="ledger-cell">
+          <div class="ledger-label">Download Clients</div>
+          <div class="ledger-value tabular">${clients.filter(c => c.enabled).length}</div>
+          <div class="ledger-sub">${clients.length} configured</div>
         </div>
       `;
 
-      const qEl = document.getElementById("queue-container");
-      if (!queue.length) {
-        qEl.innerHTML = emptyState({
-          title: "Download queue is empty",
-          description: `Grab a release from <a href="/indexers" class="inline-link">Indexers</a> or approve a request to queue downloads here.`,
-          actionHtml: `<a href="/indexers" class="btn btn-primary btn-sm">Search Indexers</a>`,
-        });
-      } else {
-        qEl.innerHTML = `<div class="table-wrap"><table>
-          <thead><tr><th>Release</th><th>Type</th><th>Status</th><th>Progress</th><th>Speed</th><th>ETA</th><th>Size</th><th></th></tr></thead>
-          <tbody>
-            ${queue.map(q => `
-              <tr>
-                <td>
-                  <div><strong>${esc(q.title)}</strong></div>
-                  ${q.error_message ? `<div style="font-size:12px;color:var(--danger-text)">${esc(q.error_message)}</div>` : ""}
-                </td>
-                <td><span class="badge badge-neutral">${esc(q.media_type)}</span></td>
-                <td>${statusBadge(q.status)}</td>
-                <td style="min-width:125px">
-                  <div class="progress-track"><div class="progress-fill ${q.progress >= 100 ? 'done' : ''}" style="width:${q.progress}%"></div></div>
-                  <span class="dim tabular" style="font-size:11.5px">${q.progress}%</span>
-                </td>
-                <td class="tabular muted">${formatSpeed(q.download_speed)}</td>
-                <td class="tabular muted">${formatEta(q.eta_seconds)}</td>
-                <td class="tabular muted">${formatBytes(q.size_bytes)}</td>
-                <td><button type="button" class="btn btn-danger btn-sm" data-del-q="${q.id}" data-q-title="${esc(q.title)}">Remove</button></td>
-              </tr>
-            `).join("")}
-          </tbody>
-        </table></div>`;
-      }
+      renderQueue(document.getElementById("queue-container"), queue, playable);
 
       const cEl = document.getElementById("clients-container");
-      if (!clients.length) {
-        cEl.innerHTML = emptyState({
-          title: "No download clients configured",
-          description: "Use the Built-in Torrent Downloader or connect qBittorrent / Transmission.",
-          actionHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('btn-open-add-dc').click()">+ Add Client</button>`,
-        });
-      } else {
-        cEl.innerHTML = `<div class="table-wrap"><table>
-          <thead><tr><th>Name</th><th>Type</th><th>Endpoint</th><th>Categories</th><th>Actions</th></tr></thead>
-          <tbody>
-            ${clients.map(c => `
-              <tr>
-                <td><strong>${esc(c.name)}</strong></td>
-                <td><span class="badge badge-neutral">${esc(c.client_type)}</span></td>
-                <td class="mono muted">${c.client_type === "builtin" ? "Built-in (local)" : `${c.use_ssl ? "https" : "http"}://${esc(c.host)}:${c.port}`}</td>
-                <td class="muted">${esc(c.category_movies)} / ${esc(c.category_tv)}</td>
-                <td class="btn-row">
-                  <button type="button" class="btn btn-secondary btn-sm" data-test-dc="${c.id}">Test</button>
-                  <button type="button" class="btn btn-danger btn-sm" data-del-dc="${c.id}" data-dc-name="${esc(c.name)}">Delete</button>
-                </td>
-              </tr>
-            `).join("")}
-          </tbody>
-        </table></div>`;
+      if (!isInteractionActive(cEl)) {
+        if (!clients.length) {
+          cEl.innerHTML = emptyState({
+            title: "No download clients configured",
+            description: "Use the Built-in Torrent Downloader or connect qBittorrent / Transmission.",
+            actionHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('btn-open-add-dc').click()">+ Add Client</button>`,
+          });
+        } else {
+          cEl.innerHTML = `<div class="table-wrap"><table>
+            <thead><tr><th>Name</th><th>Type</th><th>Endpoint</th><th>Categories</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${clients.map(c => `
+                <tr>
+                  <td><strong>${esc(c.name)}</strong></td>
+                  <td><span class="badge badge-neutral">${esc(c.client_type)}</span></td>
+                  <td class="mono muted">${c.client_type === "builtin" ? "Built-in (local)" : `${c.use_ssl ? "https" : "http"}://${esc(c.host)}:${c.port}`}</td>
+                  <td class="muted">${esc(c.category_movies)} / ${esc(c.category_tv)}</td>
+                  <td class="btn-row">
+                    <button type="button" class="btn btn-secondary btn-sm" data-test-dc="${c.id}">Test</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-del-dc="${c.id}" data-dc-name="${esc(c.name)}">Delete</button>
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table></div>`;
+        }
       }
     } catch (err) {
       toast(err.message, "error");
@@ -230,6 +309,8 @@
   syncDcFields();
 
   document.getElementById("btn-open-add-dc").addEventListener("click", () => {
+    document.getElementById("add-dc-form").reset();
+    syncDcFields();
     document.getElementById("add-dc-dialog").showModal();
   });
 
@@ -282,6 +363,16 @@
   });
 
   document.addEventListener("click", async (e) => {
+    const streamBtn = e.target.closest("[data-q-stream]");
+    if (streamBtn) {
+      try {
+        openPlayerModal(JSON.parse(streamBtn.dataset.qStream));
+      } catch {
+        // ignore invalid payload
+      }
+      return;
+    }
+
     const testDc = e.target.closest("[data-test-dc]");
     if (testDc) {
       testDc.disabled = true;

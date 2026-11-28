@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="metrics-strip" id="idx-metrics" style="margin-bottom:18px">
-  <div class="metric-cell"><div class="skeleton-row"></div></div>
-  <div class="metric-cell"><div class="skeleton-row"></div></div>
-  <div class="metric-cell"><div class="skeleton-row"></div></div>
+<section class="status-ledger" id="idx-metrics" aria-label="Indexer summary" style="margin-bottom:20px">
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
 </section>
 
 <div class="section-head" style="margin-top:0">
@@ -117,6 +118,7 @@
   let allIndexers = [];
   let lastReleases = [];
   let lastSearchType = "search";
+  let editingIndexerId = null;
 
   const PRESETS = {
     yts: { name: "YTS (Movies)", url: "https://yts.mx/api/v2", hint: "Public movie tracker — no API key required." },
@@ -135,20 +137,25 @@
     const enabledCount = allIndexers.filter(i => i.enabled).length;
     const errCount = allIndexers.filter(i => Boolean(i.last_error)).length;
     document.getElementById("idx-metrics").innerHTML = `
-      <div class="metric-cell">
-        <div class="metric-label">Configured Indexers</div>
-        <div class="metric-value tabular">${allIndexers.length}</div>
-        <div class="metric-sub">Total saved trackers</div>
+      <div class="ledger-cell">
+        <div class="ledger-label">Configured Indexers</div>
+        <div class="ledger-value tabular">${allIndexers.length}</div>
+        <div class="ledger-sub">Total saved trackers</div>
       </div>
-      <div class="metric-cell">
-        <div class="metric-label">Enabled</div>
-        <div class="metric-value tabular">${enabledCount}</div>
-        <div class="metric-sub">Queried during release search</div>
+      <div class="ledger-cell">
+        <div class="ledger-label">Enabled</div>
+        <div class="ledger-value tabular">${enabledCount}</div>
+        <div class="ledger-sub">Active in search</div>
       </div>
-      <div class="metric-cell">
-        <div class="metric-label">Health Issues</div>
-        <div class="metric-value tabular">${errCount}</div>
-        <div class="metric-sub">${errCount ? "Check error details below" : "All tested indexers healthy"}</div>
+      <div class="ledger-cell">
+        <div class="ledger-label">Search Sources</div>
+        <div class="ledger-value tabular">${allIndexers.filter(i => i.enabled && i.enable_search).length}</div>
+        <div class="ledger-sub">Interactive lookup</div>
+      </div>
+      <div class="ledger-cell">
+        <div class="ledger-label">Health Issues</div>
+        <div class="ledger-value tabular">${errCount}</div>
+        <div class="ledger-sub">${errCount ? "See inline errors below" : "All indexers healthy"}</div>
       </div>
     `;
   }
@@ -178,6 +185,7 @@
               <td class="tabular">${ix.min_seeders}</td>
               <td>${ix.last_error ? `<span class="badge badge-danger" title="${esc(ix.last_error)}">Error</span><span class="idx-err-text">${esc(ix.last_error)}</span>` : (ix.enabled ? '<span class="badge badge-ok">Enabled</span>' : '<span class="badge badge-neutral">Disabled</span>')}</td>
               <td class="btn-row">
+                <button type="button" class="btn btn-secondary btn-sm" data-edit-idx="${ix.id}">Edit</button>
                 <button type="button" class="btn btn-secondary btn-sm" data-toggle-idx="${ix.id}">${ix.enabled ? "Disable" : "Enable"}</button>
                 <button type="button" class="btn btn-secondary btn-sm" data-test-idx="${ix.id}">${ix.last_error ? "Retest" : "Test"}</button>
                 <button type="button" class="btn btn-danger btn-sm" data-del-idx="${ix.id}" data-idx-name="${esc(ix.name)}">Delete</button>
@@ -271,6 +279,9 @@
   });
 
   document.getElementById("btn-open-add-idx").addEventListener("click", () => {
+    editingIndexerId = null;
+    document.getElementById("add-idx-form").reset();
+    document.querySelector("#add-idx-dialog .modal-title").textContent = "Add Indexer";
     document.getElementById("add-idx-dialog").showModal();
   });
 
@@ -279,20 +290,27 @@
     const saveBtn = document.getElementById("ix-save-btn");
     saveBtn.disabled = true;
     try {
-      await api("/api/indexers", {
-        method: "POST",
-        body: JSON.stringify({
-          name: document.getElementById("ix-name").value.trim(),
-          protocol: document.getElementById("ix-proto").value,
-          base_url: document.getElementById("ix-url").value.trim(),
-          api_key: document.getElementById("ix-key").value.trim(),
-          min_seeders: Number(document.getElementById("ix-seeds").value || 1),
-          enable_rss: document.getElementById("ix-rss").checked,
-          enable_search: document.getElementById("ix-search").checked,
-        }),
+      const existing = editingIndexerId ? allIndexers.find(i => i.id === editingIndexerId) : null;
+      const keyVal = document.getElementById("ix-key").value.trim();
+      const payload = {
+        name: document.getElementById("ix-name").value.trim(),
+        protocol: document.getElementById("ix-proto").value,
+        base_url: document.getElementById("ix-url").value.trim(),
+        api_key: keyVal || (existing ? (existing.api_key || "") : ""),
+        min_seeders: Number(document.getElementById("ix-seeds").value || 1),
+        enable_rss: document.getElementById("ix-rss").checked,
+        enable_search: document.getElementById("ix-search").checked,
+        enabled: existing ? existing.enabled : true,
+        categories: existing ? (existing.categories || [2000, 5000]) : [2000, 5000],
+        priority: existing ? (existing.priority ?? 25) : 25,
+      };
+      await api(editingIndexerId ? `/api/indexers/${editingIndexerId}` : "/api/indexers", {
+        method: editingIndexerId ? "PUT" : "POST",
+        body: JSON.stringify(payload),
       });
       document.getElementById("add-idx-dialog").close();
       e.target.reset();
+      editingIndexerId = null;
       toast("Indexer saved");
       loadIndexers();
     } catch (err) {
@@ -329,6 +347,23 @@
   });
 
   document.addEventListener("click", async (e) => {
+    const editBtn = e.target.closest("[data-edit-idx]");
+    if (editBtn) {
+      const ix = allIndexers.find(i => i.id === Number(editBtn.dataset.editIdx));
+      if (!ix) return;
+      editingIndexerId = ix.id;
+      document.querySelector("#add-idx-dialog .modal-title").textContent = `Edit Indexer`;
+      document.getElementById("ix-proto").value = ix.protocol || "torznab";
+      document.getElementById("ix-name").value = ix.name || "";
+      document.getElementById("ix-url").value = ix.base_url || "";
+      document.getElementById("ix-key").value = ix.api_key || "";
+      document.getElementById("ix-seeds").value = ix.min_seeders ?? 1;
+      document.getElementById("ix-rss").checked = Boolean(ix.enable_rss);
+      document.getElementById("ix-search").checked = Boolean(ix.enable_search);
+      document.getElementById("add-idx-dialog").showModal();
+      return;
+    }
+
     const toggleBtn = e.target.closest("[data-toggle-idx]");
     if (toggleBtn) {
       const ix = allIndexers.find(i => i.id === Number(toggleBtn.dataset.toggleIdx));

@@ -196,8 +196,8 @@
                   <tr>
                     <td class="tabular muted">${tag}</td>
                     <td><strong>${esc(ep.title)}</strong></td>
-                    <td>${ep.is_live_download && !ep.has_file ? '<span class="badge badge-info">Live Download</span>' : '<span class="badge badge-ok">Library</span>'}</td>
-                    <td><button type="button" class="btn btn-primary btn-sm" data-play-ep-url="${esc(streamUrl)}" data-play-ep-id="${ep.id}" data-play-ep-file="${ep.has_file ? 'true' : 'false'}" data-play-ep-title="${esc(detail.title + ' · ' + tag)}" data-play-ep-sub="${esc(ep.title)}">Watch</button></td>
+                    <td>${ep.is_live_download && !ep.has_file ? '<span class="badge badge-live"><span class="live-dot" aria-hidden="true"></span>Live Download</span>' : '<span class="badge badge-ok">Library</span>'}</td>
+                    <td><button type="button" class="btn ${ep.is_live_download && !ep.has_file ? 'btn-live' : 'btn-primary'} btn-sm" data-play-ep-url="${esc(streamUrl)}" data-play-ep-id="${ep.id}" data-play-ep-file="${ep.has_file ? 'true' : 'false'}" data-play-ep-title="${esc(detail.title + ' · ' + tag)}" data-play-ep-sub="${esc(ep.title)}">${ep.is_live_download && !ep.has_file ? "Watch Live" : "Watch"}</button></td>
                   </tr>
                 `;
               }).join("")}
@@ -272,14 +272,14 @@
                 <td class="muted">${esc(s.network || "—")}</td>
                 <td class="btn-row">
                   <span class="badge ${s.monitored ? 'badge-ok' : 'badge-neutral'}">${s.monitored ? "Monitored" : "Paused"}</span>
-                  ${s.live_download_count > 0 ? `<span class="badge badge-info">${s.live_download_count} live</span>` : ""}
+                  ${s.live_download_count > 0 ? `<span class="badge badge-live"><span class="live-dot" aria-hidden="true"></span>${s.live_download_count} live</span>` : ""}
                 </td>
                 <td style="min-width:155px">
                   <div class="progress-track"><div class="progress-fill ${pct === 100 && s.episode_count > 0 ? 'done' : ''}" style="width:${pct}%"></div></div>
                   <span class="dim tabular" style="font-size:11.5px">${s.episode_file_count} / ${s.episode_count} files${playable ? ` · ${s.playable_count} playable` : ""}</span>
                 </td>
                 <td class="btn-row">
-                  ${playable ? `<button type="button" class="btn btn-primary btn-sm" data-open-ws="${s.id}">Watch</button>` : ""}
+                  ${playable ? `<button type="button" class="btn ${s.live_download_count > 0 ? 'btn-live' : 'btn-primary'} btn-sm" data-open-ws="${s.id}">${s.live_download_count > 0 ? "Watch Live" : "Watch"}</button>` : ""}
                   <a href="/series/${s.id}" class="btn btn-secondary btn-sm">Episodes</a>
                   <button type="button" class="btn btn-danger btn-sm" data-del-series="${s.id}" data-series-title="${esc(s.title)}">Delete</button>
                 </td>
@@ -312,13 +312,13 @@
                   }
                 ${triggerClose}
                 ${isWatchMode
-                  ? `<span class="badge ${s.live_download_count > 0 ? 'badge-info' : 'badge-ok'} jf-badge-tl tabular">${s.playable_count} playable${s.live_download_count > 0 ? ` (${s.live_download_count} live)` : ""}</span>`
+                  ? `<span class="badge ${s.live_download_count > 0 ? 'badge-live' : 'badge-ok'} jf-badge-tl tabular">${s.live_download_count > 0 ? '<span class="live-dot" aria-hidden="true"></span>' : ''}${s.playable_count} playable${s.live_download_count > 0 ? ` (${s.live_download_count} live)` : ""}</span>`
                   : `<span class="badge jf-badge-tl ${s.monitored ? 'badge-ok' : 'badge-neutral'}">${s.monitored ? "Monitored" : "Paused"}</span>`
                 }
                 <span class="badge badge-neutral jf-badge-tr tabular">${s.episode_file_count}/${s.episode_count}</span>
                 ${playable ? `
                   <div class="jf-play-overlay">
-                    <button type="button" class="jf-play-btn" aria-label="Watch ${esc(s.title)}" data-open-ws="${s.id}">
+                    <button type="button" class="jf-play-btn" tabindex="-1" aria-hidden="true" data-open-ws="${s.id}">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
                     </button>
                   </div>
@@ -330,12 +330,12 @@
                 </div>
               </div>
               <div class="poster-floating-actions">
-                ${playable ? `<button type="button" class="btn btn-primary btn-sm" data-open-ws="${s.id}">Watch</button>` : ""}
+                ${playable ? `<button type="button" class="btn ${s.live_download_count > 0 ? 'btn-live' : 'btn-primary'} btn-sm" data-open-ws="${s.id}">${s.live_download_count > 0 ? "Watch Live" : "Watch"}</button>` : ""}
                 <a href="/series/${s.id}" class="btn ${playable ? 'btn-secondary' : 'btn-primary'} btn-sm">Episodes</a>
               </div>
             </div>
             <div class="tile-body">
-              <h3 class="tile-title"><a href="/series/${s.id}" class="tile-title-btn">${esc(s.title)}</a></h3>
+              <h3 class="tile-title"><a href="/series/${s.id}" tabindex="-1" class="tile-title-btn">${esc(s.title)}</a></h3>
               <div class="tile-meta">${metaLine}</div>
             </div>
           </article>

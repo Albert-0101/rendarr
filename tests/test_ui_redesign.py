@@ -429,8 +429,27 @@ async def test_ui_hardening_semantics_and_edge_cases(app_client):
 
     watch_redirect = await client.get("/watch", follow_redirects=False)
     assert watch_redirect.status_code in (302, 307)
-    watch_tpl = Path("src/rentarr/web/templates/watch.html").read_text(encoding="utf-8")
-    assert 'aria-label="Filter playable titles"' in watch_tpl
-    assert "bindVideoErrorHandler" in watch_tpl
+    assert not Path("src/rentarr/web/templates/watch.html").exists()
+
+    dl_resp = await client.get("/downloads")
+    assert dl_resp.status_code == 200
+    assert "Watch Live" in dl_resp.text
+    assert "openPlayerModal" in dl_resp.text
+    assert "status-ledger" in dl_resp.text
+
+    assert "shared-player-dialog" in base.text
+    assert "status-ledger" in base.text
+    assert "initTabGroup" in js_resp.text
+    assert "openPlayerModal" in js_resp.text
+    assert "Watch Live" in idx_resp.text or "data-edit-idx" in idx_resp.text
+    assert "openPlayerModal" in base.text or "shared-player-dialog" in base.text
+    actions_block = discover_resp.text.split("const actions = st.actions || `", 1)[1].split("`;", 1)[0]
+    assert 'data-add-idx="${idx}"' in actions_block
+    add_pos = discover_resp.text.index('data-add-idx="${idx}"')
+    req_pos = discover_resp.text.index('data-req-idx="${idx}"')
+    assert add_pos < req_pos
+    assert "st-mfmt-preview" in (await client.get("/settings")).text
+    assert "season-actions" in detail_resp.text
+
 
 

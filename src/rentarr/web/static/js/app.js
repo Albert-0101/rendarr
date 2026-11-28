@@ -31,7 +31,7 @@ window.Rentarr = (() => {
     closeBtn.setAttribute("aria-label", "Dismiss notification");
     closeBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
 
-    const timer = setTimeout(() => node.remove(), kind === "error" ? 9000 : 4000);
+    const timer = setTimeout(() => node.remove(), kind === "error" ? 9000 : 4500);
     closeBtn.addEventListener("click", () => {
       clearTimeout(timer);
       node.remove();
@@ -167,7 +167,7 @@ window.Rentarr = (() => {
       completed: "badge-ok",
       approved: "badge-info",
       processing: "badge-info",
-      downloading: "badge-info",
+      downloading: "badge-live",
       queued: "badge-neutral",
       paused: "badge-warn",
       pending: "badge-warn",
@@ -219,6 +219,57 @@ window.Rentarr = (() => {
         applyTheme(now);
       });
     }
+  }
+
+  function initTabGroup(groupEl) {
+    if (!groupEl || groupEl.dataset.tabsInit === "1") return;
+    groupEl.dataset.tabsInit = "1";
+    const groupRole = groupEl.getAttribute("role");
+    const itemRole = groupRole === "radiogroup" ? "radio" : "tab";
+    const stateAttr = itemRole === "radio" ? "aria-checked" : "aria-selected";
+
+    const syncItems = () => {
+      const items = Array.from(groupEl.querySelectorAll("button"));
+      items.forEach((btn) => {
+        btn.setAttribute("role", itemRole);
+        const isActive = btn.classList.contains("active");
+        btn.setAttribute(stateAttr, isActive ? "true" : "false");
+      });
+    };
+    syncItems();
+
+    const obs = new MutationObserver(syncItems);
+    obs.observe(groupEl, { attributes: true, attributeFilter: ["class"], subtree: true });
+
+    groupEl.addEventListener("keydown", (e) => {
+      const items = Array.from(groupEl.querySelectorAll("button")).filter(b => !b.disabled);
+      const idx = items.indexOf(document.activeElement);
+      if (idx < 0) return;
+      let nextIdx = -1;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        nextIdx = (idx + 1) % items.length;
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        nextIdx = (idx - 1 + items.length) % items.length;
+      } else if (e.key === "Home") {
+        nextIdx = 0;
+      } else if (e.key === "End") {
+        nextIdx = items.length - 1;
+      }
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        items[nextIdx].focus();
+        items[nextIdx].click();
+      }
+    });
+  }
+
+  function initAllTabGroups() {
+    document.querySelectorAll('[role="tablist"], [role="radiogroup"]').forEach(initTabGroup);
+  }
+
+  function isInteractionActive(containerEl) {
+    if (!containerEl) return false;
+    return containerEl.contains(document.activeElement);
   }
 
   async function refreshNavBadges() {
@@ -346,18 +397,57 @@ window.Rentarr = (() => {
     }
   }
 
+  function closePlayerModal() {
+    const dlg = document.getElementById("shared-player-dialog");
+    const video = document.getElementById("sp-video");
+    if (!dlg || !video) return;
+    video.pause();
+    video.removeAttribute("src");
+    video.querySelectorAll("track").forEach(tr => tr.remove());
+    video.load();
+    if (dlg.open) dlg.close();
+  }
+
+  function openPlayerModal({ url, title, subtitle = "", mediaType, mediaId }) {
+    const dlg = document.getElementById("shared-player-dialog");
+    const video = document.getElementById("sp-video");
+    if (!dlg || !video) return;
+    document.getElementById("sp-title").textContent = title || "Now Playing";
+    const subEl = document.getElementById("sp-subtitle");
+    if (subEl) subEl.textContent = subtitle || "";
+    video.src = url;
+    if (mediaType && mediaId) {
+      attachPlayerSubtitles({
+        videoEl: video,
+        selectEl: document.getElementById("sp-sub-select"),
+        syncBoxEl: document.getElementById("sp-sub-sync"),
+        fetchBtn: document.getElementById("sp-sub-fetch"),
+        mediaType,
+        mediaId,
+      });
+    }
+    dlg.showModal();
+    video.play().catch(() => {});
+  }
+
   function initShell() {
     initTheme();
+    initAllTabGroups();
 
     const toggleBtn = document.getElementById("mobile-menu-btn");
     const closeBtn = document.getElementById("sidebar-close-btn");
     const sidebar = document.getElementById("sidebar");
     const backdrop = document.getElementById("sidebar-backdrop");
+    const mainArea = document.getElementById("main-area");
 
     const setSidebarOpen = (open, { restoreFocus = false } = {}) => {
       if (!sidebar || !backdrop) return;
       sidebar.classList.toggle("open", open);
       backdrop.classList.toggle("open", open);
+      if (mainArea) {
+        mainArea.inert = open;
+        mainArea.setAttribute("aria-hidden", open ? "true" : "false");
+      }
       if (toggleBtn) toggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
       if (open && closeBtn) {
         closeBtn.focus();
@@ -369,6 +459,42 @@ window.Rentarr = (() => {
     if (toggleBtn) toggleBtn.addEventListener("click", () => setSidebarOpen(true));
     if (closeBtn) closeBtn.addEventListener("click", () => setSidebarOpen(false, { restoreFocus: true }));
     if (backdrop) backdrop.addEventListener("click", () => setSidebarOpen(false, { restoreFocus: true }));
+
+    // Shared player modal wiring
+    const spDlg = document.getElementById("shared-player-dialog");
+    const spVideo = document.getElementById("sp-video");
+    const spClose = document.getElementById("sp-close");
+    if (spVideo) {
+      bindVideoErrorHandler(spVideo, () => document.getElementById("sp-title")?.textContent || "stream");
+    }
+    if (spClose) spClose.addEventListener("click", closePlayerModal);
+    if (spDlg) {
+      spDlg.addEventListener("cancel", (e) => {
+        e.preventDefault();
+        closePlayerModal();
+      });
+    }
+
+    // Ensure every modal has aria-labelledby + backdrop click-to-close
+    document.querySelectorAll("dialog.modal").forEach((dlg, idx) => {
+      if (!dlg.hasAttribute("aria-labelledby")) {
+        const heading = dlg.querySelector(".modal-title");
+        if (heading) {
+          if (!heading.id) heading.id = `${dlg.id || "modal-" + idx}-title`;
+          dlg.setAttribute("aria-labelledby", heading.id);
+        }
+      }
+      dlg.addEventListener("click", (e) => {
+        if (e.target !== dlg || dlg.id === "onboarding-dialog") return;
+        if (dlg.id === "shared-player-dialog") {
+          closePlayerModal();
+        } else if (dlg.id === "movie-player-dialog" || dlg.id === "ep-player-dialog") {
+          dlg.dispatchEvent(new CustomEvent("cancel", { cancelable: true }));
+        } else {
+          dlg.close();
+        }
+      });
+    });
 
     const topSearchForm = document.getElementById("topbar-search-form");
     const topSearchInput = document.getElementById("topbar-search-input");
@@ -413,6 +539,12 @@ window.Rentarr = (() => {
     mediaId,
   }) {
     if (!videoEl || !selectEl) return;
+
+    if (videoEl._subAbort) {
+      videoEl._subAbort.abort();
+    }
+    const subAbort = new AbortController();
+    videoEl._subAbort = subAbort;
 
     const LANG_ALIASES = {
       en: ["en", "eng"],
@@ -564,7 +696,7 @@ window.Rentarr = (() => {
       };
 
       applyMode(selectEl.value);
-      videoEl.onloadedmetadata = () => applyMode(selectEl.value);
+      videoEl.addEventListener("loadedmetadata", () => applyMode(selectEl.value), { signal: subAbort.signal });
 
       selectEl.onchange = () => {
         const val = selectEl.value;
@@ -593,7 +725,8 @@ window.Rentarr = (() => {
       // fallback to empty
     }
 
-    // If no subtitle file was found in the torrent folder / library, search online (Addic7ed / OpenSubtitles)
+    if (subAbort.signal.aborted) return;
+
     if (!(data.tracks || []).length && getSavedPref() !== "off") {
       selectEl.innerHTML = `<option value="off">Searching online subtitles...</option>`;
       try {
@@ -611,6 +744,8 @@ window.Rentarr = (() => {
       }
     }
 
+    if (subAbort.signal.aborted) return;
+
     const tracks = data.tracks || [];
     const prefs = data.preferred_languages || ["en"];
     mountTracks(tracks, prefs);
@@ -621,7 +756,6 @@ window.Rentarr = (() => {
         if (shiftBtn) {
           const deltaMs = Number(shiftBtn.dataset.subShift);
           offsetMs += deltaMs;
-          // Live-shift loaded cues immediately without interrupting video
           const deltaSec = deltaMs / 1000;
           const list = videoEl.textTracks;
           for (let i = 0; i < list.length; i += 1) {
@@ -632,7 +766,6 @@ window.Rentarr = (() => {
               cues[j].endTime = Math.max(cues[j].startTime + 0.1, cues[j].endTime + deltaSec);
             }
           }
-          // Also update track URLs so future reloads preserve the offset
           videoEl.querySelectorAll("track").forEach((tr, idx) => {
             const t = currentTracks[idx];
             if (t) tr.src = offsetMs !== 0 ? `${t.url}?offset_ms=${offsetMs}` : t.url;
@@ -677,7 +810,7 @@ window.Rentarr = (() => {
             mountTracks(autoRes.tracks, autoRes.preferred_languages || prefs);
             fetchBtn.hidden = true;
           } else {
-            toast("No online subtitles matched this release", "error");
+            toast("No online subtitles matched this release", "warn");
             fetchBtn.disabled = false;
             fetchBtn.textContent = `Search ${lang.toUpperCase()} Online`;
           }
@@ -720,5 +853,8 @@ window.Rentarr = (() => {
     refreshNavBadges,
     attachPlayerSubtitles,
     bindVideoErrorHandler,
+    openPlayerModal,
+    closePlayerModal,
+    isInteractionActive,
   };
 })();

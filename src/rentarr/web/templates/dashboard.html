@@ -2,8 +2,8 @@
 {% block content %}
 <section class="quick-bar" aria-label="Quick actions">
   <div class="quick-bar-copy">
-    <h2 class="quick-bar-title">Control Center</h2>
-    <p class="quick-bar-sub" id="dash-summary-line">Loading library, queue, and automation status...</p>
+    <h2 class="quick-bar-title">Archive &amp; Live Stream</h2>
+    <p class="quick-bar-sub" id="dash-summary-line">Loading library, active streams, and automation status...</p>
   </div>
   <div class="btn-row">
     <a href="/discover" class="btn btn-primary btn-sm">
@@ -17,22 +17,21 @@
   </div>
 </section>
 
-<section class="metrics-strip" id="metrics-strip">
-  <div class="metric-cell"><div class="skeleton-row"></div></div>
-  <div class="metric-cell"><div class="skeleton-row"></div></div>
-  <div class="metric-cell"><div class="skeleton-row"></div></div>
-  <div class="metric-cell"><div class="skeleton-row"></div></div>
-  <div class="metric-cell"><div class="skeleton-row"></div></div>
+<section class="status-ledger" id="metrics-strip" aria-label="Library summary">
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
 </section>
 
-<section id="dash-ready-section" hidden style="margin-bottom:22px">
+<section id="dash-ready-section" hidden style="margin-bottom:24px">
   <div class="section-head" style="margin-top:0">
     <div>
-      <h2 class="section-title">Ready to Watch</h2>
+      <h2 class="section-title">Live &amp; Ready to Watch</h2>
     </div>
     <div class="btn-row">
-      <a href="/movies?tab=watch" class="btn btn-ghost btn-sm">Watch Movies</a>
-      <a href="/series?tab=watch" class="btn btn-ghost btn-sm">Watch TV Series</a>
+      <a href="/movies?tab=watch" class="btn btn-ghost btn-sm">All Playable Movies</a>
+      <a href="/series?tab=watch" class="btn btn-ghost btn-sm">All Playable Series</a>
     </div>
   </div>
   <div class="media-grid" id="dash-ready-grid"></div>
@@ -78,7 +77,10 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, formatBytes, formatSpeed, formatEta, relativeTime, esc, statusBadge, emptyState, refreshNavBadges } = window.Rentarr;
+  const {
+    api, toast, formatBytes, formatSpeed, formatEta, relativeTime, esc,
+    statusBadge, emptyState, refreshNavBadges, openPlayerModal, isInteractionActive,
+  } = window.Rentarr;
   let pollTimer = null;
 
   function schedulePoll(queue) {
@@ -90,6 +92,92 @@
     if (hasActive) {
       pollTimer = setTimeout(loadDashboard, 5000);
     }
+  }
+
+  function buildPlayableLookup(watchRes) {
+    const movieMap = new Map();
+    const episodeMap = new Map();
+    for (const m of (watchRes.movies || [])) {
+      movieMap.set(m.id, {
+        url: m.stream_url || `/api/movies/${m.id}/stream`,
+        title: m.title,
+        subtitle: m.is_live_download ? "Streaming active download" : "Library file",
+        mediaType: "movie",
+        mediaId: m.id,
+      });
+    }
+    for (const s of (watchRes.series || [])) {
+      for (const ep of (s.playable_episodes || [])) {
+        const tag = `S${String(ep.season_number).padStart(2, "0")}E${String(ep.episode_number).padStart(2, "0")}`;
+        episodeMap.set(ep.id, {
+          url: ep.stream_url || `/api/episodes/${ep.id}/stream`,
+          title: `${s.title} · ${tag}`,
+          subtitle: ep.title,
+          mediaType: "episode",
+          mediaId: ep.id,
+        });
+      }
+    }
+    return { movieMap, episodeMap };
+  }
+
+  function renderQueuePanel(qEl, queue, playable) {
+    if (!queue.length) {
+      qEl.innerHTML = emptyState({
+        title: "Download queue is idle",
+        description: `Search releases in <a href="/indexers" class="inline-link">Indexers</a> or browse Discover to start downloading.`,
+        actionHtml: `<a href="/discover" class="btn btn-primary btn-sm">Browse Discover</a>`,
+      });
+      return;
+    }
+
+    const slice = queue.slice(0, 6);
+    const existingIds = Array.from(qEl.querySelectorAll("tr[data-queue-id]")).map(r => Number(r.dataset.queueId));
+    const nextIds = slice.map(q => q.id);
+    const sameOrder = existingIds.length === nextIds.length && existingIds.every((id, i) => id === nextIds[i]);
+
+    if (sameOrder) {
+      slice.forEach((item) => {
+        const row = qEl.querySelector(`tr[data-queue-id="${item.id}"]`);
+        if (!row) return;
+        const stCell = row.querySelector("[data-q-status]");
+        const bar = row.querySelector("[data-q-bar]");
+        const pct = row.querySelector("[data-q-pct]");
+        const meta = row.querySelector("[data-q-speed]");
+        if (stCell) stCell.innerHTML = statusBadge(item.status);
+        if (bar) {
+          bar.style.width = `${item.progress}%`;
+          bar.classList.toggle("done", item.progress >= 100);
+        }
+        if (pct) pct.textContent = `${item.progress}%`;
+        if (meta) meta.textContent = `${formatSpeed(item.download_speed)} · ${formatEta(item.eta_seconds)}`;
+      });
+      return;
+    }
+
+    if (isInteractionActive(qEl)) return;
+
+    qEl.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Release</th><th>Status</th><th>Progress</th><th>Speed / ETA</th><th></th></tr></thead><tbody>${
+      slice.map(item => {
+        const stream = item.movie_id
+          ? playable.movieMap.get(item.movie_id)
+          : (item.episode_id ? playable.episodeMap.get(item.episode_id) : null);
+        return `
+          <tr data-queue-id="${item.id}">
+            <td><strong>${esc(item.title)}</strong></td>
+            <td data-q-status>${statusBadge(item.status)}</td>
+            <td class="tabular" style="min-width:110px">
+              <div class="progress-track"><div class="progress-fill ${item.progress >= 100 ? 'done' : ''}" data-q-bar style="width:${item.progress}%"></div></div>
+              <span class="dim" data-q-pct style="font-size:11.5px">${item.progress}%</span>
+            </td>
+            <td class="tabular muted" data-q-speed>${formatSpeed(item.download_speed)} · ${formatEta(item.eta_seconds)}</td>
+            <td>
+              ${stream ? `<button type="button" class="btn btn-live btn-sm" data-dash-stream='${esc(JSON.stringify(stream))}'>Watch Live</button>` : `<span class="dim tabular">${formatBytes(item.size_bytes)}</span>`}
+            </td>
+          </tr>
+        `;
+      }).join("")
+    }</tbody></table></div>`;
   }
 
   async function loadDashboard() {
@@ -104,67 +192,55 @@
 
       schedulePoll(queue);
       refreshNavBadges();
+      const playable = buildPlayableLookup(watchRes);
 
       const c = status.counts;
       const summaryParts = [
-        `${c.movies_with_files} movies & ${c.episodes_with_files} episodes ready on disk`,
+        `${c.movies_with_files} movies & ${c.episodes_with_files} episodes on disk`,
         c.queue_active > 0 ? `${c.queue_active} download(s) active` : "queue idle",
-        c.requests_pending > 0 ? `${c.requests_pending} request(s) awaiting review` : "no pending requests",
+        `${c.indexers_enabled} active indexer(s)`,
       ];
       document.getElementById("dash-summary-line").textContent = summaryParts.join(" · ");
 
       document.getElementById("metrics-strip").innerHTML = `
-        <a href="/movies" class="metric-cell">
-          <div class="metric-top">
-            <span class="metric-label">Movies</span>
-            <span class="metric-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16M17 4v16"/></svg></span>
-          </div>
-          <div class="metric-value tabular">${c.movies_with_files} / ${c.movies_total}</div>
-          <div class="metric-sub">Files imported on disk</div>
+        <a href="/movies" class="ledger-cell">
+          <div class="ledger-top"><span class="ledger-label">Movies</span></div>
+          <div class="ledger-value tabular">${c.movies_with_files} / ${c.movies_total}</div>
+          <div class="ledger-sub">Ready on disk</div>
         </a>
-        <a href="/series" class="metric-cell">
-          <div class="metric-top">
-            <span class="metric-label">TV Episodes</span>
-            <span class="metric-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2"/></svg></span>
-          </div>
-          <div class="metric-value tabular">${c.episodes_with_files} / ${c.episodes_total}</div>
-          <div class="metric-sub">${c.series_total} series tracked</div>
+        <a href="/series" class="ledger-cell">
+          <div class="ledger-top"><span class="ledger-label">TV Episodes</span></div>
+          <div class="ledger-value tabular">${c.episodes_with_files} / ${c.episodes_total}</div>
+          <div class="ledger-sub">${c.series_total} tracked series</div>
         </a>
-        <a href="/indexers" class="metric-cell">
-          <div class="metric-top">
-            <span class="metric-label">Indexers</span>
-            <span class="metric-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+        <a href="/downloads" class="ledger-cell">
+          <div class="ledger-top">
+            <span class="ledger-label">Downloads</span>
+            ${c.queue_active > 0 ? `<span class="live-dot" aria-hidden="true"></span>` : ""}
           </div>
-          <div class="metric-value tabular">${c.indexers_enabled}</div>
-          <div class="metric-sub">${c.clients_enabled} download client(s) active</div>
+          <div class="ledger-value tabular">${c.queue_active}</div>
+          <div class="ledger-sub">${c.clients_enabled} client(s) · ${c.indexers_enabled} indexer(s)</div>
         </a>
-        <a href="/downloads" class="metric-cell">
-          <div class="metric-top">
-            <span class="metric-label">Active Queue</span>
-            <span class="metric-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
-          </div>
-          <div class="metric-value tabular">${c.queue_active}</div>
-          <div class="metric-sub">${c.requests_pending} pending request(s)</div>
-        </a>
-        <a href="/subtitles" class="metric-cell">
-          <div class="metric-top">
-            <span class="metric-label">Missing Subtitles</span>
-            <span class="metric-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="6" y1="13" x2="18" y2="13"/></svg></span>
-          </div>
-          <div class="metric-value tabular">${c.missing_subtitles}</div>
-          <div class="metric-sub">Across imported media</div>
+        <a href="/subtitles" class="ledger-cell">
+          <div class="ledger-top"><span class="ledger-label">Missing Subtitles</span></div>
+          <div class="ledger-value tabular">${c.missing_subtitles}</div>
+          <div class="ledger-sub">${c.requests_pending > 0 ? `${c.requests_pending} pending request(s)` : "Synced on playback"}</div>
         </a>
       `;
 
-      // Ready to Watch spotlight
+      // Ready & Live Watch reel (direct playback for movies, series detail link for shows)
       const readyMovies = (watchRes.movies || []).slice(0, 4).map(m => ({
+        kind: "movie",
         title: m.title,
-        meta: `${m.year || "Movie"}${m.is_live_download ? " · Live stream" : " · Ready"}`,
+        meta: `${m.year || "Movie"}${m.is_live_download ? " · Live stream" : " · Library"}`,
         poster: m.poster_url,
-        href: "/movies?tab=watch",
-        badge: m.is_live_download ? '<span class="badge badge-info jf-badge-tl">Live</span>' : '<span class="badge badge-ok jf-badge-tl">Movie</span>',
+        stream: playable.movieMap.get(m.id),
+        badge: m.is_live_download
+          ? '<span class="badge badge-live jf-badge-tl"><span class="live-dot" aria-hidden="true"></span>Live</span>'
+          : '<span class="badge badge-ok jf-badge-tl">Ready</span>',
       }));
       const readySeries = (watchRes.series || []).slice(0, 4).map(s => ({
+        kind: "series",
         title: s.title,
         meta: `${(s.playable_episodes || []).length} playable episode(s)`,
         poster: s.poster_url,
@@ -173,103 +249,100 @@
       }));
       const readyItems = [...readyMovies, ...readySeries].slice(0, 6);
       const readySec = document.getElementById("dash-ready-section");
-      if (readyItems.length) {
+      const readyGrid = document.getElementById("dash-ready-grid");
+      if (readyItems.length && !isInteractionActive(readyGrid)) {
         readySec.hidden = false;
-        document.getElementById("dash-ready-grid").innerHTML = readyItems.map(item => `
-          <a href="${esc(item.href)}" class="media-tile jf-card">
-            <div class="poster-box">
-              ${item.badge}
-              ${item.poster ? `<img src="${esc(item.poster)}" alt="${esc(item.title)}" loading="lazy">` : `<div class="poster-fallback">${esc(item.title)}</div>`}
-            </div>
-            <div class="tile-body">
-              <h3 class="tile-title">${esc(item.title)}</h3>
-              <div class="tile-meta">${esc(item.meta)}</div>
-            </div>
-          </a>
-        `).join("");
-      } else {
+        readyGrid.innerHTML = readyItems.map(item => {
+          const trigger = item.kind === "movie"
+            ? `<button type="button" class="poster-trigger" data-dash-stream='${esc(JSON.stringify(item.stream))}' aria-label="Play ${esc(item.title)}">`
+            : `<a href="${esc(item.href)}" class="poster-trigger" aria-label="Open ${esc(item.title)}">`;
+          const closeTag = item.kind === "movie" ? `</button>` : `</a>`;
+          return `
+            <article class="media-tile jf-card">
+              <div class="poster-box">
+                ${trigger}
+                  ${item.poster ? `<img src="${esc(item.poster)}" alt="${esc(item.title)}" loading="lazy">` : `<div class="poster-fallback">${esc(item.title)}</div>`}
+                ${closeTag}
+                ${item.badge}
+                ${item.kind === "movie" ? `
+                  <div class="jf-play-overlay">
+                    <span class="jf-play-btn" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                    </span>
+                  </div>
+                ` : ""}
+              </div>
+              <div class="tile-body">
+                <h3 class="tile-title">${esc(item.title)}</h3>
+                <div class="tile-meta">${esc(item.meta)}</div>
+              </div>
+            </article>
+          `;
+        }).join("");
+      } else if (!readyItems.length) {
         readySec.hidden = true;
       }
 
-      // Queue
-      const qEl = document.getElementById("dash-queue");
-      if (!queue.length) {
-        qEl.innerHTML = emptyState({
-          title: "Download queue is idle",
-          description: `Search releases in <a href="/indexers" class="inline-link">Indexers</a> or discover new titles to start downloading.`,
-          actionHtml: `<a href="/discover" class="btn btn-primary btn-sm">Browse Discover</a>`,
-        });
-      } else {
-        qEl.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Release</th><th>Status</th><th>Progress</th><th>Speed / ETA</th><th>Size</th></tr></thead><tbody>${
-          queue.slice(0, 6).map(item => `
-            <tr>
-              <td><strong>${esc(item.title)}</strong></td>
-              <td>${statusBadge(item.status)}</td>
-              <td class="tabular" style="min-width:120px">
-                <div class="progress-track"><div class="progress-fill ${item.progress >= 100 ? 'done' : ''}" style="width:${item.progress}%"></div></div>
-                <span class="dim" style="font-size:11.5px">${item.progress}%</span>
-              </td>
-              <td class="tabular muted">${formatSpeed(item.download_speed)} · ${formatEta(item.eta_seconds)}</td>
-              <td class="tabular muted">${formatBytes(item.size_bytes)}</td>
-            </tr>
-          `).join("")
-        }</tbody></table></div>`;
-      }
+      renderQueuePanel(document.getElementById("dash-queue"), queue, playable);
 
       // Requests
       const rEl = document.getElementById("dash-requests");
-      const pending = reqs.filter(r => r.status === "pending");
-      if (!pending.length) {
-        rEl.innerHTML = emptyState({
-          title: "No pending requests",
-          description: `Requests submitted from <a href="/discover" class="inline-link">Discover</a> appear here for quick approval.`,
-        });
-      } else {
-        rEl.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Title</th><th>Requested By</th><th>Actions</th></tr></thead><tbody>${
-          pending.slice(0, 5).map(r => `
-            <tr>
-              <td>
-                <div style="display:flex;align-items:center;gap:10px">
-                  ${r.poster_url ? `<img class="thumb-sm" src="${esc(r.poster_url)}" alt="">` : ""}
-                  <div>
-                    <strong>${esc(r.title)}</strong>
-                    <div class="dim" style="font-size:12px">${esc(r.media_type)}${r.year ? ` · ${r.year}` : ""}</div>
+      if (!isInteractionActive(rEl)) {
+        const pending = reqs.filter(r => r.status === "pending");
+        if (!pending.length) {
+          rEl.innerHTML = emptyState({
+            title: "No pending requests",
+            description: `Requests submitted from <a href="/discover" class="inline-link">Discover</a> appear here.`,
+          });
+        } else {
+          rEl.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Title</th><th>Requested By</th><th>Actions</th></tr></thead><tbody>${
+            pending.slice(0, 5).map(r => `
+              <tr>
+                <td>
+                  <div style="display:flex;align-items:center;gap:10px">
+                    ${r.poster_url ? `<img class="thumb-sm" src="${esc(r.poster_url)}" alt="">` : ""}
+                    <div>
+                      <strong>${esc(r.title)}</strong>
+                      <div class="dim" style="font-size:12px">${esc(r.media_type)}${r.year ? ` · ${r.year}` : ""}</div>
+                    </div>
                   </div>
-                </div>
-              </td>
-              <td class="muted">${esc(r.requested_by)}</td>
-              <td class="btn-row">
-                <button type="button" class="btn btn-primary btn-sm" data-act="approve" data-id="${r.id}">Approve</button>
-                <button type="button" class="btn btn-danger btn-sm" data-act="decline" data-id="${r.id}">Decline</button>
-              </td>
-            </tr>
-          `).join("")
-        }</tbody></table></div>`;
+                </td>
+                <td class="muted">${esc(r.requested_by)}</td>
+                <td class="btn-row">
+                  <button type="button" class="btn btn-primary btn-sm" data-act="approve" data-id="${r.id}">Approve</button>
+                  <button type="button" class="btn btn-danger btn-sm" data-act="decline" data-id="${r.id}">Decline</button>
+                </td>
+              </tr>
+            `).join("")
+          }</tbody></table></div>`;
+        }
       }
 
       // Tasks
       const tEl = document.getElementById("dash-tasks");
-      tEl.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Job</th><th>Schedule</th><th></th></tr></thead><tbody>${
-        status.tasks.map(t => `
-          <tr>
-            <td>
-              <div><strong>${esc(t.name)}</strong></div>
-              <div class="dim" style="font-size:12px" title="${t.last_run ? esc(new Date(t.last_run).toLocaleString()) : ""}">
-                ${t.last_run ? `Last run ${relativeTime(t.last_run)}` : "Not run yet"}
-              </div>
-            </td>
-            <td class="muted tabular">${esc(t.interval)}</td>
-            <td><button type="button" class="btn btn-secondary btn-sm" data-run-job="${esc(t.id)}">Run</button></td>
-          </tr>
-        `).join("")
-      }</tbody></table></div>`;
+      if (!isInteractionActive(tEl)) {
+        tEl.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Job</th><th>Schedule</th><th></th></tr></thead><tbody>${
+          status.tasks.map(t => `
+            <tr>
+              <td>
+                <div><strong>${esc(t.name)}</strong></div>
+                <div class="dim" style="font-size:12px" title="${t.last_run ? esc(new Date(t.last_run).toLocaleString()) : ""}">
+                  ${t.last_run ? `Last run ${relativeTime(t.last_run)}` : "Not run yet"}
+                </div>
+              </td>
+              <td class="muted tabular">${esc(t.interval)}</td>
+              <td><button type="button" class="btn btn-secondary btn-sm" data-run-job="${esc(t.id)}">Run</button></td>
+            </tr>
+          `).join("")
+        }</tbody></table></div>`;
+      }
 
       // History
       const hEl = document.getElementById("dash-history");
       if (!history.length) {
         hEl.innerHTML = emptyState({
           title: "No activity recorded yet",
-          description: "Library additions, release grabs, file imports, and subtitle downloads will appear here.",
+          description: "Library additions, release grabs, file imports, and subtitle downloads appear here.",
         });
       } else {
         hEl.innerHTML = `<div class="activity-list">${
@@ -292,6 +365,17 @@
   }
 
   document.addEventListener("click", async (e) => {
+    const streamBtn = e.target.closest("[data-dash-stream]");
+    if (streamBtn) {
+      try {
+        const info = JSON.parse(streamBtn.dataset.dashStream);
+        openPlayerModal(info);
+      } catch {
+        // ignore invalid payload
+      }
+      return;
+    }
+
     const jobBtn = e.target.closest("[data-run-job]");
     if (jobBtn) {
       const id = jobBtn.dataset.runJob;
@@ -351,7 +435,8 @@
     btn.textContent = "Scanning...";
     try {
       const res = await api("/api/system/tasks/library_scan/run", { method: "POST" });
-      toast(`Scan complete: ${res.result.movies_updated} movie(s), ${res.result.episodes_updated || 0} episode(s) updated`);
+      const r = res.result || {};
+      toast(`Disk scan finished: ${r.movies_imported || 0} movie(s), ${r.episodes_imported || 0} episode(s) imported`);
       loadDashboard();
     } catch (err) {
       toast(err.message, "error");
