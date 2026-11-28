@@ -2,7 +2,7 @@
 {% block content %}
 <div class="toolbar">
   <form class="toolbar-left" id="discover-form" style="flex:1;max-width:660px">
-    <input class="input" id="discover-q" type="search" placeholder="Search movies & TV shows by title..." style="flex:1;min-width:210px">
+    <input class="input" id="discover-q" type="search" placeholder="Search movies & TV shows by title..." style="flex:1;min-width:210px" autocomplete="off">
     <select class="select" id="discover-type" aria-label="Filter by media type" style="width:140px">
       <option value="multi">All Media</option>
       <option value="movie">Movies</option>
@@ -38,6 +38,8 @@
   const { api, toast, esc, starIcon, emptyState, refreshNavBadges } = window.Rentarr;
   let currentItems = [];
   let requestSeq = 0;
+  let searchDebounce = null;
+  let activeAbort = null;
   let currentType = "multi";
   let currentCategory = "trending";
   let libraryMovies = [];
@@ -154,8 +156,9 @@
         <button type="button" class="btn btn-primary btn-sm" data-req-idx="${idx}">Request</button>
         <button type="button" class="btn btn-secondary btn-sm" data-add-idx="${idx}">Add</button>
       `;
+      const metaLine = `${item.year ? item.year : (item.media_type === "movie" ? "Movie" : "TV Series")}${item.imdb_id ? " · " + esc(item.imdb_id) : ""}`;
       return `
-        <article class="media-tile jf-card" tabindex="0" role="button" aria-label="View metadata for ${esc(item.title)}" data-detail-idx="${idx}">
+        <article class="media-tile jf-card discover-card" tabindex="0" role="button" aria-label="View metadata for ${esc(item.title)}" data-detail-idx="${idx}">
           <div class="poster-box">
             ${st.badge}
             ${item.vote_average ? `<span class="badge badge-warn jf-badge-tr">${starIcon(11)} ${Number(item.vote_average).toFixed(1)}</span>` : ""}
@@ -164,11 +167,12 @@
               : `<div class="poster-fallback">${esc(item.title)}</div>`
             }
           </div>
-          <div class="tile-body">
+          <div class="discover-hover-info">
             <h3 class="tile-title">${esc(item.title)}</h3>
-            <div class="tile-meta">${item.year ? item.year : (item.media_type === "movie" ? "Movie" : "TV Series")}${item.imdb_id ? " · " + esc(item.imdb_id) : ""}</div>
-            <div class="tile-actions">${actions}</div>
+            <div class="discover-hover-meta">${metaLine}</div>
+            ${item.overview ? `<p class="discover-hover-overview">${esc(item.overview)}</p>` : ""}
           </div>
+          <div class="discover-floating-actions">${actions}</div>
         </article>
       `;
     }).join("");
@@ -262,13 +266,22 @@
 
   let lastMeta = { source: "", tmdb_configured: false };
 
-  async function runDiscover({ updateUrl = true } = {}) {
+  async function runDiscover({ updateUrl = true, keepGridOnSearch = false } = {}) {
     const seq = ++requestSeq;
+    if (activeAbort) activeAbort.abort();
+    activeAbort = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const signal = activeAbort ? activeAbort.signal : undefined;
+
     const q = document.getElementById("discover-q").value.trim();
     const type = currentType;
     renderTypeTabs();
     const grid = document.getElementById("discover-grid");
-    grid.innerHTML = `<div class="panel panel-pad" style="grid-column:1/-1"><div class="skeleton-row"></div></div>`;
+    const srcEl = document.getElementById("discover-source");
+    if (keepGridOnSearch && currentItems.length) {
+      srcEl.textContent = "Searching...";
+    } else {
+      grid.innerHTML = `<div class="panel panel-pad" style="grid-column:1/-1"><div class="skeleton-row"></div></div>`;
+    }
 
     if (updateUrl) {
       const url = new URL(window.location.href);
@@ -284,7 +297,7 @@
       : `/api/discover?media_type=${encodeURIComponent(type === "multi" ? "all" : type)}&category=${encodeURIComponent(currentCategory)}`;
 
     try {
-      const [data] = await Promise.all([api(endpoint), refreshKnownState()]);
+      const [data] = await Promise.all([api(endpoint, { signal }), refreshKnownState()]);
       if (seq !== requestSeq) return;
       const filtered = type === "multi"
         ? (data.results || [])
@@ -292,6 +305,7 @@
       lastMeta = { source: data.source, tmdb_configured: data.tmdb_configured };
       renderGrid(filtered, data.source, data.tmdb_configured);
     } catch (err) {
+      if (err && err.name === "AbortError") return;
       if (seq !== requestSeq) return;
       toast(err.message, "error");
       grid.innerHTML = `<div class="panel" style="grid-column:1/-1">${emptyState({
@@ -311,7 +325,24 @@
 
   document.getElementById("discover-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (searchDebounce) {
+      clearTimeout(searchDebounce);
+      searchDebounce = null;
+    }
     await runDiscover();
+  });
+
+  document.getElementById("discover-q").addEventListener("input", () => {
+    if (searchDebounce) clearTimeout(searchDebounce);
+    const val = document.getElementById("discover-q").value.trim();
+    if (!val) {
+      runDiscover({ keepGridOnSearch: true });
+      return;
+    }
+    searchDebounce = setTimeout(() => {
+      searchDebounce = null;
+      runDiscover({ keepGridOnSearch: true });
+    }, 260);
   });
 
   document.getElementById("discover-type").addEventListener("change", (e) => {
@@ -328,6 +359,10 @@
 
   document.getElementById("discover-q").addEventListener("search", () => {
     if (!document.getElementById("discover-q").value.trim()) {
+      if (searchDebounce) {
+        clearTimeout(searchDebounce);
+        searchDebounce = null;
+      }
       runDiscover();
     }
   });

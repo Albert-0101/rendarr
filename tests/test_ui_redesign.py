@@ -51,6 +51,10 @@ async def test_redesigned_ui_shell_and_pages(app_client):
     assert discover.status_code == 200
     assert 'id="discover-cat-tabs"' in discover.text
     assert 'id="discover-type"' in discover.text
+    assert "discover-card" in discover.text
+    assert "discover-hover-info" in discover.text
+    assert "discover-floating-actions" in discover.text
+    assert 'addEventListener("input"' in discover.text
 
     requests_page = await client.get("/requests")
     assert requests_page.status_code == 200
