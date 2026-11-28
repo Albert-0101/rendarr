@@ -2,15 +2,16 @@
 {% block content %}
 <div class="toolbar">
   <div class="toolbar-left">
-    <select class="select" id="req-status-filter" style="width:170px">
-      <option value="all">All Requests</option>
-      <option value="pending">Pending</option>
-      <option value="processing">Processing</option>
-      <option value="available">Available</option>
-      <option value="declined">Declined</option>
-    </select>
+    <div class="pill-tabs" id="req-status-tabs" role="tablist" aria-label="Filter requests by status">
+      <button type="button" class="pill-tab active" data-req-status="all">All</button>
+      <button type="button" class="pill-tab" data-req-status="pending">Pending</button>
+      <button type="button" class="pill-tab" data-req-status="processing">Processing</button>
+      <button type="button" class="pill-tab" data-req-status="available">Available</button>
+      <button type="button" class="pill-tab" data-req-status="declined">Declined</button>
+    </div>
+    <input class="input" id="req-search" type="search" placeholder="Filter by title or user..." style="width:220px">
   </div>
-  <button class="btn btn-primary" id="btn-open-new-req">+ New Request</button>
+  <button type="button" class="btn btn-primary" id="btn-open-new-req">+ New Request</button>
 </div>
 
 <div class="panel" id="requests-container">
@@ -47,14 +48,14 @@
           <input class="input" id="r-year" type="number" placeholder="2016">
         </div>
       </div>
-      <div class="field">
+      <div class="field" style="margin-bottom:0">
         <label for="r-notes">Notes</label>
         <input class="input" id="r-notes" placeholder="Prefer 1080p or 4K">
       </div>
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-secondary" onclick="document.getElementById('new-req-dialog').close()">Cancel</button>
-      <button type="submit" class="btn btn-primary">Submit Request</button>
+      <button type="submit" class="btn btn-primary" id="r-submit-btn">Submit Request</button>
     </div>
   </form>
 </dialog>
@@ -63,36 +64,79 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, esc, statusBadge } = window.Rentarr;
+  const { api, toast, confirm, relativeTime, esc, statusBadge, emptyState, refreshNavBadges } = window.Rentarr;
   let allReqs = [];
+  let statusFilter = "all";
 
   async function loadRequests() {
-    allReqs = await api("/api/requests");
-    renderRequests();
+    try {
+      allReqs = await api("/api/requests");
+      renderTabs();
+      renderRequests();
+      refreshNavBadges();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  }
+
+  function renderTabs() {
+    const counts = { all: allReqs.length, pending: 0, processing: 0, available: 0, declined: 0 };
+    for (const r of allReqs) {
+      if (counts[r.status] !== undefined) counts[r.status] += 1;
+    }
+    const labels = {
+      all: "All",
+      pending: "Pending",
+      processing: "Processing",
+      available: "Available",
+      declined: "Declined",
+    };
+    document.querySelectorAll("[data-req-status]").forEach(btn => {
+      const key = btn.dataset.reqStatus;
+      btn.classList.toggle("active", key === statusFilter);
+      btn.textContent = `${labels[key]} (${counts[key] ?? 0})`;
+    });
   }
 
   function renderRequests() {
-    const f = document.getElementById("req-status-filter").value;
-    const rows = allReqs.filter(r => f === "all" || r.status === f);
+    const q = document.getElementById("req-search").value.trim().toLowerCase();
+    const rows = allReqs.filter(r => {
+      if (statusFilter !== "all" && r.status !== statusFilter) return false;
+      if (q && !r.title.toLowerCase().includes(q) && !(r.requested_by || "").toLowerCase().includes(q)) return false;
+      return true;
+    });
+
     const el = document.getElementById("requests-container");
     if (!rows.length) {
-      el.innerHTML = `<div class="empty-state"><h3>No requests found</h3><p>Submit a request from <a href="/discover" style="color:var(--accent)">Discover</a> or create one directly.</p></div>`;
+      el.innerHTML = emptyState({
+        title: "No requests match",
+        description: `Browse <a href="/discover" class="inline-link">Discover</a> to request movies or TV shows, or submit one directly.`,
+        actionHtml: `<a href="/discover" class="btn btn-primary btn-sm">Open Discover</a>`,
+      });
       return;
     }
 
     el.innerHTML = `<div class="table-wrap"><table>
-      <thead><tr><th>Title</th><th>Type</th><th>Requested By</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Media</th><th>Type</th><th>Requested By</th><th>Status</th><th>Requested</th><th>Actions</th></tr></thead>
       <tbody>
         ${rows.map(r => `
           <tr>
-            <td><strong>${esc(r.title)}</strong> <span class="dim tabular">${r.year || ""}</span></td>
-            <td class="muted">${esc(r.media_type)}</td>
+            <td>
+              <div style="display:flex;align-items:center;gap:10px">
+                ${r.poster_url ? `<img class="thumb-sm" src="${esc(r.poster_url)}" alt="">` : ""}
+                <div>
+                  <div><strong>${esc(r.title)}</strong> <span class="dim tabular">${r.year || ""}</span></div>
+                  ${r.notes ? `<div class="dim" style="font-size:12px">${esc(r.notes)}</div>` : ""}
+                </div>
+              </div>
+            </td>
+            <td><span class="badge badge-neutral">${r.media_type === "movie" ? "Movie" : "TV Series"}</span></td>
             <td class="muted">${esc(r.requested_by)}</td>
             <td>${statusBadge(r.status)}</td>
-            <td class="dim tabular">${new Date(r.created_at).toLocaleDateString()}</td>
+            <td class="dim tabular" title="${esc(new Date(r.created_at).toLocaleString())}">${relativeTime(r.created_at)}</td>
             <td class="btn-row">
-              ${r.status === "pending" ? `<button class="btn btn-primary btn-sm" data-req-act="approve" data-id="${r.id}">Approve</button><button class="btn btn-danger btn-sm" data-req-act="decline" data-id="${r.id}">Decline</button>` : ""}
-              <button class="btn btn-ghost btn-sm" data-req-del="${r.id}">Remove</button>
+              ${r.status === "pending" ? `<button type="button" class="btn btn-primary btn-sm" data-req-act="approve" data-id="${r.id}">Approve</button><button type="button" class="btn btn-danger btn-sm" data-req-act="decline" data-id="${r.id}">Decline</button>` : ""}
+              <button type="button" class="btn btn-ghost btn-sm" data-req-del="${r.id}" data-req-title="${esc(r.title)}">Remove</button>
             </td>
           </tr>
         `).join("")}
@@ -100,46 +144,80 @@
     </table></div>`;
   }
 
-  document.getElementById("req-status-filter").addEventListener("change", renderRequests);
+  document.querySelectorAll("[data-req-status]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      statusFilter = btn.dataset.reqStatus;
+      renderTabs();
+      renderRequests();
+    });
+  });
+
+  document.getElementById("req-search").addEventListener("input", renderRequests);
+
   document.getElementById("btn-open-new-req").addEventListener("click", () => {
     document.getElementById("new-req-dialog").showModal();
   });
 
   document.getElementById("new-req-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const y = document.getElementById("r-year").value.trim();
-    const res = await api("/api/requests", {
-      method: "POST",
-      body: JSON.stringify({
-        media_type: document.getElementById("r-type").value,
-        title: document.getElementById("r-title").value.trim(),
-        year: y ? Number(y) : null,
-        requested_by: document.getElementById("r-by").value.trim() || "admin",
-        notes: document.getElementById("r-notes").value.trim(),
-      }),
-    });
-    document.getElementById("new-req-dialog").close();
-    e.target.reset();
-    toast(`Request created (${res.status})`);
-    loadRequests();
+    const btn = document.getElementById("r-submit-btn");
+    btn.disabled = true;
+    try {
+      const y = document.getElementById("r-year").value.trim();
+      const res = await api("/api/requests", {
+        method: "POST",
+        body: JSON.stringify({
+          media_type: document.getElementById("r-type").value,
+          title: document.getElementById("r-title").value.trim(),
+          year: y ? Number(y) : null,
+          requested_by: document.getElementById("r-by").value.trim() || "household",
+          notes: document.getElementById("r-notes").value.trim(),
+        }),
+      });
+      document.getElementById("new-req-dialog").close();
+      e.target.reset();
+      document.getElementById("r-by").value = "household";
+      toast(`Request created (${res.status})`);
+      loadRequests();
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
   });
 
   document.addEventListener("click", async (e) => {
     const act = e.target.closest("[data-req-act]");
     if (act) {
-      await api(`/api/requests/${act.dataset.id}/action`, {
-        method: "POST",
-        body: JSON.stringify({ action: act.dataset.reqAct }),
-      });
-      toast(`Request ${act.dataset.reqAct}d`);
-      loadRequests();
+      act.disabled = true;
+      try {
+        await api(`/api/requests/${act.dataset.id}/action`, {
+          method: "POST",
+          body: JSON.stringify({ action: act.dataset.reqAct }),
+        });
+        toast(`Request ${act.dataset.reqAct}d`);
+        loadRequests();
+      } catch (err) {
+        toast(err.message, "error");
+        act.disabled = false;
+      }
       return;
     }
     const del = e.target.closest("[data-req-del]");
     if (del) {
-      await api(`/api/requests/${del.dataset.reqDel}`, { method: "DELETE" });
-      toast("Request deleted");
-      loadRequests();
+      const ok = await confirm({
+        title: "Remove Request",
+        message: `Remove request for "${del.dataset.reqTitle}"?`,
+        confirmLabel: "Remove",
+      });
+      if (!ok) return;
+      try {
+        await api(`/api/requests/${del.dataset.reqDel}`, { method: "DELETE" });
+        toast("Request removed");
+        loadRequests();
+      } catch (err) {
+        toast(err.message, "error");
+      }
     }
   });
 

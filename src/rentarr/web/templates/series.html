@@ -3,17 +3,22 @@
 <div class="toolbar">
   <div class="toolbar-left">
     <div class="jf-tabs" role="tablist" aria-label="TV Series section">
-      <button type="button" class="jf-tab active" data-series-tab="all">All Series</button>
-      <button type="button" class="jf-tab" data-series-tab="watch">Live Watch</button>
+      <button type="button" class="jf-tab active" data-series-tab="all" id="tab-series-all">All Series</button>
+      <button type="button" class="jf-tab" data-series-tab="watch" id="tab-series-watch">Live Watch</button>
     </div>
-    <input class="input" id="series-filter" type="search" placeholder="Filter TV series..." style="width:220px">
+    <input class="input" id="series-filter" type="search" placeholder="Filter TV series..." style="width:210px">
+    <select class="select" id="series-sort" aria-label="Sort TV series" style="width:160px">
+      <option value="title">Sort: Title A–Z</option>
+      <option value="year_desc">Sort: Newest Year</option>
+      <option value="progress">Sort: Completion</option>
+    </select>
     <div class="jf-tabs" role="tablist" aria-label="View mode">
       <button type="button" class="jf-tab active" data-series-view="grid">Cards</button>
       <button type="button" class="jf-tab" data-series-view="table">Table</button>
     </div>
   </div>
   <div class="btn-row">
-    <button class="btn btn-primary" id="btn-open-add-series">+ Add Series</button>
+    <button type="button" class="btn btn-primary" id="btn-open-add-series">+ Add Series</button>
   </div>
 </div>
 
@@ -43,10 +48,24 @@
 <dialog class="modal" id="add-series-dialog">
   <form id="add-series-form">
     <div class="modal-header">
-      <h2 class="modal-title">Add TV Series</h2>
+      <div>
+        <h2 class="modal-title">Add TV Series</h2>
+        <div class="modal-sub">Search by show title to auto-fill metadata and load its episode list.</div>
+      </div>
       <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('add-series-dialog').close()">Close</button>
     </div>
     <div class="modal-body">
+      <div class="lookup-box">
+        <div class="field" style="margin-bottom:6px">
+          <label for="s-lookup-q">Quick Lookup (TMDB / TVMaze / IMDb)</label>
+          <div class="input-with-action">
+            <input class="input" id="s-lookup-q" placeholder="Search TV series, e.g. Severance">
+            <button type="button" class="btn btn-secondary" id="s-lookup-btn">Look Up</button>
+          </div>
+        </div>
+        <div class="lookup-results" id="s-lookup-results" hidden></div>
+      </div>
+
       <div class="form-grid-2">
         <div class="field">
           <label for="s-title">Title</label>
@@ -60,11 +79,11 @@
       <div class="form-grid-2">
         <div class="field">
           <label for="s-imdb">IMDb ID (auto-loads episodes &amp; poster)</label>
-          <input class="input" id="s-imdb" placeholder="tt11280740">
+          <input class="input mono" id="s-imdb" placeholder="tt11280740">
         </div>
         <div class="field">
           <label for="s-tmdb">TMDB ID (optional)</label>
-          <input class="input" id="s-tmdb" type="number" placeholder="95396">
+          <input class="input mono" id="s-tmdb" type="number" placeholder="95396">
         </div>
       </div>
       <div class="field">
@@ -82,7 +101,7 @@
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-secondary" onclick="document.getElementById('add-series-dialog').close()">Cancel</button>
-      <button type="submit" class="btn btn-primary">Add Series</button>
+      <button type="submit" class="btn btn-primary" id="s-save-btn">Add Series</button>
     </div>
   </form>
 </dialog>
@@ -91,12 +110,19 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, esc } = window.Rentarr;
+  const { api, toast, confirm, esc, emptyState, refreshNavBadges } = window.Rentarr;
   let allSeries = [];
   let viewMode = "grid";
   let seriesTab = new URLSearchParams(window.location.search).get("tab") === "watch" ? "watch" : "all";
+  let pickedSeries = null;
 
   function syncSeriesTabs() {
+    const playableCount = allSeries.filter(s => s.playable_count > 0).length;
+    const allBtn = document.getElementById("tab-series-all");
+    const watchBtn = document.getElementById("tab-series-watch");
+    if (allBtn) allBtn.textContent = allSeries.length ? `All Series (${allSeries.length})` : "All Series";
+    if (watchBtn) watchBtn.textContent = playableCount ? `Live Watch (${playableCount})` : "Live Watch";
+
     document.querySelectorAll("[data-series-tab]").forEach(b => {
       b.classList.toggle("active", b.dataset.seriesTab === seriesTab);
     });
@@ -123,52 +149,90 @@
   }
 
   async function openSeriesWatchDialog(seriesId) {
-    const detail = await api(`/api/series/${seriesId}`);
-    document.getElementById("ws-title").textContent = detail.title;
-    const eps = (detail.episodes || []).filter(ep => ep.playable || ep.has_file);
-    if (!eps.length) {
-      document.getElementById("ws-body").innerHTML = `<div class="empty-state"><h3>No playable episodes</h3><p>Download or import an episode to watch it here.</p></div>`;
-    } else {
-      document.getElementById("ws-body").innerHTML = `
-        <div class="table-wrap"><table>
-          <thead><tr><th>Episode</th><th>Title</th><th>Source</th><th></th></tr></thead>
-          <tbody>
-            ${eps.map(ep => {
-              const tag = `S${String(ep.season_number).padStart(2, "0")}E${String(ep.episode_number).padStart(2, "0")}`;
-              const streamUrl = ep.stream_url || `/api/episodes/${ep.id}/stream`;
-              return `
-                <tr>
-                  <td class="tabular muted">${tag}</td>
-                  <td>${esc(ep.title)}</td>
-                  <td>${ep.is_live_download && !ep.has_file ? '<span class="badge badge-info">Live Download</span>' : '<span class="badge badge-ok">Library</span>'}</td>
-                  <td><button class="btn btn-primary btn-sm" data-play-ep-url="${esc(streamUrl)}" data-play-ep-title="${esc(detail.title + ' · ' + tag)}" data-play-ep-sub="${esc(ep.title)}">Watch</button></td>
-                </tr>
-              `;
-            }).join("")}
-          </tbody>
-        </table></div>
-      `;
+    const dlg = document.getElementById("watch-series-dialog");
+    const body = document.getElementById("ws-body");
+    body.innerHTML = `<div class="skeleton-row"></div>`;
+    dlg.showModal();
+    try {
+      const detail = await api(`/api/series/${seriesId}`);
+      document.getElementById("ws-title").textContent = detail.title;
+      const eps = (detail.episodes || []).filter(ep => ep.playable || ep.has_file);
+      if (!eps.length) {
+        body.innerHTML = emptyState({
+          title: "No playable episodes",
+          description: "Download or import an episode to watch it here.",
+        });
+      } else {
+        body.innerHTML = `
+          <div class="table-wrap"><table>
+            <thead><tr><th>Episode</th><th>Title</th><th>Source</th><th></th></tr></thead>
+            <tbody>
+              ${eps.map(ep => {
+                const tag = `S${String(ep.season_number).padStart(2, "0")}E${String(ep.episode_number).padStart(2, "0")}`;
+                const streamUrl = ep.stream_url || `/api/episodes/${ep.id}/stream`;
+                return `
+                  <tr>
+                    <td class="tabular muted">${tag}</td>
+                    <td><strong>${esc(ep.title)}</strong></td>
+                    <td>${ep.is_live_download && !ep.has_file ? '<span class="badge badge-info">Live Download</span>' : '<span class="badge badge-ok">Library</span>'}</td>
+                    <td><button type="button" class="btn btn-primary btn-sm" data-play-ep-url="${esc(streamUrl)}" data-play-ep-title="${esc(detail.title + ' · ' + tag)}" data-play-ep-sub="${esc(ep.title)}">Watch</button></td>
+                  </tr>
+                `;
+              }).join("")}
+            </tbody>
+          </table></div>
+        `;
+      }
+    } catch (err) {
+      body.innerHTML = `<p class="muted">${esc(err.message)}</p>`;
     }
-    document.getElementById("watch-series-dialog").showModal();
   }
 
   async function loadSeries() {
-    allSeries = await api("/api/series");
-    renderSeries();
+    try {
+      allSeries = await api("/api/series");
+      syncSeriesTabs();
+      renderSeries();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  }
+
+  function sortedSeries(rows) {
+    const sortBy = document.getElementById("series-sort").value;
+    const copy = [...rows];
+    if (sortBy === "year_desc") {
+      copy.sort((a, b) => (b.year || 0) - (a.year || 0) || a.title.localeCompare(b.title));
+    } else if (sortBy === "progress") {
+      const pct = s => (s.episode_count ? s.episode_file_count / s.episode_count : 0);
+      copy.sort((a, b) => pct(b) - pct(a) || a.title.localeCompare(b.title));
+    } else {
+      copy.sort((a, b) => a.title.localeCompare(b.title));
+    }
+    return copy;
   }
 
   function renderSeries() {
     const q = document.getElementById("series-filter").value.toLowerCase();
-    const rows = allSeries.filter(s => {
+    const rows = sortedSeries(allSeries.filter(s => {
       if (q && !s.title.toLowerCase().includes(q)) return false;
       if (seriesTab === "watch" && !(s.playable_count > 0)) return false;
       return true;
-    });
+    }));
+
     const el = document.getElementById("series-container");
     if (!rows.length) {
-      el.innerHTML = seriesTab === "watch"
-        ? `<div class="panel empty-state"><h3>No playable TV series yet</h3><p>Download or import episodes to stream them live or from your library here.</p></div>`
-        : `<div class="panel empty-state"><h3>No TV series in library</h3><p>Add a show manually or search <a href="/discover" style="color:var(--accent)">Discover</a> to import IMDb metadata and episodes.</p></div>`;
+      el.innerHTML = `<div class="panel">${seriesTab === "watch"
+        ? emptyState({
+            title: "No playable TV series yet",
+            description: "Download or import episodes to stream them live or from your library here.",
+          })
+        : emptyState({
+            title: "No TV series in library",
+            description: `Add a show using Quick Lookup or browse <a href="/discover" class="inline-link">Discover</a> to import episodes and posters.`,
+            actionHtml: `<div class="btn-row" style="justify-content:center"><button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('btn-open-add-series').click()">+ Add Series</button><a href="/discover" class="btn btn-secondary btn-sm">Open Discover</a></div>`,
+          })
+      }</div>`;
       return;
     }
 
@@ -181,21 +245,21 @@
             const playable = s.playable_count > 0;
             return `
               <tr>
-                <td><a href="/series/${s.id}" style="color:var(--accent);font-weight:600">${esc(s.title)}</a></td>
+                <td><a href="/series/${s.id}" class="inline-link">${esc(s.title)}</a></td>
                 <td class="tabular muted">${s.year || "—"}</td>
                 <td class="muted">${esc(s.network || "—")}</td>
                 <td class="btn-row">
                   <span class="badge ${s.monitored ? 'badge-ok' : 'badge-neutral'}">${s.monitored ? "Monitored" : "Paused"}</span>
                   ${s.live_download_count > 0 ? `<span class="badge badge-info">${s.live_download_count} live</span>` : ""}
                 </td>
-                <td style="min-width:150px">
+                <td style="min-width:155px">
                   <div class="progress-track"><div class="progress-fill ${pct === 100 && s.episode_count > 0 ? 'done' : ''}" style="width:${pct}%"></div></div>
                   <span class="dim tabular" style="font-size:11.5px">${s.episode_file_count} / ${s.episode_count} files${playable ? ` · ${s.playable_count} playable` : ""}</span>
                 </td>
                 <td class="btn-row">
-                  ${playable ? `<button class="btn btn-primary btn-sm" data-open-ws="${s.id}">Watch</button>` : ""}
+                  ${playable ? `<button type="button" class="btn btn-primary btn-sm" data-open-ws="${s.id}">Watch</button>` : ""}
                   <a href="/series/${s.id}" class="btn btn-secondary btn-sm">Episodes</a>
-                  <button class="btn btn-danger btn-sm" data-del-series="${s.id}">Delete</button>
+                  <button type="button" class="btn btn-danger btn-sm" data-del-series="${s.id}" data-series-title="${esc(s.title)}">Delete</button>
                 </td>
               </tr>
             `;
@@ -236,11 +300,11 @@
             </div>
             <div class="tile-body">
               <h3 class="tile-title"><a href="/series/${s.id}">${esc(s.title)}</a></h3>
-              <div class="tile-meta">${s.year || "TV Series"}${s.network ? ` · ${esc(s.network)}` : ""}${s.imdb_id ? ` · ${esc(s.imdb_id)}` : ""}</div>
+              <div class="tile-meta">${s.year || "TV Series"}${s.network ? ` · ${esc(s.network)}` : ""}</div>
               <div class="tile-actions">
-                ${playable ? `<button class="btn btn-primary btn-sm" data-open-ws="${s.id}">Watch</button>` : ""}
+                ${playable ? `<button type="button" class="btn btn-primary btn-sm" data-open-ws="${s.id}">Watch</button>` : ""}
                 <a href="/series/${s.id}" class="btn ${playable ? 'btn-secondary' : 'btn-primary'} btn-sm">Episodes</a>
-                <button class="btn btn-danger btn-sm" data-del-series="${s.id}">Delete</button>
+                <button type="button" class="btn btn-danger btn-sm" data-del-series="${s.id}" data-series-title="${esc(s.title)}">Delete</button>
               </div>
             </div>
           </article>
@@ -248,6 +312,61 @@
       }).join("")}
     </div>`;
   }
+
+  async function runLookup() {
+    const q = document.getElementById("s-lookup-q").value.trim();
+    if (!q) return;
+    const btn = document.getElementById("s-lookup-btn");
+    const box = document.getElementById("s-lookup-results");
+    btn.disabled = true;
+    btn.textContent = "Searching...";
+    box.hidden = false;
+    box.innerHTML = `<div class="skeleton-row"></div>`;
+    try {
+      const data = await api(`/api/discover/search?q=${encodeURIComponent(q)}&media_type=series`);
+      const items = (data.results || []).slice(0, 6);
+      if (!items.length) {
+        box.innerHTML = `<div class="dim" style="font-size:12.5px">No matches found. You can enter details manually below.</div>`;
+        return;
+      }
+      box.innerHTML = items.map((it, i) => `
+        <button type="button" class="lookup-item" data-pick-series="${i}">
+          ${it.poster_url ? `<img class="lookup-thumb" src="${esc(it.poster_url)}" alt="">` : `<div class="lookup-thumb"></div>`}
+          <div style="min-width:0;flex:1">
+            <div><strong>${esc(it.title)}</strong> <span class="dim tabular">${it.year || ""}</span> ${it.network ? `<span class="badge badge-neutral">${esc(it.network)}</span>` : ""}</div>
+            <div class="dim" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(it.overview || "Click to auto-fill")}</div>
+          </div>
+        </button>
+      `).join("");
+      box.querySelectorAll("[data-pick-series]").forEach(el => {
+        el.addEventListener("click", () => {
+          const it = items[Number(el.dataset.pickSeries)];
+          pickedSeries = it;
+          document.getElementById("s-title").value = it.title || "";
+          document.getElementById("s-year").value = it.year || "";
+          document.getElementById("s-imdb").value = it.imdb_id || "";
+          document.getElementById("s-tmdb").value = it.tmdb_id || "";
+          document.getElementById("s-network").value = it.network || "";
+          document.getElementById("s-overview").value = it.overview || "";
+          box.hidden = true;
+          toast(`Auto-filled "${it.title}"`);
+        });
+      });
+    } catch (err) {
+      box.innerHTML = `<div class="dim" style="font-size:12.5px">${esc(err.message)}</div>`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Look Up";
+    }
+  }
+
+  document.getElementById("s-lookup-btn").addEventListener("click", runLookup);
+  document.getElementById("s-lookup-q").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      runLookup();
+    }
+  });
 
   document.querySelectorAll("[data-series-tab]").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -278,7 +397,7 @@
     }
   });
 
-  document.addEventListener("click", (e) => {
+  document.addEventListener("click", async (e) => {
     const playEl = e.target.closest("[data-play-ep-url]");
     if (playEl) {
       document.getElementById("watch-series-dialog").close();
@@ -291,6 +410,25 @@
       openSeriesWatchDialog(Number(wsEl.dataset.openWs));
       return;
     }
+    const del = e.target.closest("[data-del-series]");
+    if (del) {
+      e.stopPropagation();
+      const ok = await confirm({
+        title: "Delete TV Series",
+        message: `Remove "${del.dataset.seriesTitle || "this series"}" and its episode records from Rentarr? Files on disk will not be deleted.`,
+        confirmLabel: "Delete Series",
+      });
+      if (!ok) return;
+      try {
+        await api(`/api/series/${del.dataset.delSeries}`, { method: "DELETE" });
+        toast("Series removed");
+        refreshNavBadges();
+        loadSeries();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+      return;
+    }
     const card = e.target.closest("[data-series-href]");
     if (card && !e.target.closest("button") && !e.target.closest("a")) {
       window.location.href = card.dataset.seriesHref;
@@ -298,12 +436,17 @@
   });
 
   document.getElementById("series-filter").addEventListener("input", renderSeries);
+  document.getElementById("series-sort").addEventListener("change", renderSeries);
   document.getElementById("btn-open-add-series").addEventListener("click", () => {
+    pickedSeries = null;
+    document.getElementById("s-lookup-results").hidden = true;
     document.getElementById("add-series-dialog").showModal();
   });
 
   document.getElementById("add-series-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const saveBtn = document.getElementById("s-save-btn");
+    saveBtn.disabled = true;
     try {
       const tmdbVal = document.getElementById("s-tmdb").value.trim();
       const imdbVal = document.getElementById("s-imdb").value.trim();
@@ -314,28 +457,27 @@
           title: document.getElementById("s-title").value.trim(),
           year: yearVal ? Number(yearVal) : null,
           tmdb_id: tmdbVal ? Number(tmdbVal) : null,
+          tvdb_id: pickedSeries?.tvdb_id || null,
           imdb_id: imdbVal || null,
           network: document.getElementById("s-network").value.trim() || null,
           overview: document.getElementById("s-overview").value.trim(),
+          poster_url: pickedSeries?.poster_url || null,
+          backdrop_url: pickedSeries?.backdrop_url || null,
+          genres: pickedSeries?.genres || [],
           monitored: document.getElementById("s-monitored").checked,
           season_folder: document.getElementById("s-season-folder").checked,
         }),
       });
       document.getElementById("add-series-dialog").close();
       e.target.reset();
-      toast("Series added");
+      pickedSeries = null;
+      toast("Series added to library");
+      refreshNavBadges();
       loadSeries();
     } catch (err) {
       toast(err.message, "error");
-    }
-  });
-
-  document.addEventListener("click", async (e) => {
-    const del = e.target.closest("[data-del-series]");
-    if (del) {
-      await api(`/api/series/${del.dataset.delSeries}`, { method: "DELETE" });
-      toast("Series removed");
-      loadSeries();
+    } finally {
+      saveBtn.disabled = false;
     }
   });
 

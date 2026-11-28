@@ -1,8 +1,21 @@
 {% extends "base.html" %}
 {% block content %}
+<div class="notice warn" id="subs-key-notice" hidden>
+  <div class="notice-main">
+    <div>
+      <strong>OpenSubtitles API key not configured.</strong>
+      <span class="muted">Sidecar subtitle files on disk are still detected automatically, but downloading new subtitles requires an API key.</span>
+    </div>
+  </div>
+  <a href="/settings" class="btn btn-secondary btn-sm">Open Settings</a>
+</div>
+
 <div class="toolbar">
-  <div class="muted">Tracks downloaded movies and episodes missing languages from their assigned Subtitle Profile.</div>
-  <button class="btn btn-secondary btn-sm" id="btn-sub-sync">Run Subtitle Sync</button>
+  <div class="toolbar-left">
+    <input class="input" id="subs-filter" type="search" placeholder="Filter missing subtitles by title..." style="width:260px">
+    <span class="muted" id="subs-summary"></span>
+  </div>
+  <button type="button" class="btn btn-primary btn-sm" id="btn-sub-sync">Run Subtitle Sync</button>
 </div>
 
 <div class="panel" id="subs-container">
@@ -13,13 +26,41 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, esc } = window.Rentarr;
+  const { api, toast, esc, emptyState, refreshNavBadges } = window.Rentarr;
+  let allMissing = [];
 
   async function loadMissing() {
-    const rows = await api("/api/subtitles/missing");
+    try {
+      const [rows, status] = await Promise.all([
+        api("/api/subtitles/missing"),
+        api("/api/system/status").catch(() => null),
+      ]);
+      allMissing = rows;
+      if (status && status.integrations) {
+        document.getElementById("subs-key-notice").hidden = Boolean(status.integrations.opensubtitles_configured);
+      }
+      renderMissing();
+      refreshNavBadges();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  }
+
+  function renderMissing() {
+    const q = document.getElementById("subs-filter").value.trim().toLowerCase();
+    const rows = allMissing.filter(r => !q || (r.title || "").toLowerCase().includes(q));
+    document.getElementById("subs-summary").textContent = allMissing.length
+      ? `${rows.length} of ${allMissing.length} item(s) missing subtitles`
+      : "";
+
     const el = document.getElementById("subs-container");
     if (!rows.length) {
-      el.innerHTML = `<div class="empty-state"><h3>No missing subtitles</h3><p>All imported media files have matching sidecar subtitles for their configured language profiles.</p></div>`;
+      el.innerHTML = emptyState({
+        title: allMissing.length ? "No items match your filter" : "All subtitles accounted for",
+        description: allMissing.length
+          ? "Clear the search filter to view all items missing subtitles."
+          : "All imported media files have matching sidecar subtitles for their configured language profiles.",
+      });
       return;
     }
 
@@ -29,11 +70,11 @@
         ${rows.map(r => `
           <tr>
             <td><strong>${esc(r.title)}</strong></td>
-            <td class="muted">${esc(r.media_type)}</td>
+            <td><span class="badge badge-neutral">${esc(r.media_type)}</span></td>
             <td>${(r.found_languages || []).map(l => `<span class="badge badge-ok">${esc(l)}</span>`).join(" ") || '<span class="dim">None</span>'}</td>
             <td>${r.missing_languages.map(l => `<span class="badge badge-warn">${esc(l)}</span>`).join(" ")}</td>
             <td class="btn-row">
-              ${r.missing_languages.map(l => `<button class="btn btn-primary btn-sm" data-dl-sub data-type="${r.media_type}" data-id="${r.media_id}" data-lang="${esc(l)}">Fetch ${esc(l)}</button>`).join("")}
+              ${r.missing_languages.map(l => `<button type="button" class="btn btn-primary btn-sm" data-dl-sub data-type="${r.media_type}" data-id="${r.media_id}" data-lang="${esc(l)}">Fetch ${esc(l)}</button>`).join("")}
             </td>
           </tr>
         `).join("")}
@@ -41,16 +82,31 @@
     </table></div>`;
   }
 
-  document.getElementById("btn-sub-sync").addEventListener("click", async () => {
-    const res = await api("/api/system/tasks/subtitle_sync/run", { method: "POST" });
-    toast(`Subtitle sync: downloaded ${res.result.downloaded}`);
-    loadMissing();
+  document.getElementById("subs-filter").addEventListener("input", renderMissing);
+
+  document.getElementById("btn-sub-sync").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const orig = btn.textContent;
+    btn.textContent = "Syncing...";
+    try {
+      const res = await api("/api/system/tasks/subtitle_sync/run", { method: "POST" });
+      toast(`Subtitle sync complete: downloaded ${res.result.downloaded}`);
+      loadMissing();
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
   });
 
   document.addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-dl-sub]");
     if (!btn) return;
     btn.disabled = true;
+    const orig = btn.textContent;
+    btn.textContent = "Fetching...";
     try {
       const res = await api("/api/subtitles/download", {
         method: "POST",
@@ -64,8 +120,8 @@
       loadMissing();
     } catch (err) {
       toast(err.message, "error");
-    } finally {
       btn.disabled = false;
+      btn.textContent = orig;
     }
   });
 

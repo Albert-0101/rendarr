@@ -1,16 +1,29 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="section-head">
-  <h2 class="section-title">Download Queue</h2>
-  <button class="btn btn-secondary btn-sm" id="btn-sync-now">Sync Clients Now</button>
+<section class="metrics-strip" id="dl-metrics" style="margin-bottom:18px">
+  <div class="metric-cell"><div class="skeleton-row"></div></div>
+  <div class="metric-cell"><div class="skeleton-row"></div></div>
+  <div class="metric-cell"><div class="skeleton-row"></div></div>
+  <div class="metric-cell"><div class="skeleton-row"></div></div>
+</section>
+
+<div class="section-head" style="margin-top:0">
+  <div>
+    <h2 class="section-title">Download Queue</h2>
+    <p class="section-sub">Auto-refreshes every 4 seconds while downloads are active.</p>
+  </div>
+  <button type="button" class="btn btn-secondary btn-sm" id="btn-sync-now">Sync Clients Now</button>
 </div>
 <div class="panel" id="queue-container" style="margin-bottom:24px">
   <div class="panel-pad"><div class="skeleton-row"></div></div>
 </div>
 
 <div class="section-head">
-  <h2 class="section-title">Download Clients (Built-in / qBittorrent / Transmission)</h2>
-  <button class="btn btn-primary btn-sm" id="btn-open-add-dc">+ Add Client</button>
+  <div>
+    <h2 class="section-title">Download Clients</h2>
+    <p class="section-sub">Built-in torrent engine, qBittorrent WebUI, or Transmission JSON-RPC.</p>
+  </div>
+  <button type="button" class="btn btn-primary btn-sm" id="btn-open-add-dc">+ Add Client</button>
 </div>
 <div class="panel" id="clients-container">
   <div class="panel-pad"><div class="skeleton-row"></div></div>
@@ -58,22 +71,24 @@
             <input class="input" id="dc-pass" type="password">
           </div>
         </div>
+        <div class="field">
+          <label class="checkbox-row"><input type="checkbox" id="dc-ssl"> Use HTTPS / SSL</label>
+        </div>
       </div>
       <div class="form-grid-2">
-        <div class="field">
+        <div class="field" style="margin-bottom:0">
           <label for="dc-cat-m">Movies Category</label>
           <input class="input" id="dc-cat-m" value="rentarr-movies">
         </div>
-        <div class="field">
+        <div class="field" style="margin-bottom:0">
           <label for="dc-cat-t">TV Category</label>
           <input class="input" id="dc-cat-t" value="rentarr-tv">
         </div>
       </div>
-      <label class="checkbox-row"><input type="checkbox" id="dc-ssl"> Use HTTPS / SSL</label>
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-secondary" onclick="document.getElementById('add-dc-dialog').close()">Cancel</button>
-      <button type="submit" class="btn btn-primary">Save Client</button>
+      <button type="submit" class="btn btn-primary" id="dc-save-btn">Save Client</button>
     </div>
   </form>
 </dialog>
@@ -82,7 +97,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, formatBytes, formatSpeed, formatEta, esc, statusBadge } = window.Rentarr;
+  const { api, toast, confirm, formatBytes, formatSpeed, formatEta, esc, statusBadge, emptyState, refreshNavBadges } = window.Rentarr;
 
   let pollTimer = null;
 
@@ -105,59 +120,99 @@
   }
 
   async function loadAll() {
-    const [queue, clients] = await Promise.all([api("/api/queue"), api("/api/download-clients")]);
-    schedulePoll(queue);
+    try {
+      const [queue, clients] = await Promise.all([api("/api/queue"), api("/api/download-clients")]);
+      schedulePoll(queue);
+      refreshNavBadges();
 
-    const qEl = document.getElementById("queue-container");
-    if (!queue.length) {
-      qEl.innerHTML = `<div class="empty-state"><h3>Download queue is empty</h3><p>Grab a release from Indexers or approve a request to queue downloads here.</p></div>`;
-    } else {
-      qEl.innerHTML = `<div class="table-wrap"><table>
-        <thead><tr><th>Release</th><th>Type</th><th>Status</th><th>Progress</th><th>Speed</th><th>ETA</th><th>Size</th><th></th></tr></thead>
-        <tbody>
-          ${queue.map(q => `
-            <tr>
-              <td>
-                <div>${esc(q.title)}</div>
-                ${q.error_message ? `<div class="dim" style="font-size:11.5px;color:#f48787">${esc(q.error_message)}</div>` : ""}
-              </td>
-              <td class="muted">${esc(q.media_type)}</td>
-              <td>${statusBadge(q.status)}</td>
-              <td style="min-width:120px">
-                <div class="progress-track"><div class="progress-fill ${q.progress >= 100 ? 'done' : ''}" style="width:${q.progress}%"></div></div>
-                <span class="dim tabular" style="font-size:11px">${q.progress}%</span>
-              </td>
-              <td class="tabular muted">${formatSpeed(q.download_speed)}</td>
-              <td class="tabular muted">${formatEta(q.eta_seconds)}</td>
-              <td class="tabular muted">${formatBytes(q.size_bytes)}</td>
-              <td><button class="btn btn-danger btn-sm" data-del-q="${q.id}">Remove</button></td>
-            </tr>
-          `).join("")}
-        </tbody>
-      </table></div>`;
-    }
+      const active = queue.filter(q => q.status === "queued" || q.status === "downloading" || q.status === "paused");
+      const completed = queue.filter(q => q.status === "completed" || q.status === "imported");
+      const totalSpeed = active.reduce((sum, q) => sum + (q.download_speed || 0), 0);
 
-    const cEl = document.getElementById("clients-container");
-    if (!clients.length) {
-      cEl.innerHTML = `<div class="empty-state"><h3>No download clients configured</h3><p>Connect qBittorrent or Transmission so Rentarr can send grabs and import completed files.</p></div>`;
-    } else {
-      cEl.innerHTML = `<div class="table-wrap"><table>
-        <thead><tr><th>Name</th><th>Type</th><th>Endpoint</th><th>Categories</th><th>Actions</th></tr></thead>
-        <tbody>
-          ${clients.map(c => `
-            <tr>
-              <td><strong>${esc(c.name)}</strong></td>
-              <td><span class="badge badge-neutral">${esc(c.client_type)}</span></td>
-              <td class="mono muted">${c.client_type === "builtin" ? "Built-in (local)" : `${c.use_ssl ? "https" : "http"}://${esc(c.host)}:${c.port}`}</td>
-              <td class="muted">${esc(c.category_movies)} / ${esc(c.category_tv)}</td>
-              <td class="btn-row">
-                <button class="btn btn-secondary btn-sm" data-test-dc="${c.id}">Test</button>
-                <button class="btn btn-danger btn-sm" data-del-dc="${c.id}">Delete</button>
-              </td>
-            </tr>
-          `).join("")}
-        </tbody>
-      </table></div>`;
+      document.getElementById("dl-metrics").innerHTML = `
+        <div class="metric-cell">
+          <div class="metric-label">Active Queue</div>
+          <div class="metric-value tabular">${active.length}</div>
+          <div class="metric-sub">Queued or downloading</div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-label">Total Speed</div>
+          <div class="metric-value tabular">${formatSpeed(totalSpeed)}</div>
+          <div class="metric-sub">Combined throughput</div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-label">Completed / Imported</div>
+          <div class="metric-value tabular">${completed.length}</div>
+          <div class="metric-sub">Out of ${queue.length} item(s)</div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-label">Download Clients</div>
+          <div class="metric-value tabular">${clients.filter(c => c.enabled).length}</div>
+          <div class="metric-sub">${clients.length} configured</div>
+        </div>
+      `;
+
+      const qEl = document.getElementById("queue-container");
+      if (!queue.length) {
+        qEl.innerHTML = emptyState({
+          title: "Download queue is empty",
+          description: `Grab a release from <a href="/indexers" class="inline-link">Indexers</a> or approve a request to queue downloads here.`,
+          actionHtml: `<a href="/indexers" class="btn btn-primary btn-sm">Search Indexers</a>`,
+        });
+      } else {
+        qEl.innerHTML = `<div class="table-wrap"><table>
+          <thead><tr><th>Release</th><th>Type</th><th>Status</th><th>Progress</th><th>Speed</th><th>ETA</th><th>Size</th><th></th></tr></thead>
+          <tbody>
+            ${queue.map(q => `
+              <tr>
+                <td>
+                  <div><strong>${esc(q.title)}</strong></div>
+                  ${q.error_message ? `<div style="font-size:12px;color:var(--danger-text)">${esc(q.error_message)}</div>` : ""}
+                </td>
+                <td><span class="badge badge-neutral">${esc(q.media_type)}</span></td>
+                <td>${statusBadge(q.status)}</td>
+                <td style="min-width:125px">
+                  <div class="progress-track"><div class="progress-fill ${q.progress >= 100 ? 'done' : ''}" style="width:${q.progress}%"></div></div>
+                  <span class="dim tabular" style="font-size:11.5px">${q.progress}%</span>
+                </td>
+                <td class="tabular muted">${formatSpeed(q.download_speed)}</td>
+                <td class="tabular muted">${formatEta(q.eta_seconds)}</td>
+                <td class="tabular muted">${formatBytes(q.size_bytes)}</td>
+                <td><button type="button" class="btn btn-danger btn-sm" data-del-q="${q.id}" data-q-title="${esc(q.title)}">Remove</button></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table></div>`;
+      }
+
+      const cEl = document.getElementById("clients-container");
+      if (!clients.length) {
+        cEl.innerHTML = emptyState({
+          title: "No download clients configured",
+          description: "Use the Built-in Torrent Downloader or connect qBittorrent / Transmission.",
+          actionHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('btn-open-add-dc').click()">+ Add Client</button>`,
+        });
+      } else {
+        cEl.innerHTML = `<div class="table-wrap"><table>
+          <thead><tr><th>Name</th><th>Type</th><th>Endpoint</th><th>Categories</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${clients.map(c => `
+              <tr>
+                <td><strong>${esc(c.name)}</strong></td>
+                <td><span class="badge badge-neutral">${esc(c.client_type)}</span></td>
+                <td class="mono muted">${c.client_type === "builtin" ? "Built-in (local)" : `${c.use_ssl ? "https" : "http"}://${esc(c.host)}:${c.port}`}</td>
+                <td class="muted">${esc(c.category_movies)} / ${esc(c.category_tv)}</td>
+                <td class="btn-row">
+                  <button type="button" class="btn btn-secondary btn-sm" data-test-dc="${c.id}">Test</button>
+                  <button type="button" class="btn btn-danger btn-sm" data-del-dc="${c.id}" data-dc-name="${esc(c.name)}">Delete</button>
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table></div>`;
+      }
+    } catch (err) {
+      toast(err.message, "error");
     }
   }
 
@@ -167,6 +222,9 @@
     const val = dcTypeEl.value;
     dcExtEl.hidden = val === "builtin";
     document.getElementById("dc-port").value = val === "transmission" ? "9091" : (val === "builtin" ? "6881" : "8080");
+    if (val === "builtin" && !document.getElementById("dc-name").value.trim()) {
+      document.getElementById("dc-name").value = "Built-in Torrent Downloader";
+    }
   };
   dcTypeEl.addEventListener("change", syncDcFields);
   syncDcFields();
@@ -175,14 +233,27 @@
     document.getElementById("add-dc-dialog").showModal();
   });
 
-  document.getElementById("btn-sync-now").addEventListener("click", async () => {
-    const res = await api("/api/queue/sync", { method: "POST" });
-    toast(`Synced ${res.synced} item(s), imported ${res.imported}`);
-    loadAll();
+  document.getElementById("btn-sync-now").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const orig = btn.textContent;
+    btn.textContent = "Syncing...";
+    try {
+      const res = await api("/api/queue/sync", { method: "POST" });
+      toast(`Synced ${res.synced} item(s), imported ${res.imported}`);
+      loadAll();
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
   });
 
   document.getElementById("add-dc-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const saveBtn = document.getElementById("dc-save-btn");
+    saveBtn.disabled = true;
     try {
       await api("/api/download-clients", {
         method: "POST",
@@ -205,32 +276,61 @@
       loadAll();
     } catch (err) {
       toast(err.message, "error");
+    } finally {
+      saveBtn.disabled = false;
     }
   });
 
   document.addEventListener("click", async (e) => {
     const testDc = e.target.closest("[data-test-dc]");
     if (testDc) {
+      testDc.disabled = true;
+      testDc.textContent = "Testing...";
       try {
         const res = await api(`/api/download-clients/${testDc.dataset.testDc}/test`, { method: "POST" });
         toast(`Connected (${res.client_type} v${res.version})`);
       } catch (err) {
         toast(err.message, "error");
+      } finally {
+        testDc.disabled = false;
+        testDc.textContent = "Test";
       }
       return;
     }
+
     const delDc = e.target.closest("[data-del-dc]");
     if (delDc) {
-      await api(`/api/download-clients/${delDc.dataset.delDc}`, { method: "DELETE" });
-      toast("Client removed");
-      loadAll();
+      const ok = await confirm({
+        title: "Delete Download Client",
+        message: `Remove download client "${delDc.dataset.dcName}"?`,
+        confirmLabel: "Delete Client",
+      });
+      if (!ok) return;
+      try {
+        await api(`/api/download-clients/${delDc.dataset.delDc}`, { method: "DELETE" });
+        toast("Client removed");
+        loadAll();
+      } catch (err) {
+        toast(err.message, "error");
+      }
       return;
     }
+
     const delQ = e.target.closest("[data-del-q]");
     if (delQ) {
-      await api(`/api/queue/${delQ.dataset.delQ}`, { method: "DELETE" });
-      toast("Queue item removed");
-      loadAll();
+      const ok = await confirm({
+        title: "Remove Queue Item",
+        message: `Remove "${delQ.dataset.qTitle}" from the download queue?`,
+        confirmLabel: "Remove Item",
+      });
+      if (!ok) return;
+      try {
+        await api(`/api/queue/${delQ.dataset.delQ}`, { method: "DELETE" });
+        toast("Queue item removed");
+        loadAll();
+      } catch (err) {
+        toast(err.message, "error");
+      }
     }
   });
 

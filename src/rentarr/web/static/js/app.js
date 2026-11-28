@@ -17,7 +17,7 @@ window.Rentarr = (() => {
     node.className = `toast ${kind}`;
     node.textContent = message;
     toastStack().appendChild(node);
-    setTimeout(() => node.remove(), 3800);
+    setTimeout(() => node.remove(), 4000);
   }
 
   async function api(path, options = {}) {
@@ -39,6 +39,53 @@ window.Rentarr = (() => {
       throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
     }
     return data;
+  }
+
+  function confirm({
+    title = "Confirm Action",
+    message = "Are you sure you want to continue?",
+    confirmLabel = "Delete",
+    danger = true,
+  } = {}) {
+    return new Promise((resolve) => {
+      const dlg = document.getElementById("confirm-dialog");
+      if (!dlg || typeof dlg.showModal !== "function") {
+        resolve(window.confirm(message));
+        return;
+      }
+      const titleEl = document.getElementById("confirm-title");
+      const msgEl = document.getElementById("confirm-message");
+      const okBtn = document.getElementById("confirm-ok-btn");
+      const cancelBtn = document.getElementById("confirm-cancel-btn");
+      const closeBtn = document.getElementById("confirm-close-btn");
+
+      titleEl.textContent = title;
+      msgEl.textContent = message;
+      okBtn.textContent = confirmLabel;
+      okBtn.className = `btn ${danger ? "btn-danger" : "btn-primary"}`;
+
+      const cleanup = (result) => {
+        okBtn.removeEventListener("click", onOk);
+        cancelBtn.removeEventListener("click", onCancel);
+        closeBtn.removeEventListener("click", onCancel);
+        dlg.removeEventListener("cancel", onDialogCancel);
+        if (dlg.open) dlg.close();
+        resolve(result);
+      };
+
+      const onOk = () => cleanup(true);
+      const onCancel = () => cleanup(false);
+      const onDialogCancel = (e) => {
+        e.preventDefault();
+        cleanup(false);
+      };
+
+      okBtn.addEventListener("click", onOk);
+      cancelBtn.addEventListener("click", onCancel);
+      closeBtn.addEventListener("click", onCancel);
+      dlg.addEventListener("cancel", onDialogCancel);
+      dlg.showModal();
+    });
   }
 
   function formatBytes(bytes) {
@@ -65,6 +112,21 @@ window.Rentarr = (() => {
     if (m < 60) return `${m}m`;
     const h = Math.floor(m / 60);
     return `${h}h ${m % 60}m`;
+  }
+
+  function relativeTime(isoString) {
+    if (!isoString) return "Never";
+    const then = new Date(isoString).getTime();
+    if (Number.isNaN(then)) return String(isoString);
+    const diffSec = Math.round((Date.now() - then) / 1000);
+    if (Math.abs(diffSec) < 45) return "Just now";
+    const diffMin = Math.round(diffSec / 60);
+    if (Math.abs(diffMin) < 60) return diffMin > 0 ? `${diffMin}m ago` : `in ${-diffMin}m`;
+    const diffHr = Math.round(diffMin / 60);
+    if (Math.abs(diffHr) < 24) return diffHr > 0 ? `${diffHr}h ago` : `in ${-diffHr}h`;
+    const diffDay = Math.round(diffHr / 24);
+    if (Math.abs(diffDay) < 14) return diffDay > 0 ? `${diffDay}d ago` : `in ${-diffDay}d`;
+    return new Date(isoString).toLocaleDateString();
   }
 
   function esc(str) {
@@ -94,6 +156,73 @@ window.Rentarr = (() => {
     return `<span class="badge ${cls}">${esc(status)}</span>`;
   }
 
+  function starIcon(size = 12) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+  }
+
+  function emptyState({ title, description, actionHtml = "", iconSvg = "" }) {
+    const icon = iconSvg || `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><line x1="9" y1="10" x2="15" y2="10"/><line x1="9" y1="14" x2="13" y2="14"/></svg>`;
+    return `
+      <div class="empty-state">
+        <div class="empty-state-icon" aria-hidden="true">${icon}</div>
+        <h3>${esc(title)}</h3>
+        <p>${description}</p>
+        ${actionHtml}
+      </div>
+    `;
+  }
+
+  function applyTheme(theme) {
+    const next = theme === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("rentarr-theme", next);
+    } catch {}
+    const sun = document.getElementById("theme-icon-sun");
+    const moon = document.getElementById("theme-icon-moon");
+    if (sun && moon) {
+      sun.hidden = next !== "dark";
+      moon.hidden = next === "dark";
+    }
+    window.dispatchEvent(new CustomEvent("rentarr:theme-change", { detail: { theme: next } }));
+  }
+
+  function initTheme() {
+    const current = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+    applyTheme(current);
+    const btn = document.getElementById("theme-toggle-btn");
+    if (btn) {
+      btn.addEventListener("click", () => {
+        const now = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+        applyTheme(now);
+      });
+    }
+  }
+
+  async function refreshNavBadges() {
+    try {
+      const status = await api("/api/system/status");
+      const c = status.counts || {};
+      const setPill = (id, count) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (count > 0) {
+          el.textContent = count > 99 ? "99+" : String(count);
+          el.hidden = false;
+        } else {
+          el.hidden = true;
+        }
+      };
+      setPill("nav-badge-requests", c.requests_pending || 0);
+      setPill("nav-badge-downloads", c.queue_active || 0);
+      setPill("nav-badge-subtitles", c.missing_subtitles || 0);
+      const ver = document.getElementById("sidebar-version");
+      if (ver && status.version) ver.textContent = `v${status.version}`;
+    } catch {
+      // ignore background status badge errors
+    }
+  }
+
   async function initOnboarding() {
     const dlg = document.getElementById("onboarding-dialog");
     if (!dlg || typeof dlg.showModal !== "function") return;
@@ -121,6 +250,7 @@ window.Rentarr = (() => {
         dlg.close();
         toast(msg);
         window.dispatchEvent(new CustomEvent("rentarr:onboarding-complete"));
+        refreshNavBadges();
         if (["/", "/indexers", "/downloads", "/settings"].includes(window.location.pathname)) {
           setTimeout(() => window.location.reload(), 450);
         }
@@ -195,27 +325,71 @@ window.Rentarr = (() => {
   }
 
   function initShell() {
+    initTheme();
+
     const toggleBtn = document.getElementById("mobile-menu-btn");
+    const closeBtn = document.getElementById("sidebar-close-btn");
     const sidebar = document.getElementById("sidebar");
-    if (toggleBtn && sidebar) {
-      toggleBtn.addEventListener("click", () => sidebar.classList.toggle("open"));
-    }
+    const backdrop = document.getElementById("sidebar-backdrop");
+
+    const setSidebarOpen = (open) => {
+      if (!sidebar || !backdrop) return;
+      sidebar.classList.toggle("open", open);
+      backdrop.classList.toggle("open", open);
+    };
+
+    if (toggleBtn) toggleBtn.addEventListener("click", () => setSidebarOpen(true));
+    if (closeBtn) closeBtn.addEventListener("click", () => setSidebarOpen(false));
+    if (backdrop) backdrop.addEventListener("click", () => setSidebarOpen(false));
 
     const topSearchForm = document.getElementById("topbar-search-form");
-    if (topSearchForm) {
+    const topSearchInput = document.getElementById("topbar-search-input");
+    if (topSearchForm && topSearchInput) {
       topSearchForm.addEventListener("submit", (e) => {
         e.preventDefault();
-        const q = document.getElementById("topbar-search-input").value.trim();
+        const q = topSearchInput.value.trim();
         if (q) {
           window.location.href = `/discover?q=${encodeURIComponent(q)}`;
         }
       });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          setSidebarOpen(false);
+        }
+        if (
+          e.key === "/" &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          !e.altKey &&
+          !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
+        ) {
+          e.preventDefault();
+          topSearchInput.focus();
+          topSearchInput.select();
+        }
+      });
     }
 
+    refreshNavBadges();
     initOnboarding();
   }
 
   document.addEventListener("DOMContentLoaded", initShell);
 
-  return { api, toast, formatBytes, formatSpeed, formatEta, esc, statusBadge };
+  return {
+    api,
+    toast,
+    confirm,
+    formatBytes,
+    formatSpeed,
+    formatEta,
+    relativeTime,
+    esc,
+    statusBadge,
+    starIcon,
+    emptyState,
+    applyTheme,
+    refreshNavBadges,
+  };
 })();
