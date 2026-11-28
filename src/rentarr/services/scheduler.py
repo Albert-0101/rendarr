@@ -138,7 +138,11 @@ class AutomationScheduler:
                 return self._record("rss_sync", {"indexers_polled": 0, "grabbed": 0})
 
             movies = list(
-                (await session.execute(select(Movie).where(Movie.monitored.is_(True), Movie.has_file.is_(False))))
+                (
+                    await session.execute(
+                        select(Movie).where(Movie.monitored.is_(True), Movie.has_file.is_(False))
+                    )
+                )
                 .scalars()
                 .all()
             )

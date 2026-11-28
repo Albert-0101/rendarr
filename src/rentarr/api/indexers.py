@@ -85,7 +85,11 @@ async def unified_search(
 ) -> list[ReleaseResult]:
     indexers = list((await session.execute(select(Indexer))).scalars().all())
     qp = await session.get(QualityProfile, quality_profile_id) if quality_profile_id else None
-    search_type = "movie" if media_type == "movie" else ("tvsearch" if media_type in {"tv", "series"} else "search")
+    search_type = (
+        "movie"
+        if media_type == "movie"
+        else ("tvsearch" if media_type in {"tv", "series"} else "search")
+    )
     results = await IndexerService().search_all(
         indexers,
         query=q,

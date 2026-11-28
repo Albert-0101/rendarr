@@ -5,7 +5,18 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from rentarr.database import Base
@@ -128,7 +139,9 @@ class Series(Base):
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     episodes: Mapped[list[Episode]] = relationship(
-        back_populates="series", cascade="all, delete-orphan", order_by="(Episode.season_number, Episode.episode_number)"
+        back_populates="series",
+        cascade="all, delete-orphan",
+        order_by="(Episode.season_number, Episode.episode_number)",
     )
     quality_profile: Mapped[QualityProfile | None] = relationship()
     subtitle_profile: Mapped[SubtitleProfile | None] = relationship()
@@ -144,7 +157,9 @@ class Episode(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    series_id: Mapped[int] = mapped_column(ForeignKey("series.id", ondelete="CASCADE"), nullable=False, index=True)
+    series_id: Mapped[int] = mapped_column(
+        ForeignKey("series.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     season_number: Mapped[int] = mapped_column(Integer, nullable=False)
     episode_number: Mapped[int] = mapped_column(Integer, nullable=False)
     title: Mapped[str] = mapped_column(String(300), default="TBA")
@@ -213,8 +228,12 @@ class DownloadQueueItem(Base):
     title: Mapped[str] = mapped_column(String(400), nullable=False)
     media_type: Mapped[str] = mapped_column(String(20), nullable=False)  # movie | episode
     movie_id: Mapped[int | None] = mapped_column(ForeignKey("movies.id", ondelete="SET NULL"), nullable=True)
-    episode_id: Mapped[int | None] = mapped_column(ForeignKey("episodes.id", ondelete="SET NULL"), nullable=True)
-    indexer_id: Mapped[int | None] = mapped_column(ForeignKey("indexers.id", ondelete="SET NULL"), nullable=True)
+    episode_id: Mapped[int | None] = mapped_column(
+        ForeignKey("episodes.id", ondelete="SET NULL"), nullable=True
+    )
+    indexer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("indexers.id", ondelete="SET NULL"), nullable=True
+    )
     info_hash: Mapped[str | None] = mapped_column(String(120), nullable=True)
 
     status: Mapped[str] = mapped_column(String(30), default="queued")

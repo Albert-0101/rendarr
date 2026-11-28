@@ -64,7 +64,9 @@ async def list_movies(session: AsyncSession = Depends(get_db)) -> list[Movie]:
 @router.post("/movies", response_model=MovieOut, status_code=status.HTTP_201_CREATED)
 async def create_movie(payload: MovieCreate, session: AsyncSession = Depends(get_db)) -> Movie:
     if payload.tmdb_id is not None:
-        dup = (await session.execute(select(Movie).where(Movie.tmdb_id == payload.tmdb_id))).scalar_one_or_none()
+        dup = (
+            await session.execute(select(Movie).where(Movie.tmdb_id == payload.tmdb_id))
+        ).scalar_one_or_none()
         if dup:
             raise HTTPException(status_code=409, detail="Movie already exists in library")
 
@@ -179,7 +181,9 @@ async def list_series(session: AsyncSession = Depends(get_db)) -> list[SeriesOut
 @router.post("/series", response_model=SeriesDetailOut, status_code=status.HTTP_201_CREATED)
 async def create_series(payload: SeriesCreate, session: AsyncSession = Depends(get_db)) -> SeriesDetailOut:
     if payload.tmdb_id is not None:
-        dup = (await session.execute(select(Series).where(Series.tmdb_id == payload.tmdb_id))).scalar_one_or_none()
+        dup = (
+            await session.execute(select(Series).where(Series.tmdb_id == payload.tmdb_id))
+        ).scalar_one_or_none()
         if dup:
             raise HTTPException(status_code=409, detail="Series already exists in library")
 
@@ -333,7 +337,11 @@ async def get_calendar(
     events: list[dict[str, Any]] = []
     movies = (
         await session.execute(
-            select(Movie).where(Movie.released_date.is_not(None), Movie.released_date >= start, Movie.released_date <= end)
+            select(Movie).where(
+                Movie.released_date.is_not(None),
+                Movie.released_date >= start,
+                Movie.released_date <= end,
+            )
         )
     ).scalars().all()
     for m in movies:

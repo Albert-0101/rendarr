@@ -43,7 +43,16 @@ def _map_qbit_state(state: str, progress: float) -> str:
         return "failed"
     if s in {"pauseddl", "stoppeddl"}:
         return "paused"
-    if progress >= 1.0 or s in {"uploading", "stalledup", "pausedup", "stoppedup", "forcedup", "queuedup", "checkingup"}:
+    completed_states = {
+        "uploading",
+        "stalledup",
+        "pausedup",
+        "stoppedup",
+        "forcedup",
+        "queuedup",
+        "checkingup",
+    }
+    if progress >= 1.0 or s in completed_states:
         return "completed"
     if s in {"queueddl", "allocating", "checkingdl", "checkingresumedata"}:
         return "queued"

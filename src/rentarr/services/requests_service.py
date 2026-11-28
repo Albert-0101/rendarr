@@ -24,7 +24,9 @@ from rentarr.services.metadata import MetadataService
 from rentarr.services.settings_store import get_effective_settings
 
 
-async def _default_profile_ids(session: AsyncSession, media_type: str) -> tuple[int | None, int | None, int | None]:
+async def _default_profile_ids(
+    session: AsyncSession, media_type: str
+) -> tuple[int | None, int | None, int | None]:
     qp = (await session.execute(select(QualityProfile.id).limit(1))).scalar_one_or_none()
     sp = (await session.execute(select(SubtitleProfile.id).limit(1))).scalar_one_or_none()
     rf = (

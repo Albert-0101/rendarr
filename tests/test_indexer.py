@@ -14,7 +14,8 @@ SAMPLE_TORZNAB_XML = """<?xml version="1.0" encoding="UTF-8"?>
       <title>Arrival.2016.1080p.BluRay.x265-SPARKS</title>
       <guid>urn:uuid:111</guid>
       <link>http://indexer.local/dl/111</link>
-      <enclosure url="http://indexer.local/dl/111.torrent" length="4294967296" type="application/x-bittorrent" />
+      <enclosure url="http://indexer.local/dl/111.torrent"
+                 length="4294967296" type="application/x-bittorrent" />
       <torznab:attr name="size" value="4294967296" />
       <torznab:attr name="seeders" value="42" />
       <torznab:attr name="peers" value="50" />
@@ -63,7 +64,10 @@ def test_parse_torznab_xml_extracts_attrs_and_scores():
 
 @pytest.mark.asyncio
 async def test_indexer_service_test_and_search(monkeypatch: pytest.MonkeyPatch):
-    caps_xml = '<?xml version="1.0"?><caps><server title="Jackett Mock"/><categories><category id="2000" name="Movies"/></categories></caps>'
+    caps_xml = (
+        '<?xml version="1.0"?><caps><server title="Jackett Mock"/>'
+        '<categories><category id="2000" name="Movies"/></categories></caps>'
+    )
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.params.get("t") == "caps":

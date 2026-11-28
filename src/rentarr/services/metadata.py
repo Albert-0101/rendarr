@@ -229,8 +229,12 @@ class MetadataService:
                     title=row.get("title") if is_movie else row.get("name", ""),
                     year=_parse_year(date_str),
                     overview=row.get("overview") or "",
-                    poster_url=f"{TMDB_IMG_W500}{row['poster_path']}" if row.get("poster_path") else None,
-                    backdrop_url=f"{TMDB_IMG_ORIG}{row['backdrop_path']}" if row.get("backdrop_path") else None,
+                    poster_url=(
+                        f"{TMDB_IMG_W500}{row['poster_path']}" if row.get("poster_path") else None
+                    ),
+                    backdrop_url=(
+                        f"{TMDB_IMG_ORIG}{row['backdrop_path']}" if row.get("backdrop_path") else None
+                    ),
                     released_date=_parse_date(date_str),
                     vote_average=row.get("vote_average"),
                 ).to_dict()
@@ -268,8 +272,12 @@ class MetadataService:
                     title=row.get("title") if is_movie else row.get("name", ""),
                     year=_parse_year(date_str),
                     overview=row.get("overview") or "",
-                    poster_url=f"{TMDB_IMG_W500}{row['poster_path']}" if row.get("poster_path") else None,
-                    backdrop_url=f"{TMDB_IMG_ORIG}{row['backdrop_path']}" if row.get("backdrop_path") else None,
+                    poster_url=(
+                        f"{TMDB_IMG_W500}{row['poster_path']}" if row.get("poster_path") else None
+                    ),
+                    backdrop_url=(
+                        f"{TMDB_IMG_ORIG}{row['backdrop_path']}" if row.get("backdrop_path") else None
+                    ),
                     released_date=_parse_date(date_str),
                     vote_average=row.get("vote_average"),
                 ).to_dict()

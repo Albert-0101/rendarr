@@ -153,7 +153,8 @@ async def run_task(
 
 @router.get("/quality-profiles", response_model=list[QualityProfileOut])
 async def list_quality_profiles(session: AsyncSession = Depends(get_db)) -> list[QualityProfile]:
-    return list((await session.execute(select(QualityProfile).order_by(QualityProfile.id.asc()))).scalars().all())
+    stmt = select(QualityProfile).order_by(QualityProfile.id.asc())
+    return list((await session.execute(stmt)).scalars().all())
 
 
 @router.post("/quality-profiles", response_model=QualityProfileOut, status_code=status.HTTP_201_CREATED)
@@ -181,7 +182,8 @@ async def delete_quality_profile(profile_id: int, session: AsyncSession = Depend
 
 @router.get("/subtitle-profiles", response_model=list[SubtitleProfileOut])
 async def list_subtitle_profiles(session: AsyncSession = Depends(get_db)) -> list[SubtitleProfile]:
-    return list((await session.execute(select(SubtitleProfile).order_by(SubtitleProfile.id.asc()))).scalars().all())
+    stmt = select(SubtitleProfile).order_by(SubtitleProfile.id.asc())
+    return list((await session.execute(stmt)).scalars().all())
 
 
 @router.post("/subtitle-profiles", response_model=SubtitleProfileOut, status_code=status.HTTP_201_CREATED)

@@ -10,7 +10,19 @@ async def test_health_and_web_pages(app_client):
     assert r.status_code == 200
     assert r.json()["status"] == "ok"
 
-    for route in ["/", "/movies", "/series", "/discover", "/requests", "/indexers", "/downloads", "/subtitles", "/calendar", "/settings"]:
+    routes = [
+        "/",
+        "/movies",
+        "/series",
+        "/discover",
+        "/requests",
+        "/indexers",
+        "/downloads",
+        "/subtitles",
+        "/calendar",
+        "/settings",
+    ]
+    for route in routes:
         resp = await client.get(route)
         assert resp.status_code == 200, f"Route {route} failed"
         assert "Rentarr" in resp.text
@@ -31,7 +43,9 @@ async def test_movies_series_indexers_requests_lifecycle(app_client):
     movie_id = m_resp.json()["id"]
 
     # Duplicate TMDB ID returns 409
-    dup_resp = await client.post("/api/movies", json={"title": "Interstellar", "year": 2014, "tmdb_id": 157336})
+    dup_resp = await client.post(
+        "/api/movies", json={"title": "Interstellar", "year": 2014, "tmdb_id": 157336}
+    )
     assert dup_resp.status_code == 409
 
     # 3. Add Series with Episodes & Calendar check
@@ -56,7 +70,12 @@ async def test_movies_series_indexers_requests_lifecycle(app_client):
     # 4. Add Indexer & Download Client
     ix_resp = await client.post(
         "/api/indexers",
-        json={"name": "TestTorznab", "protocol": "torznab", "base_url": "http://localhost:9117/api", "api_key": "abc"},
+        json={
+            "name": "TestTorznab",
+            "protocol": "torznab",
+            "base_url": "http://localhost:9117/api",
+            "api_key": "abc",
+        },
     )
     assert ix_resp.status_code == 201
 
