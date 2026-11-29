@@ -50,7 +50,9 @@ class DatabaseManager:
             yield session
 
 
-async def _seed_defaults(session: AsyncSession, data_dir: Path) -> None:
+async def _seed_defaults(
+    session: AsyncSession, data_dir: Path, *, commit: bool = True
+) -> None:
     """Populate initial quality profiles, subtitle profiles, and root folders."""
     from rentarr.models import QualityProfile, RootFolder, SubtitleProfile
 
@@ -117,4 +119,7 @@ async def _seed_defaults(session: AsyncSession, data_dir: Path) -> None:
             ]
         )
 
-    await session.commit()
+    if commit:
+        await session.commit()
+    else:
+        await session.flush()

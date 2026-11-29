@@ -1,0 +1,252 @@
+"""Focused tests for additional subtitle providers and full application reset."""
+
+from __future__ import annotations
+
+from io import BytesIO
+from zipfile import ZIP_DEFLATED, ZipFile
+
+import httpx
+import pytest
+from sqlalchemy import func, select
+
+from rentarr.models import (
+    AppSetting,
+    DownloadClient,
+    DownloadQueueItem,
+    Episode,
+    HistoryEvent,
+    Indexer,
+    MediaRequest,
+    Movie,
+    QualityProfile,
+    RootFolder,
+    Series,
+    SubtitleProfile,
+)
+from rentarr.services.subtitle_providers import download_provider_subtitle
+from rentarr.services.subtitles import SubtitleService
+
+
+@pytest.mark.asyncio
+async def test_searches_subdl_podnapisi_and_subdb(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.subdl.com":
+            assert request.url.params["api_key"] == "subdl-secret"
+            return httpx.Response(
+                200,
+                json={
+                    "subtitles": [
+                        {
+                            "url": "https://dl.subdl.com/subtitle/7.zip",
+                            "language": "English",
+                            "release_name": "Arrival.2016.1080p",
+                            "downloads": 52,
+                        }
+                    ]
+                },
+            )
+        if request.url.host == "www.podnapisi.net":
+            return httpx.Response(
+                200,
+                text=(
+                    '<table><tr data-language="English"><td>Arrival 2016</td>'
+                    '<td><a href="/subtitles/abc/download/">Download</a></td></tr></table>'
+                ),
+            )
+        if request.url.host == "api.thesubdb.com":
+            if request.url.params["action"] == "search":
+                return httpx.Response(200, text="en")
+            return httpx.Response(200, content=b"1\n00:00:01,000 --> 00:00:02,000\nHello\n")
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+    original_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda *args, **kwargs: original_client(*args, **{**kwargs, "transport": transport}),
+    )
+
+    video_path = tmp_path / "movie.mkv"
+    video_path.write_bytes(b"v" * (128 * 1024))
+    results = await SubtitleService(subdl_api_key="subdl-secret").search(
+        query="Arrival",
+        languages=["en"],
+        tmdb_id=329865,
+        imdb_id="tt2543164",
+        video_path=video_path,
+    )
+
+    assert {row.provider for row in results} == {"subdl", "podnapisi", "subdb"}
+    assert all(row.language == "en" for row in results)
+    assert next(row for row in results if row.provider == "subdl").file_id == (
+        "subdl:https://dl.subdl.com/subtitle/7.zip"
+    )
+    assert next(row for row in results if row.provider == "podnapisi").file_id == (
+        "podnapisi:https://www.podnapisi.net/subtitles/abc/download/"
+    )
+    assert next(row for row in results if row.provider == "subdb").file_id.startswith("subdb:")
+
+
+@pytest.mark.asyncio
+async def test_downloads_zipped_subtitle_and_rejects_untrusted_host(monkeypatch: pytest.MonkeyPatch):
+    archive = BytesIO()
+    with ZipFile(archive, "w", ZIP_DEFLATED) as zipped:
+        zipped.writestr("Arrival.en.srt", "1\n00:00:01,000 --> 00:00:02,000\nHello\n")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=archive.getvalue())
+
+    transport = httpx.MockTransport(handler)
+    original_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda *args, **kwargs: original_client(*args, **{**kwargs, "transport": transport}),
+    )
+
+    content = await download_provider_subtitle(
+        file_id="subdl:https://dl.subdl.com/subtitle/7.zip"
+    )
+    assert b"Hello" in content
+    with pytest.raises(ValueError, match="Invalid subdl"):
+        await download_provider_subtitle(file_id="subdl:http://127.0.0.1/private")
+
+
+@pytest.mark.asyncio
+async def test_downloads_subdb_subtitle(monkeypatch: pytest.MonkeyPatch, tmp_path):
+    subtitle = b"1\n00:00:01,000 --> 00:00:02,000\nHello from SubDB\n"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.params["action"] == "download"
+        assert request.url.params["hash"] == "0123abcdef987654"
+        assert request.url.params["language"] == "en"
+        return httpx.Response(200, content=subtitle)
+
+    transport = httpx.MockTransport(handler)
+    original_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda *args, **kwargs: original_client(*args, **{**kwargs, "transport": transport}),
+    )
+
+    video_path = tmp_path / "movie.mkv"
+    saved = await SubtitleService().download_to_sidecar(
+        file_id="subdb:0123abcdef987654",
+        video_path=video_path,
+        language="en",
+    )
+    assert saved.read_bytes() == subtitle
+
+
+@pytest.mark.asyncio
+async def test_full_reset_clears_database_and_preserves_media_files(app_client):
+    app, client, tmp_path = app_client
+    preserved_file = tmp_path / "existing-media.mkv"
+    preserved_file.write_bytes(b"keep this file")
+    saved_settings = await client.put(
+        "/api/system/settings",
+        json={
+            "tmdb_api_key": "tmdb-secret",
+            "opensubtitles_api_key": "opensubtitles-secret",
+            "subdl_api_key": "subdl-secret",
+        },
+    )
+    assert saved_settings.status_code == 200
+    assert saved_settings.json()["subdl_api_key"] == "subdl-secret"
+
+    async with app.state.db.session_factory() as session:
+        quality = QualityProfile(name="Custom", allowed_qualities=["1080p"])
+        subtitles = SubtitleProfile(name="Custom subtitles", languages=["fr"])
+        root = RootFolder(path=str(tmp_path / "custom-media"), media_type="movie")
+        session.add_all([quality, subtitles, root])
+        await session.flush()
+        movie = Movie(
+            title="Custom movie",
+            quality_profile_id=quality.id,
+            subtitle_profile_id=subtitles.id,
+            root_folder_id=root.id,
+        )
+        series = Series(title="Custom series", root_folder_id=root.id)
+        indexer = Indexer(name="Custom indexer", base_url="https://indexer.invalid", api_key="index-secret")
+        download_client = DownloadClient(
+            name="Custom client",
+            client_type="qbittorrent",
+            username="user",
+            password="client-secret",
+        )
+        session.add_all([movie, series, indexer, download_client])
+        await session.flush()
+        episode = Episode(series_id=series.id, season_number=1, episode_number=1)
+        request = MediaRequest(media_type="movie", title="Custom movie", movie_id=movie.id)
+        queue_item = DownloadQueueItem(
+            download_client_id=download_client.id,
+            external_id="queue-1",
+            title="Custom movie",
+            media_type="movie",
+            movie_id=movie.id,
+            indexer_id=indexer.id,
+        )
+        history = HistoryEvent(event_type="test", title="Custom movie")
+        session.add_all(
+            [
+                episode,
+                request,
+                queue_item,
+                history,
+            ]
+        )
+        await session.commit()
+
+    response = await client.post("/api/system/reset", json={"confirmation": "RESET"})
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+    assert preserved_file.read_bytes() == b"keep this file"
+
+    async with app.state.db.session_factory() as session:
+        for model in (
+            Movie,
+            Series,
+            Episode,
+            Indexer,
+            DownloadClient,
+            DownloadQueueItem,
+            MediaRequest,
+            HistoryEvent,
+        ):
+            count = (await session.execute(select(func.count()).select_from(model))).scalar_one()
+            assert count == 0, model.__name__
+        assert (await session.execute(select(func.count()).select_from(QualityProfile))).scalar_one() == 3
+        assert (await session.execute(select(func.count()).select_from(SubtitleProfile))).scalar_one() == 2
+        assert (await session.execute(select(func.count()).select_from(RootFolder))).scalar_one() == 2
+        effective = {row.key: row.value for row in (await session.execute(select(AppSetting))).scalars()}
+        assert effective["tmdb_api_key"] == ""
+        assert effective["opensubtitles_api_key"] == ""
+        assert effective["subdl_api_key"] == ""
+        assert effective["movie_naming_format"] == "{Movie Title} ({Release Year})"
+
+
+@pytest.mark.asyncio
+async def test_full_reset_rolls_back_on_seed_error(app_client, monkeypatch: pytest.MonkeyPatch):
+    app, client, _ = app_client
+    movie_response = await client.post("/api/movies", json={"title": "Keep me"})
+    assert movie_response.status_code == 201
+
+    async def fail_seed(*args, **kwargs):
+        raise RuntimeError("seed failed")
+
+    monkeypatch.setattr("rentarr.services.reset._seed_defaults", fail_seed)
+    response = await client.post("/api/system/reset", json={"confirmation": "RESET"})
+    assert response.status_code == 500
+    assert "rolled back" in response.json()["detail"]
+    assert (await client.get("/api/movies")).json()[0]["title"] == "Keep me"
+
+
+@pytest.mark.asyncio
+async def test_full_reset_requires_explicit_confirmation(app_client):
+    _, client, _ = app_client
+    response = await client.post("/api/system/reset", json={"confirmation": "NO"})
+    assert response.status_code == 422

@@ -241,7 +241,10 @@ class AutomationScheduler:
             if not missing:
                 return self._record("subtitle_sync", {"missing": 0, "downloaded": 0})
 
-            sub_svc = SubtitleService(api_key=api_key)
+            sub_svc = SubtitleService(
+                api_key=api_key,
+                subdl_api_key=str(effective["subdl_api_key"]),
+            )
             for entry in missing[:10]:
                 file_path = entry.get("file_path")
                 if not file_path:
@@ -255,6 +258,7 @@ class AutomationScheduler:
                             query=entry["title"],
                             languages=[lang],
                             video_name=video_path.name,
+                            video_path=video_path,
                         )
                         if candidates:
                             saved = await sub_svc.download_to_sidecar(

@@ -24,6 +24,7 @@ class Settings(BaseSettings):
 
     tmdb_api_key: str = ""
     opensubtitles_api_key: str = ""
+    subdl_api_key: str = ""
     auto_approve_requests: bool = True
 
     rss_sync_minutes: int = 15

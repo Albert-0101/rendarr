@@ -22,6 +22,13 @@
         </div>
       </div>
       <div class="field">
+        <label for="st-subdl">SubDL API Key (Additional Subtitles)</label>
+        <div class="input-with-action">
+          <input class="input mono" id="st-subdl" type="password" placeholder="Optional API key" autocomplete="off">
+          <button type="button" class="btn btn-secondary btn-sm" data-toggle-secret="st-subdl">Show</button>
+        </div>
+      </div>
+      <div class="field">
         <label for="st-mfmt">Movie Naming Format</label>
         <input class="input mono" id="st-mfmt">
         <span class="field-hint">Tokens: <code>{title}</code>, <code>{year}</code>, <code>{quality}</code> · <span id="st-mfmt-preview"></span></span>
@@ -76,6 +83,14 @@
     </div>
     <div class="panel" id="sp-list">
       <div class="panel-pad"><div class="skeleton-row"></div></div>
+    </div>
+
+    <div class="section-head">
+      <h2 class="section-title">Danger Zone</h2>
+    </div>
+    <div class="panel panel-pad">
+      <p class="field-hint">Restore default settings and profiles, and clear credentials, integrations, library, requests, history, and queue. Files already on disk are preserved.</p>
+      <button type="button" class="btn btn-danger" id="btn-full-reset">Reset Application</button>
     </div>
   </div>
 </div>
@@ -201,6 +216,7 @@
 
       document.getElementById("st-tmdb").value = cfg.tmdb_api_key || "";
       document.getElementById("st-os").value = cfg.opensubtitles_api_key || "";
+      document.getElementById("st-subdl").value = cfg.subdl_api_key || "";
       document.getElementById("st-mfmt").value = cfg.movie_naming_format || "";
       document.getElementById("st-sfmt").value = cfg.series_naming_format || "";
       updateNamingPreviews();
@@ -240,6 +256,7 @@
         body: JSON.stringify({
           tmdb_api_key: document.getElementById("st-tmdb").value.trim(),
           opensubtitles_api_key: document.getElementById("st-os").value.trim(),
+          subdl_api_key: document.getElementById("st-subdl").value.trim(),
           movie_naming_format: document.getElementById("st-mfmt").value.trim(),
           series_naming_format: document.getElementById("st-sfmt").value.trim(),
           auto_approve_requests: document.getElementById("st-auto-approve").checked,
@@ -278,6 +295,37 @@
   }
   document.getElementById("st-mfmt").addEventListener("input", updateNamingPreviews);
   document.getElementById("st-sfmt").addEventListener("input", updateNamingPreviews);
+
+  document.getElementById("btn-full-reset").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const ok = await confirm({
+      title: "Full Application Reset",
+      message: "This clears saved credentials, integrations, profiles, root folders, library items, requests, history, and queue, then restores defaults. Files on disk are not deleted. This cannot be undone.",
+      confirmLabel: "Reset Everything",
+    });
+    if (!ok) return;
+    btn.disabled = true;
+    try {
+      await api("/api/system/reset", {
+        method: "POST",
+        body: JSON.stringify({ confirmation: "RESET" }),
+      });
+      try {
+        localStorage.removeItem("rentarr-theme");
+        localStorage.removeItem("rentarr-sub-lang");
+      } catch (err) {
+        toast(`App data reset, but browser preferences could not be reset: ${err.message}`, "error");
+        return;
+      }
+      applyTheme("dark");
+      await loadSettings();
+      toast("Application reset; files on disk were preserved.");
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   document.getElementById("btn-add-rf").addEventListener("click", () => {
     document.getElementById("rf-form").reset();

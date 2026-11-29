@@ -411,9 +411,14 @@ class SubtitleAutoIn(BaseModel):
 class SettingsUpdate(BaseModel):
     tmdb_api_key: str | None = None
     opensubtitles_api_key: str | None = None
+    subdl_api_key: str | None = None
     auto_approve_requests: bool | None = None
     movie_naming_format: str | None = None
     series_naming_format: str | None = None
+
+
+class ResetApplicationIn(BaseModel):
+    confirmation: Literal["RESET"]
 
 
 class HistoryEventOut(OrmBase):

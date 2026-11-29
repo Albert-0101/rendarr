@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import html as html_lib
+import logging
 import re
 from pathlib import Path
 from typing import Any
@@ -23,7 +24,15 @@ from rentarr.services.importer import (
 )
 from rentarr.services.release_parser import parse_release_title
 from rentarr.services.settings_store import get_effective_settings
+from rentarr.services.subtitle_providers import (
+    download_provider_subtitle,
+    download_subdb_subtitle,
+    search_podnapisi,
+    search_subdb,
+    search_subdl,
+)
 
+logger = logging.getLogger(__name__)
 OPENSUBTITLES_API = "https://api.opensubtitles.com/api/v1"
 ADDIC7ED_BASE = "https://www.addic7ed.com"
 
@@ -167,10 +176,13 @@ def _parse_addic7ed_blocks(html_text: str, page_url: str, fallback_query: str) -
 
 
 class SubtitleService:
-    """Manages online subtitle search & download across OpenSubtitles v1 and Addic7ed."""
+    """Search and download subtitles from five online providers."""
 
-    def __init__(self, api_key: str = "", timeout: float = 15.0) -> None:
+    def __init__(
+        self, api_key: str = "", subdl_api_key: str = "", timeout: float = 15.0
+    ) -> None:
         self.api_key = api_key.strip()
+        self.subdl_api_key = subdl_api_key.strip()
         self.timeout = timeout
 
     def _os_headers(self) -> dict[str, str]:
@@ -297,35 +309,57 @@ class SubtitleService:
         season_number: int | None = None,
         episode_number: int | None = None,
         video_name: str | None = None,
+        video_path: Path | None = None,
     ) -> list[SubtitleSearchResult]:
         langs = [normalize_language_code(lang) for lang in (languages or ["en"])]
 
-        async def _safe_os() -> list[SubtitleSearchResult]:
-            try:
-                return await self._search_opensubtitles(
-                    query=query,
-                    languages=langs,
-                    imdb_id=imdb_id,
-                    tmdb_id=tmdb_id,
-                    season_number=season_number,
-                    episode_number=episode_number,
-                )
-            except Exception:
-                return []
-
-        async def _safe_a7() -> list[SubtitleSearchResult]:
-            try:
-                return await self._search_addic7ed(
-                    query=query,
-                    languages=langs,
-                    season_number=season_number,
-                    episode_number=episode_number,
-                )
-            except Exception:
-                return []
-
-        os_res, a7_res = await asyncio.gather(_safe_os(), _safe_a7())
-        combined = [*os_res, *a7_res]
+        provider_names = ("OpenSubtitles", "Addic7ed", "SubDL", "Podnapisi", "SubDB")
+        outcomes = await asyncio.gather(
+            self._search_opensubtitles(
+                query=query,
+                languages=langs,
+                imdb_id=imdb_id,
+                tmdb_id=tmdb_id,
+                season_number=season_number,
+                episode_number=episode_number,
+            ),
+            self._search_addic7ed(
+                query=query,
+                languages=langs,
+                season_number=season_number,
+                episode_number=episode_number,
+            ),
+            search_subdl(
+                api_key=self.subdl_api_key,
+                query=query,
+                languages=langs,
+                imdb_id=imdb_id,
+                tmdb_id=tmdb_id,
+                season_number=season_number,
+                episode_number=episode_number,
+                timeout=self.timeout,
+            ),
+            search_podnapisi(query=query, languages=langs, timeout=self.timeout),
+            search_subdb(
+                query=query,
+                languages=langs,
+                video_path=video_path,
+                timeout=self.timeout,
+            ),
+            return_exceptions=True,
+        )
+        combined: list[SubtitleSearchResult] = []
+        errors: list[Exception] = []
+        for name, result in zip(provider_names, outcomes, strict=True):
+            if isinstance(result, asyncio.CancelledError):
+                raise result
+            if isinstance(result, Exception):
+                errors.append(result)
+                logger.warning("Subtitle search failed for %s (%s)", name, type(result).__name__)
+            else:
+                combined.extend(result)
+        if errors and not combined:
+            raise RuntimeError(f"Subtitle searches failed for {len(errors)} provider(s)")
 
         for item in combined:
             s_score, s_matched = score_subtitle_sync(
@@ -350,26 +384,26 @@ class SubtitleService:
         language: str,
         referer: str | None = None,
     ) -> Path:
-        """Download subtitle from OpenSubtitles or Addic7ed and save next to the media file."""
+        """Download a provider result and save it next to the media file."""
         lang = normalize_language_code(language)
         if lang == "und":
             lang = "en"
 
-        if file_id.startswith("addic7ed:"):
-            dl_url = file_id[len("addic7ed:") :]
-            async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
-                resp = await client.get(
-                    dl_url,
-                    headers={**_ADDIC7ED_HEADERS, "Referer": referer or f"{ADDIC7ED_BASE}/"},
-                )
-                if _is_anti_bot_html(resp.status_code, resp.text):
-                    raise ValueError("Addic7ed blocked the download with an anti-bot challenge")
-                resp.raise_for_status()
-                ctype = (resp.headers.get("content-type") or "").lower()
-                if "text/html" in ctype and "-->" not in resp.text:
-                    raise ValueError("Addic7ed did not return a valid subtitle file")
-                content = resp.content
+        if file_id.partition(":")[0] == "subdb":
+            content = await download_subdb_subtitle(
+                file_id=file_id,
+                language=lang,
+                timeout=self.timeout,
+            )
+        elif file_id.partition(":")[0] in {"addic7ed", "subdl", "podnapisi"}:
+            content = await download_provider_subtitle(
+                file_id=file_id,
+                timeout=self.timeout,
+                referer=referer,
+            )
         else:
+            if not file_id.isdigit():
+                raise ValueError("Unsupported subtitle provider result")
             if not self.api_key:
                 raise ValueError("OpenSubtitles API key is not configured in Settings")
             async with httpx.AsyncClient(timeout=self.timeout) as client:
@@ -603,7 +637,10 @@ async def ensure_subtitles_for_media(
             }
 
     effective = await get_effective_settings(session)
-    svc = SubtitleService(api_key=str(effective.get("opensubtitles_api_key") or ""))
+    svc = SubtitleService(
+        api_key=str(effective.get("opensubtitles_api_key") or ""),
+        subdl_api_key=str(effective.get("subdl_api_key") or ""),
+    )
     search_langs = [wanted_lang] if wanted_lang else prefs
     candidates = await svc.search(
         query=str(meta.get("query") or video_path.stem),
@@ -613,6 +650,7 @@ async def ensure_subtitles_for_media(
         season_number=meta.get("season_number"),
         episode_number=meta.get("episode_number"),
         video_name=video_path.name,
+        video_path=video_path,
     )
     if not candidates:
         return {

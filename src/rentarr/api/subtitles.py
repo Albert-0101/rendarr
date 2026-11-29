@@ -31,7 +31,10 @@ async def search_subtitles(
 ) -> list[SubtitleSearchResult]:
     effective = await get_effective_settings(session)
     api_key = str(effective["opensubtitles_api_key"])
-    svc = SubtitleService(api_key=api_key)
+    svc = SubtitleService(
+        api_key=api_key,
+        subdl_api_key=str(effective["subdl_api_key"]),
+    )
     if media_type == "movie":
         movie = await session.get(Movie, media_id)
         if not movie:
@@ -43,6 +46,7 @@ async def search_subtitles(
             imdb_id=movie.imdb_id,
             tmdb_id=movie.tmdb_id,
             video_name=video_name,
+            video_path=Path(movie.file_path) if movie.file_path else None,
         )
 
     ep = await session.get(Episode, media_id)
@@ -60,6 +64,7 @@ async def search_subtitles(
         season_number=ep.season_number,
         episode_number=ep.episode_number,
         video_name=video_name,
+        video_path=Path(ep.file_path) if ep.file_path else None,
     )
 
 
@@ -69,6 +74,7 @@ async def download_subtitle(
 ) -> dict[str, Any]:
     effective = await get_effective_settings(session)
     api_key = str(effective["opensubtitles_api_key"])
+    subdl_api_key = str(effective["subdl_api_key"])
 
     if payload.media_type == "movie":
         entity = await session.get(Movie, payload.media_id)
@@ -90,7 +96,7 @@ async def download_subtitle(
         raise HTTPException(status_code=400, detail="Media item has no imported video file on disk")
 
     video_path = Path(entity.file_path)
-    svc = SubtitleService(api_key=api_key)
+    svc = SubtitleService(api_key=api_key, subdl_api_key=subdl_api_key)
     file_id = payload.file_id
     referer: str | None = None
     if not file_id:
@@ -102,6 +108,7 @@ async def download_subtitle(
             season_number=season_num,
             episode_number=ep_num,
             video_name=video_path.name,
+            video_path=video_path,
         )
         if not matches:
             raise HTTPException(status_code=404, detail="No matching subtitles found")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import shutil
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rentarr import __version__
 from rentarr.api.deps import get_db, get_scheduler
+from rentarr.config import settings
 from rentarr.models import (
     DownloadClient,
     DownloadQueueItem,
@@ -30,6 +32,7 @@ from rentarr.schemas import (
     OnboardingCompleteIn,
     QualityProfileIn,
     QualityProfileOut,
+    ResetApplicationIn,
     RootFolderIn,
     RootFolderOut,
     SettingsUpdate,
@@ -37,11 +40,13 @@ from rentarr.schemas import (
     SubtitleProfileOut,
 )
 from rentarr.services.onboarding import complete_onboarding, get_onboarding_status, skip_onboarding
+from rentarr.services.reset import reset_application
 from rentarr.services.scheduler import AutomationScheduler
 from rentarr.services.settings_store import get_effective_settings, upsert_settings
 from rentarr.services.subtitles import list_missing_subtitles
 
 router = APIRouter(prefix="/system", tags=["system"])
+logger = logging.getLogger(__name__)
 
 
 @router.get("/status")
@@ -111,6 +116,7 @@ async def system_status(
         "integrations": {
             "tmdb_configured": bool(effective["tmdb_api_key"]),
             "opensubtitles_configured": bool(effective["opensubtitles_api_key"]),
+            "subdl_configured": bool(effective["subdl_api_key"]),
             "auto_approve_requests": bool(effective["auto_approve_requests"]),
         },
         "root_folders": folders,
@@ -145,6 +151,24 @@ async def update_settings(
     payload: SettingsUpdate, session: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
     return await upsert_settings(session, payload.model_dump(exclude_unset=True))
+
+
+@router.post("/reset")
+async def reset_system(
+    payload: ResetApplicationIn, session: AsyncSession = Depends(get_db)
+) -> dict[str, Any]:
+    try:
+        await reset_application(session, settings.data_dir)
+    except Exception as exc:
+        logger.error("Full application reset failed (%s)", type(exc).__name__)
+        raise HTTPException(
+            status_code=500,
+            detail="Full reset failed; the database transaction was rolled back.",
+        ) from exc
+    return {
+        "ok": True,
+        "message": "Application settings and data were reset. Files on disk were preserved.",
+    }
 
 
 @router.get("/history", response_model=list[HistoryEventOut])
