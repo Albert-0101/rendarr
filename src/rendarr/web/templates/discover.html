@@ -153,39 +153,7 @@
       return;
     }
 
-    grid.innerHTML = items.map((item, idx) => {
-      const st = itemStatusHtml(item);
-      const actions = st.actions || `
-        <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>
-      `;
-      const metaLine = `${item.year ? item.year : (item.media_type === "movie" ? "Movie" : "TV Series")}${item.imdb_id ? " · " + esc(item.imdb_id) : ""}`;
-      return `
-        <article class="media-tile jf-card discover-card">
-          <div class="poster-stage">
-            <div class="poster-box">
-              <button type="button" class="poster-trigger" data-detail-idx="${idx}" aria-label="View metadata for ${esc(item.title)}">
-                ${item.poster_url
-                  ? `<img src="${esc(item.poster_url)}" alt="${esc(item.title)}" loading="lazy">`
-                  : `<div class="poster-fallback">${esc(item.title)}</div>`
-                }
-              </button>
-              ${st.badge}
-              ${item.vote_average ? `<span class="badge badge-warn jf-badge-tr">${starIcon(11)} ${Number(item.vote_average).toFixed(1)}</span>` : ""}
-              <div class="discover-hover-info">
-                <div class="discover-hover-meta">${metaLine}</div>
-                ${item.overview ? `<p class="discover-hover-overview">${esc(item.overview)}</p>` : ""}
-              </div>
-            </div>
-            <div class="discover-floating-actions">${actions}</div>
-          </div>
-          <div class="tile-body">
-            <h3 class="tile-title"><button type="button" class="tile-title-btn" tabindex="-1" data-detail-idx="${idx}">${esc(item.title)}</button></h3>
-            <div class="tile-meta">${metaLine}</div>
-          </div>
-        </article>
-      `;
-    }).join("");
+    grid.innerHTML = items.map((item, idx) => renderCardHtml(item, idx)).join("");
   }
 
   function renderDetailModal(item, idx, loading = false, detailNote = "") {
@@ -288,28 +256,29 @@
 
   function renderCardHtml(item, idx) {
     const st = itemStatusHtml(item);
-    const kindLabel = item.media_type === "movie" ? "Movie" : "TV";
-    const metaLine = `${kindLabel}${item.year ? ` · ${item.year}` : ""}`;
+    const actions = st.actions || `
+      <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>
+    `;
+    const metaLine = `${item.year ? item.year : (item.media_type === "movie" ? "Movie" : "TV Series")}${item.imdb_id ? " · " + esc(item.imdb_id) : ""}`;
     return `
-      <article class="media-tile jf-card poster-card">
+      <article class="media-tile jf-card discover-card">
         <div class="poster-stage">
           <div class="poster-box">
-            <button type="button" class="poster-trigger" data-detail-idx="${idx}">
+            <button type="button" class="poster-trigger" data-detail-idx="${idx}" aria-label="View metadata for ${esc(item.title)}">
               ${item.poster_url
                 ? `<img src="${esc(item.poster_url)}" alt="${esc(item.title)}" loading="lazy">`
                 : `<div class="poster-fallback">${esc(item.title)}</div>`
               }
             </button>
-            ${st.badge || `<span class="badge badge-neutral jf-badge-tl">${kindLabel}</span>`}
-            ${item.vote_average ? `<span class="badge badge-neutral jf-badge-tr">${starIcon()}${Number(item.vote_average).toFixed(1)}</span>` : ""}
-            <div class="poster-hover-info">
-              <div class="poster-hover-meta">${metaLine}</div>
-              ${item.overview ? `<p class="poster-hover-overview">${esc(item.overview)}</p>` : ""}
+            ${st.badge}
+            ${item.vote_average ? `<span class="badge badge-warn jf-badge-tr">${starIcon(11)} ${Number(item.vote_average).toFixed(1)}</span>` : ""}
+            <div class="discover-hover-info">
+              <div class="discover-hover-meta">${metaLine}</div>
+              ${item.overview ? `<p class="discover-hover-overview">${esc(item.overview)}</p>` : ""}
             </div>
           </div>
-          <div class="poster-floating-actions">
-            ${st.actions}
-          </div>
+          <div class="discover-floating-actions">${actions}</div>
         </div>
         <div class="tile-body">
           <h3 class="tile-title"><button type="button" class="tile-title-btn" tabindex="-1" data-detail-idx="${idx}">${esc(item.title)}</button></h3>
@@ -319,15 +288,26 @@
     `;
   }
 
+  function isSentinelNearViewport() {
+    const sEl = document.getElementById("discover-sentinel");
+    if (!sEl) return false;
+    const rect = sEl.getBoundingClientRect();
+    return rect.top <= (window.innerHeight || document.documentElement.clientHeight) + 350;
+  }
+
   function updateSentinel() {
     const sEl = document.getElementById("discover-sentinel");
     if (!sEl) return;
     if (isLoadingMore) {
-      sEl.textContent = "Loading more titles...";
+      sEl.innerHTML = `<span class="dim">Loading more titles...</span>`;
+    } else if (hasMore && currentItems.length) {
+      sEl.innerHTML = `<button type="button" class="btn btn-secondary btn-sm" id="discover-load-more-btn">Load More Titles</button>`;
+      const btn = document.getElementById("discover-load-more-btn");
+      if (btn) btn.addEventListener("click", () => loadMore());
     } else if (!hasMore && currentItems.length) {
-      sEl.textContent = "End of results";
+      sEl.innerHTML = `<span class="dim">End of results</span>`;
     } else {
-      sEl.textContent = "";
+      sEl.innerHTML = "";
     }
   }
 
@@ -376,6 +356,9 @@
       hasMore = Boolean(data.has_more && filtered.length > 0);
       renderGrid(filtered, data.source, data.tmdb_configured);
       updateSentinel();
+      if (hasMore && isSentinelNearViewport()) {
+        loadMore();
+      }
     } catch (err) {
       if (err && err.name === "AbortError") return;
       if (seq !== requestSeq) return;
@@ -425,6 +408,9 @@
     } finally {
       isLoadingMore = false;
       updateSentinel();
+      if (hasMore && isSentinelNearViewport()) {
+        setTimeout(() => loadMore(), 120);
+      }
     }
   }
 
@@ -441,9 +427,14 @@
         if (entries.some(e => e.isIntersecting)) {
           loadMore();
         }
-      }, { rootMargin: "320px" });
+      }, { rootMargin: "350px" });
       io.observe(sentinel);
     }
+    window.addEventListener("scroll", () => {
+      if (hasMore && !isLoadingMore && isSentinelNearViewport()) {
+        loadMore();
+      }
+    }, { passive: true });
   }
 
   document.getElementById("discover-form").addEventListener("submit", async (e) => {

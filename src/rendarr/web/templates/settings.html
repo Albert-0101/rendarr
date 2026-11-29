@@ -227,6 +227,50 @@
     });
   });
 
+  let currentQualityProfiles = [];
+  let draggedQpId = null;
+
+  function renderQualityProfiles(qps) {
+    currentQualityProfiles = qps || [];
+    const el = document.getElementById("qp-list");
+    if (!currentQualityProfiles.length) {
+      el.innerHTML = emptyState({ title: "No quality profiles", description: "Add a quality profile to rank and filter releases." });
+      return;
+    }
+    el.innerHTML = `<div class="table-wrap settings-profiles-table"><table><thead><tr><th>Name</th><th class="col-cutoff">Cutoff</th><th>Allowed</th><th style="text-align:right">Order / Actions</th></tr></thead><tbody>${
+      currentQualityProfiles.map((q, idx) => `
+        <tr draggable="true" data-qp-row="${q.id}" style="cursor:grab">
+          <td>
+            <strong>${esc(q.name)}</strong>
+            ${idx === 0 ? `<span class="badge badge-ok" style="margin-left:6px">Preferred</span>` : ""}
+          </td>
+          <td class="muted col-cutoff">${esc(q.cutoff)}</td>
+          <td class="muted">${esc(q.allowed_qualities.join(", "))}</td>
+          <td style="text-align:right;white-space:nowrap">
+            <div class="btn-row" style="justify-content:flex-end;gap:4px">
+              <button type="button" class="btn btn-secondary btn-sm" data-move-qp="${q.id}" data-dir="-1" title="Move up" aria-label="Move ${esc(q.name)} up" ${idx === 0 ? "disabled" : ""}>&uarr;</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-move-qp="${q.id}" data-dir="1" title="Move down" aria-label="Move ${esc(q.name)} down" ${idx === currentQualityProfiles.length - 1 ? "disabled" : ""}>&darr;</button>
+              <button type="button" class="btn btn-danger btn-sm" data-del-qp="${q.id}" data-label="${esc(q.name)}">Delete</button>
+            </div>
+          </td>
+        </tr>
+      `).join("")
+    }</tbody></table></div>`;
+  }
+
+  async function saveQualityProfileOrder(orderedIds) {
+    try {
+      const updated = await api("/api/system/quality-profiles/reorder", {
+        method: "POST",
+        body: JSON.stringify({ profile_ids: orderedIds }),
+      });
+      renderQualityProfiles(updated);
+      toast("Preferred quality profile order updated");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  }
+
   async function loadSettings() {
     try {
       const [cfg, qps, sps, rfs] = await Promise.all([
@@ -244,11 +288,7 @@
       updateNamingPreviews();
       document.getElementById("st-auto-approve").checked = Boolean(cfg.auto_approve_requests);
 
-      document.getElementById("qp-list").innerHTML = qps.length
-        ? `<div class="table-wrap settings-profiles-table"><table><thead><tr><th>Name</th><th class="col-cutoff">Cutoff</th><th>Allowed</th><th></th></tr></thead><tbody>${
-            qps.map(q => `<tr><td><strong>${esc(q.name)}</strong></td><td class="muted col-cutoff">${esc(q.cutoff)}</td><td class="muted">${esc(q.allowed_qualities.join(", "))}</td><td style="text-align:right"><button type="button" class="btn btn-danger btn-sm" data-del-qp="${q.id}" data-label="${esc(q.name)}">Delete</button></td></tr>`).join("")
-          }</tbody></table></div>`
-        : emptyState({ title: "No quality profiles", description: "Add a quality profile to rank and filter releases." });
+      renderQualityProfiles(qps);
 
       document.getElementById("sp-list").innerHTML = sps.length
         ? `<div class="table-wrap"><table><thead><tr><th>Name</th><th>Languages</th><th></th></tr></thead><tbody>${
@@ -432,7 +472,53 @@
     }
   });
 
+  const qpListEl = document.getElementById("qp-list");
+  if (qpListEl) {
+    qpListEl.addEventListener("dragstart", (e) => {
+      const row = e.target.closest("[data-qp-row]");
+      if (!row) return;
+      draggedQpId = Number(row.dataset.qpRow);
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+    });
+    qpListEl.addEventListener("dragover", (e) => {
+      if (draggedQpId === null) return;
+      const row = e.target.closest("[data-qp-row]");
+      if (row) e.preventDefault();
+    });
+    qpListEl.addEventListener("drop", (e) => {
+      const row = e.target.closest("[data-qp-row]");
+      if (!row || draggedQpId === null) return;
+      e.preventDefault();
+      const targetId = Number(row.dataset.qpRow);
+      const fromIdx = currentQualityProfiles.findIndex(q => q.id === draggedQpId);
+      const toIdx = currentQualityProfiles.findIndex(q => q.id === targetId);
+      draggedQpId = null;
+      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+      const reordered = [...currentQualityProfiles];
+      const [moved] = reordered.splice(fromIdx, 1);
+      reordered.splice(toIdx, 0, moved);
+      saveQualityProfileOrder(reordered.map(q => q.id));
+    });
+    qpListEl.addEventListener("dragend", () => {
+      draggedQpId = null;
+    });
+  }
+
   document.addEventListener("click", async (e) => {
+    const moveQpBtn = e.target.closest("[data-move-qp]");
+    if (moveQpBtn) {
+      const id = Number(moveQpBtn.dataset.moveQp);
+      const dir = Number(moveQpBtn.dataset.dir);
+      const idx = currentQualityProfiles.findIndex(q => q.id === id);
+      const targetIdx = idx + dir;
+      if (idx >= 0 && targetIdx >= 0 && targetIdx < currentQualityProfiles.length) {
+        const reordered = [...currentQualityProfiles];
+        [reordered[idx], reordered[targetIdx]] = [reordered[targetIdx], reordered[idx]];
+        await saveQualityProfileOrder(reordered.map(q => q.id));
+      }
+      return;
+    }
+
     const qpBtn = e.target.closest("[data-del-qp]");
     if (qpBtn) {
       const ok = await confirm({

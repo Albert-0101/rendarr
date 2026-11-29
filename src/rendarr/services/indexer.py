@@ -222,6 +222,35 @@ def _build_release_result(
     )
 
 
+def rescore_releases(
+    releases: list[ReleaseResult],
+    quality_profile: QualityProfile | None,
+    *,
+    min_seeders_by_indexer: dict[int, int] | None = None,
+) -> list[ReleaseResult]:
+    """Re-score an existing list of releases against a different quality profile."""
+    rescored = [
+        _build_release_result(
+            indexer_id=r.indexer_id,
+            indexer_name=r.indexer_name,
+            protocol=r.protocol,
+            title=r.title,
+            guid=r.guid,
+            download_url=r.download_url,
+            info_hash=r.info_hash,
+            size_bytes=r.size_bytes,
+            seeders=r.seeders,
+            peers=r.peers,
+            publish_date=r.publish_date,
+            quality_profile=quality_profile,
+            min_seeders=(min_seeders_by_indexer or {}).get(r.indexer_id, 0),
+        )
+        for r in releases
+    ]
+    rescored.sort(key=lambda r: (r.accepted, r.score, r.seeders), reverse=True)
+    return rescored
+
+
 def parse_torznab_xml(
     xml_text: str,
     *,

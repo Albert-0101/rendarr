@@ -48,6 +48,7 @@ from rendarr.services.requests_service import (
     auto_search_and_grab_episode,
     auto_search_and_grab_movie,
     auto_search_and_grab_series,
+    search_all_missing,
 )
 from rendarr.services.settings_store import get_effective_settings
 from rendarr.services.subtitles import ensure_subtitles_for_media
@@ -63,7 +64,13 @@ async def _ensure_defaults(
     rf_id: int | None,
 ) -> tuple[int | None, int | None, int | None]:
     if qp_id is None:
-        qp_id = (await session.execute(select(QualityProfile.id).limit(1))).scalar_one_or_none()
+        qp_id = (
+            await session.execute(
+                select(QualityProfile.id)
+                .order_by(QualityProfile.sort_order.asc(), QualityProfile.id.asc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
     if sp_id is None:
         sp_id = (await session.execute(select(SubtitleProfile.id).limit(1))).scalar_one_or_none()
     if rf_id is None:
@@ -287,6 +294,11 @@ async def search_movie_releases(movie_id: int, session: AsyncSession = Depends(g
         raise HTTPException(status_code=404, detail="Movie not found")
     grabbed = await auto_search_and_grab_movie(session, movie)
     return {"movie_id": movie.id, "grabbed": grabbed}
+
+
+@router.post("/library/search-missing")
+async def search_all_missing_media(session: AsyncSession = Depends(get_db)) -> dict[str, int]:
+    return await search_all_missing(session)
 
 
 # --- TV Series & Episodes ---

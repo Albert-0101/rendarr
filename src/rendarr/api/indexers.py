@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from rendarr.api.deps import get_db
 from rendarr.models import DownloadQueueItem, Indexer, QualityProfile
 from rendarr.schemas import DownloadQueueOut, GrabReleaseIn, IndexerIn, IndexerOut, ReleaseResult
-from rendarr.services.indexer import IndexerService
+from rendarr.services.indexer import IndexerService, rescore_releases
 from rendarr.services.requests_service import grab_release_to_client
 
 router = APIRouter(prefix="/indexers", tags=["indexers"])
@@ -85,7 +85,20 @@ async def unified_search(
     session: AsyncSession = Depends(get_db),
 ) -> list[ReleaseResult]:
     indexers = list((await session.execute(select(Indexer))).scalars().all())
-    qp = await session.get(QualityProfile, quality_profile_id) if quality_profile_id else None
+    profiles = list(
+        (
+            await session.execute(
+                select(QualityProfile).order_by(QualityProfile.sort_order.asc(), QualityProfile.id.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    qp = (
+        await session.get(QualityProfile, quality_profile_id)
+        if quality_profile_id
+        else (profiles[0] if profiles else None)
+    )
     search_type = (
         "movie"
         if media_type == "movie"
@@ -99,6 +112,13 @@ async def unified_search(
         episode=episode,
         quality_profile=qp,
     )
+    if quality_profile_id is None and results and not any(r.accepted for r in results):
+        min_seeders_map = {idx.id: idx.min_seeders for idx in indexers}
+        for fallback_qp in profiles[1:]:
+            rescored = rescore_releases(results, fallback_qp, min_seeders_by_indexer=min_seeders_map)
+            if any(r.accepted for r in rescored):
+                results = rescored
+                break
     await session.commit()
     return results
 

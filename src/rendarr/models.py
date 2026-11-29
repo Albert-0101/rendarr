@@ -49,6 +49,7 @@ class QualityProfile(Base):
     allowed_qualities: Mapped[list[str]] = mapped_column(JSON, default=list)
     min_size_mb: Mapped[int] = mapped_column(Integer, default=100)
     max_size_mb: Mapped[int] = mapped_column(Integer, default=50000)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class SubtitleProfile(Base):

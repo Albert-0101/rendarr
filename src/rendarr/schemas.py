@@ -22,10 +22,16 @@ class QualityProfileIn(BaseModel):
     allowed_qualities: list[str] = Field(default_factory=lambda: ["1080p", "720p"])
     min_size_mb: int = 100
     max_size_mb: int = 50000
+    sort_order: int | None = None
 
 
 class QualityProfileOut(OrmBase, QualityProfileIn):
     id: int
+    sort_order: int = 0
+
+
+class QualityProfileReorderIn(BaseModel):
+    profile_ids: list[int] = Field(min_length=1)
 
 
 class SubtitleProfileIn(BaseModel):

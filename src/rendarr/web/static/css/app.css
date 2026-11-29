@@ -1423,6 +1423,19 @@ td.btn-row > :last-child {
   gap: 8px;
   flex-wrap: wrap;
   min-width: 0;
+  flex: 1 1 auto;
+}
+
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.toolbar-right .btn {
+  white-space: nowrap;
 }
 
 /* Empty & Skeleton States */
@@ -2050,6 +2063,10 @@ dialog.modal::backdrop {
 }
 
 @media (max-width: 640px) {
+  .toolbar-right {
+    flex-wrap: wrap;
+  }
+
   th,
   td {
     padding: 8px 9px;

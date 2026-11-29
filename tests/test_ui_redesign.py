@@ -29,7 +29,13 @@ async def test_redesigned_ui_shell_and_pages(app_client):
 
     lib = await client.get("/library")
     assert lib.status_code == 200
-    for marker in ['id="tab-lib-all"', 'id="tab-lib-movies"', 'id="tab-lib-series"', 'id="lib-filter"']:
+    for marker in [
+        'id="tab-lib-all"',
+        'id="tab-lib-movies"',
+        'id="tab-lib-series"',
+        'id="lib-filter"',
+        'id="btn-lib-search-all"',
+    ]:
         assert marker in lib.text
 
     disc = await client.get("/discover")

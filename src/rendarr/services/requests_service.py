@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from datetime import date
+
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rendarr.models import (
@@ -19,7 +21,7 @@ from rendarr.models import (
     SubtitleProfile,
 )
 from rendarr.services.download_client import get_download_client
-from rendarr.services.indexer import IndexerService
+from rendarr.services.indexer import IndexerService, rescore_releases
 from rendarr.services.metadata import MetadataService
 from rendarr.services.settings_store import get_effective_settings
 
@@ -27,7 +29,13 @@ from rendarr.services.settings_store import get_effective_settings
 async def _default_profile_ids(
     session: AsyncSession, media_type: str
 ) -> tuple[int | None, int | None, int | None]:
-    qp = (await session.execute(select(QualityProfile.id).limit(1))).scalar_one_or_none()
+    qp = (
+        await session.execute(
+            select(QualityProfile.id)
+            .order_by(QualityProfile.sort_order.asc(), QualityProfile.id.asc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
     sp = (await session.execute(select(SubtitleProfile.id).limit(1))).scalar_one_or_none()
     rf = (
         await session.execute(
@@ -171,49 +179,110 @@ async def _grab_best_candidate(
     return False
 
 
-async def auto_search_and_grab_movie(session: AsyncSession, movie: Movie) -> bool:
-    """Search indexers for a movie and grab the highest-scored accepted release."""
+async def _ordered_quality_profiles(
+    session: AsyncSession, preferred_id: int | None = None
+) -> list[QualityProfile]:
+    """Return quality profiles ordered with the preferred/top profile first."""
+    profiles = list(
+        (
+            await session.execute(
+                select(QualityProfile).order_by(QualityProfile.sort_order.asc(), QualityProfile.id.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if preferred_id is not None:
+        preferred = next((p for p in profiles if p.id == preferred_id), None)
+        if preferred is not None:
+            return [preferred, *[p for p in profiles if p.id != preferred_id]]
+    return profiles
+
+
+async def _search_and_grab_with_fallback(
+    session: AsyncSession,
+    *,
+    preferred_profile_id: int | None,
+    query: str,
+    search_type: str,
+    media_type: str,
+    season: int | None = None,
+    episode: int | None = None,
+    imdb_id: str | None = None,
+    tmdb_id: int | None = None,
+    movie_id: int | None = None,
+    episode_id: int | None = None,
+) -> bool:
+    """Search indexers for the preferred profile, falling back to other profiles only if none grab."""
     indexers = list((await session.execute(select(Indexer))).scalars().all())
     if not indexers:
         return False
-    qp = await session.get(QualityProfile, movie.quality_profile_id) if movie.quality_profile_id else None
-    query = f"{movie.title} {movie.year}" if movie.year else movie.title
+
+    profiles = await _ordered_quality_profiles(session, preferred_profile_id)
+    primary_qp = profiles[0] if profiles else None
     releases = await IndexerService().search_all(
         indexers,
         query=query,
-        search_type="movie",
-        imdb_id=movie.imdb_id,
-        tmdb_id=movie.tmdb_id,
-        quality_profile=qp,
+        search_type=search_type,
+        season=season,
+        episode=episode,
+        imdb_id=imdb_id,
+        tmdb_id=tmdb_id,
+        quality_profile=primary_qp,
     )
-    return await _grab_best_candidate(
+    if not releases:
+        return False
+
+    if await _grab_best_candidate(
         session,
         releases,
+        media_type=media_type,
+        movie_id=movie_id,
+        episode_id=episode_id,
+    ):
+        return True
+
+    min_seeders_map = {idx.id: idx.min_seeders for idx in indexers}
+    for fallback_qp in profiles[1:]:
+        rescored = rescore_releases(releases, fallback_qp, min_seeders_by_indexer=min_seeders_map)
+        if await _grab_best_candidate(
+            session,
+            rescored,
+            media_type=media_type,
+            movie_id=movie_id,
+            episode_id=episode_id,
+        ):
+            return True
+    return False
+
+
+async def auto_search_and_grab_movie(session: AsyncSession, movie: Movie) -> bool:
+    """Search indexers for a movie and grab the highest-scored accepted release."""
+    query = f"{movie.title} {movie.year}" if movie.year else movie.title
+    return await _search_and_grab_with_fallback(
+        session,
+        preferred_profile_id=movie.quality_profile_id,
+        query=query,
+        search_type="movie",
         media_type="movie",
+        imdb_id=movie.imdb_id,
+        tmdb_id=movie.tmdb_id,
         movie_id=movie.id,
     )
 
 
 async def auto_search_and_grab_episode(session: AsyncSession, series: Series, episode: Episode) -> bool:
     """Search indexers for a TV episode and grab the highest-scored accepted release."""
-    indexers = list((await session.execute(select(Indexer))).scalars().all())
-    if not indexers:
-        return False
-    qp = await session.get(QualityProfile, series.quality_profile_id) if series.quality_profile_id else None
     tag = f"S{episode.season_number:02d}E{episode.episode_number:02d}"
-    releases = await IndexerService().search_all(
-        indexers,
+    return await _search_and_grab_with_fallback(
+        session,
+        preferred_profile_id=series.quality_profile_id,
         query=f"{series.title} {tag}",
         search_type="tvsearch",
+        media_type="episode",
         season=episode.season_number,
         episode=episode.episode_number,
         imdb_id=series.imdb_id,
-        quality_profile=qp,
-    )
-    return await _grab_best_candidate(
-        session,
-        releases,
-        media_type="episode",
         episode_id=episode.id,
     )
 
@@ -224,22 +293,96 @@ async def auto_search_and_grab_series(session: AsyncSession, series: Series, epi
     if target_ep is not None:
         return await auto_search_and_grab_episode(session, series, target_ep)
 
-    indexers = list((await session.execute(select(Indexer))).scalars().all())
-    if not indexers:
-        return False
-    qp = await session.get(QualityProfile, series.quality_profile_id) if series.quality_profile_id else None
-    releases = await IndexerService().search_all(
-        indexers,
+    return await _search_and_grab_with_fallback(
+        session,
+        preferred_profile_id=series.quality_profile_id,
         query=series.title,
         search_type="tvsearch",
-        imdb_id=series.imdb_id,
-        quality_profile=qp,
-    )
-    return await _grab_best_candidate(
-        session,
-        releases,
         media_type="episode",
+        imdb_id=series.imdb_id,
     )
+
+
+async def search_all_missing(session: AsyncSession) -> dict[str, int]:
+    """Search indexers for all monitored missing movies and aired episodes."""
+    active_statuses = ("queued", "downloading", "paused", "completed")
+    active_movie_ids = set(
+        (
+            await session.execute(
+                select(DownloadQueueItem.movie_id).where(
+                    DownloadQueueItem.movie_id.is_not(None),
+                    DownloadQueueItem.status.in_(active_statuses),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    active_episode_ids = set(
+        (
+            await session.execute(
+                select(DownloadQueueItem.episode_id).where(
+                    DownloadQueueItem.episode_id.is_not(None),
+                    DownloadQueueItem.status.in_(active_statuses),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    missing_movies = [
+        m
+        for m in (
+            await session.execute(
+                select(Movie)
+                .where(Movie.monitored.is_(True), Movie.has_file.is_(False))
+                .order_by(Movie.title.asc())
+            )
+        )
+        .scalars()
+        .all()
+        if m.id not in active_movie_ids
+    ]
+
+    today = date.today()
+    ep_rows = (
+        await session.execute(
+            select(Episode, Series)
+            .join(Series, Episode.series_id == Series.id)
+            .where(
+                Series.monitored.is_(True),
+                Episode.monitored.is_(True),
+                Episode.has_file.is_(False),
+                or_(Episode.air_date.is_(None), Episode.air_date <= today),
+            )
+            .order_by(Series.title.asc(), Episode.season_number.asc(), Episode.episode_number.asc())
+        )
+    ).all()
+    missing_episodes = [(ep, series) for ep, series in ep_rows if ep.id not in active_episode_ids]
+
+    movies_searched = 0
+    movies_grabbed = 0
+    for movie in missing_movies:
+        movies_searched += 1
+        if await auto_search_and_grab_movie(session, movie):
+            movies_grabbed += 1
+
+    episodes_searched = 0
+    episodes_grabbed = 0
+    for ep, series in missing_episodes:
+        episodes_searched += 1
+        if await auto_search_and_grab_episode(session, series, ep):
+            episodes_grabbed += 1
+
+    return {
+        "movies_searched": movies_searched,
+        "movies_grabbed": movies_grabbed,
+        "episodes_searched": episodes_searched,
+        "episodes_grabbed": episodes_grabbed,
+        "total_searched": movies_searched + episodes_searched,
+        "total_grabbed": movies_grabbed + episodes_grabbed,
+    }
 
 
 async def approve_request(session: AsyncSession, req: MediaRequest, notes: str | None = None) -> MediaRequest:

@@ -32,6 +32,7 @@ from rendarr.schemas import (
     OnboardingCompleteIn,
     QualityProfileIn,
     QualityProfileOut,
+    QualityProfileReorderIn,
     ResetApplicationIn,
     RootFolderIn,
     RootFolderOut,
@@ -196,7 +197,7 @@ async def run_task(
 
 @router.get("/quality-profiles", response_model=list[QualityProfileOut])
 async def list_quality_profiles(session: AsyncSession = Depends(get_db)) -> list[QualityProfile]:
-    stmt = select(QualityProfile).order_by(QualityProfile.id.asc())
+    stmt = select(QualityProfile).order_by(QualityProfile.sort_order.asc(), QualityProfile.id.asc())
     return list((await session.execute(stmt)).scalars().all())
 
 
@@ -204,11 +205,39 @@ async def list_quality_profiles(session: AsyncSession = Depends(get_db)) -> list
 async def create_quality_profile(
     payload: QualityProfileIn, session: AsyncSession = Depends(get_db)
 ) -> QualityProfile:
-    qp = QualityProfile(**payload.model_dump())
+    data = payload.model_dump()
+    if data.get("sort_order") is None:
+        max_order = (await session.execute(select(func.max(QualityProfile.sort_order)))).scalar_one_or_none()
+        data["sort_order"] = (max_order + 1) if max_order is not None else 0
+    qp = QualityProfile(**data)
     session.add(qp)
     await session.commit()
     await session.refresh(qp)
     return qp
+
+
+@router.post("/quality-profiles/reorder", response_model=list[QualityProfileOut])
+async def reorder_quality_profiles(
+    payload: QualityProfileReorderIn, session: AsyncSession = Depends(get_db)
+) -> list[QualityProfile]:
+    stmt = select(QualityProfile).order_by(QualityProfile.sort_order.asc(), QualityProfile.id.asc())
+    profiles = list((await session.execute(stmt)).scalars().all())
+    by_id = {p.id: p for p in profiles}
+
+    ordered: list[QualityProfile] = []
+    seen: set[int] = set()
+    for pid in payload.profile_ids:
+        if pid in by_id and pid not in seen:
+            ordered.append(by_id[pid])
+            seen.add(pid)
+    for p in profiles:
+        if p.id not in seen:
+            ordered.append(p)
+
+    for idx, p in enumerate(ordered):
+        p.sort_order = idx
+    await session.commit()
+    return ordered
 
 
 @router.delete("/quality-profiles/{profile_id}", status_code=status.HTTP_204_NO_CONTENT)

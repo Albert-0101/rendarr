@@ -190,3 +190,215 @@ async def test_auto_grab_on_discover_add_and_library_search(app_client, monkeypa
 
     series_detail_html = (await client.get(f"/series/{s_resp.json()['id']}")).text
     assert "/api/episodes/${epId}/search" in series_detail_html
+
+
+@pytest.mark.asyncio
+async def test_quality_profile_reorder_and_preferred_fallback(app_client, monkeypatch) -> None:
+    from rendarr.services.indexer import IndexerService, _build_release_result
+
+    _, client, _ = app_client
+
+    # Default top profile is 720p
+    qps = (await client.get("/api/system/quality-profiles")).json()
+    assert qps[0]["name"] == "HD-720p (~1 GB)"
+    assert qps[0]["cutoff"] == "720p"
+
+    # Settings page renders reorderable quality profile controls
+    settings_html = (await client.get("/settings")).text
+    assert "data-move-qp" in settings_html
+    assert "/api/system/quality-profiles/reorder" in settings_html
+
+    # Reorder so Ultra-HD (4K) is at the top (preferred), then HD-720p, then others
+    uhd = next(q for q in qps if q["name"] == "Ultra-HD (4K)")
+    rest_ids = [q["id"] for q in qps if q["id"] != uhd["id"]]
+    reordered = (
+        await client.post(
+            "/api/system/quality-profiles/reorder",
+            json={"profile_ids": [uhd["id"], *rest_ids]},
+        )
+    )
+    assert reordered.status_code == 200
+    assert reordered.json()[0]["id"] == uhd["id"]
+
+    # Newly added movie without explicit quality_profile_id uses the new top profile
+    m_resp = await client.post("/api/movies", json={"title": "Dune", "year": 2021})
+    assert m_resp.status_code == 201
+    assert m_resp.json()["quality_profile_id"] == uhd["id"]
+
+    # Restore HD-720p (~1 GB) to the top for fallback search test
+    hd720 = next(q for q in qps if q["name"] == "HD-720p (~1 GB)")
+    hd1080 = next(q for q in qps if q["name"] == "HD-1080p")
+    await client.post(
+        "/api/system/quality-profiles/reorder",
+        json={"profile_ids": [hd720["id"], hd1080["id"], uhd["id"]]},
+    )
+
+    await client.post(
+        "/api/indexers",
+        json={
+            "name": "FallbackIndexer",
+            "protocol": "torznab",
+            "base_url": "http://localhost:9117/api",
+            "api_key": "abc",
+        },
+    )
+
+    # Case 1: Only a 2160p (8 GB) release exists -> rejected by HD-720p, falls back to Ultra-HD (4K)
+    async def fake_search_only_4k(self, indexers, *, query, quality_profile=None, **kwargs):
+        return [
+            _build_release_result(
+                indexer_id=indexers[0].id,
+                indexer_name=indexers[0].name,
+                protocol="torznab",
+                title=f"{query}.2160p.BluRay.x265",
+                guid="guid-4k-only",
+                download_url="magnet:?xt=urn:btih:1111111111111111111111111111111111111111",
+                info_hash="1111111111111111111111111111111111111111",
+                size_bytes=8000 * 1024 * 1024,
+                seeders=25,
+                quality_profile=quality_profile,
+            )
+        ]
+
+    monkeypatch.setattr(IndexerService, "search_all", fake_search_only_4k)
+    m_fallback = await client.post("/api/movies", json={"title": "Arrival", "year": 2016})
+    assert m_fallback.json()["quality_profile_id"] == hd720["id"]
+    search_res = await client.post(f"/api/movies/{m_fallback.json()['id']}/search")
+    assert search_res.status_code == 200
+    assert search_res.json()["grabbed"] is True
+    q_items = (await client.get("/api/queue")).json()
+    assert any(i["movie_id"] == m_fallback.json()["id"] and "2160p" in i["title"] for i in q_items)
+
+    # Case 2: Both 720p (1 GB) and 2160p (8 GB) exist -> preferred 720p is grabbed
+    async def fake_search_both(self, indexers, *, query, quality_profile=None, **kwargs):
+        return [
+            _build_release_result(
+                indexer_id=indexers[0].id,
+                indexer_name=indexers[0].name,
+                protocol="torznab",
+                title=f"{query}.2160p.BluRay.x265",
+                guid="guid-4k",
+                download_url="magnet:?xt=urn:btih:2222222222222222222222222222222222222222",
+                info_hash="2222222222222222222222222222222222222222",
+                size_bytes=8000 * 1024 * 1024,
+                seeders=100,
+                quality_profile=quality_profile,
+            ),
+            _build_release_result(
+                indexer_id=indexers[0].id,
+                indexer_name=indexers[0].name,
+                protocol="torznab",
+                title=f"{query}.720p.BluRay.x264",
+                guid="guid-720p",
+                download_url="magnet:?xt=urn:btih:3333333333333333333333333333333333333333",
+                info_hash="3333333333333333333333333333333333333333",
+                size_bytes=1024 * 1024 * 1024,
+                seeders=15,
+                quality_profile=quality_profile,
+            ),
+        ]
+
+    monkeypatch.setattr(IndexerService, "search_all", fake_search_both)
+    m_pref = await client.post("/api/movies", json={"title": "Mad Max", "year": 2015})
+    search_pref = await client.post(f"/api/movies/{m_pref.json()['id']}/search")
+    assert search_pref.status_code == 200
+    assert search_pref.json()["grabbed"] is True
+    q_items2 = (await client.get("/api/queue")).json()
+    assert any(i["movie_id"] == m_pref.json()["id"] and "720p" in i["title"] for i in q_items2)
+
+
+@pytest.mark.asyncio
+async def test_search_all_missing_library(app_client, monkeypatch) -> None:
+    from datetime import date, timedelta
+
+    from rendarr.models import Episode, Movie
+    from rendarr.schemas import ReleaseResult
+    from rendarr.services.indexer import IndexerService
+
+    app, client, _ = app_client
+
+    await client.post(
+        "/api/indexers",
+        json={
+            "name": "MissingSearchIdx",
+            "protocol": "torznab",
+            "base_url": "http://localhost:9117/api",
+            "api_key": "abc",
+        },
+    )
+
+    searched_queries: list[str] = []
+
+    async def fake_search_all(self, indexers, *, query, **kwargs):
+        searched_queries.append(query)
+        return [
+            ReleaseResult(
+                indexer_id=indexers[0].id,
+                indexer_name=indexers[0].name,
+                protocol="torznab",
+                guid=f"guid-{query}",
+                title=f"{query}.1080p.WEB-DL",
+                download_url=f"magnet:?xt=urn:btih:{len(searched_queries):040x}",
+                size_bytes=1_000_000_000,
+                seeders=20,
+                quality="1080p",
+                score=90,
+                accepted=True,
+            )
+        ]
+
+    monkeypatch.setattr(IndexerService, "search_all", fake_search_all)
+
+    # 1. Monitored missing movie (should be searched)
+    m_missing = (await client.post("/api/movies", json={"title": "Wanted Movie", "year": 2023})).json()
+    # 2. Unmonitored missing movie (should NOT be searched)
+    await client.post("/api/movies", json={"title": "Paused Movie", "year": 2022, "monitored": False})
+    # 3. Monitored movie that already has a file (should NOT be searched)
+    m_ready = (await client.post("/api/movies", json={"title": "Ready Movie", "year": 2021})).json()
+
+    # 4. Series with mixed episodes
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    sr = (
+        await client.post(
+            "/api/series",
+            json={
+                "title": "Test Show",
+                "year": 2024,
+                "episodes": [
+                    {"season_number": 1, "episode_number": 1, "title": "Aired Missing", "air_date": yesterday},
+                    {"season_number": 1, "episode_number": 2, "title": "Unaired", "air_date": tomorrow},
+                    {"season_number": 1, "episode_number": 3, "title": "Unmonitored", "monitored": False},
+                    {"season_number": 1, "episode_number": 4, "title": "Already Ready"},
+                ],
+            },
+        )
+    ).json()
+    ready_ep_id = next(e["id"] for e in sr["episodes"] if e["episode_number"] == 4)
+
+    async with app.state.db.session_factory() as session:
+        m_row = await session.get(Movie, m_ready["id"])
+        m_row.has_file = True
+        e_row = await session.get(Episode, ready_ep_id)
+        e_row.has_file = True
+        await session.commit()
+
+    resp = await client.post("/api/library/search-missing")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data == {
+        "movies_searched": 1,
+        "movies_grabbed": 1,
+        "episodes_searched": 1,
+        "episodes_grabbed": 1,
+        "total_searched": 2,
+        "total_grabbed": 2,
+    }
+    assert searched_queries == ["Wanted Movie 2023", "Test Show S01E01"]
+
+    # Second run skips items already in active download queue
+    resp2 = await client.post("/api/library/search-missing")
+    assert resp2.status_code == 200
+    assert resp2.json()["total_searched"] == 0
+    assert resp2.json()["total_grabbed"] == 0
+    assert m_missing["id"] is not None

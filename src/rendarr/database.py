@@ -36,6 +36,12 @@ class DatabaseManager:
             col_names = {row[1] for row in cols}
             if "imdb_id" not in col_names:
                 await conn.execute(text("ALTER TABLE media_requests ADD COLUMN imdb_id VARCHAR(24)"))
+            qp_cols = (await conn.execute(text("PRAGMA table_info(quality_profiles)"))).fetchall()
+            qp_col_names = {row[1] for row in qp_cols}
+            if "sort_order" not in qp_col_names:
+                await conn.execute(
+                    text("ALTER TABLE quality_profiles ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+                )
             await conn.execute(
                 text(
                     "UPDATE indexers SET base_url = 'https://yts.bz/api/v2', last_error = NULL "
@@ -90,6 +96,7 @@ async def _seed_defaults(
                     allowed_qualities=["720p", "WEBDL-720p", "Bluray-720p", "1080p", "480p"],
                     min_size_mb=150,
                     max_size_mb=2000,
+                    sort_order=0,
                 ),
                 QualityProfile(
                     name="HD-1080p",
@@ -98,6 +105,7 @@ async def _seed_defaults(
                     allowed_qualities=["1080p", "720p", "WEBDL-1080p", "Bluray-1080p"],
                     min_size_mb=200,
                     max_size_mb=25000,
+                    sort_order=1,
                 ),
                 QualityProfile(
                     name="Ultra-HD (4K)",
@@ -106,6 +114,7 @@ async def _seed_defaults(
                     allowed_qualities=["2160p", "1080p"],
                     min_size_mb=1000,
                     max_size_mb=85000,
+                    sort_order=2,
                 ),
                 QualityProfile(
                     name="Any",
@@ -114,6 +123,7 @@ async def _seed_defaults(
                     allowed_qualities=["2160p", "1080p", "720p", "480p", "SD"],
                     min_size_mb=50,
                     max_size_mb=100000,
+                    sort_order=3,
                 ),
             ]
         )
@@ -141,6 +151,15 @@ async def _seed_defaults(
                 first_qp.allowed_qualities = ["720p", "WEBDL-720p", "Bluray-720p", "1080p", "480p"]
                 first_qp.min_size_mb = 150
                 first_qp.max_size_mb = 2000
+                await session.flush()
+
+        all_qps = list(
+            (await session.execute(select(QualityProfile).order_by(QualityProfile.id.asc()))).scalars().all()
+        )
+        if len(all_qps) > 1 and all(q.sort_order == 0 for q in all_qps):
+            ordered = sorted(all_qps, key=lambda q: (0 if q.name == "HD-720p (~1 GB)" else 1, q.id))
+            for idx, q in enumerate(ordered):
+                q.sort_order = idx
 
     existing_sp = (await session.execute(select(SubtitleProfile.id).limit(1))).first()
     if not existing_sp:

@@ -8,17 +8,18 @@
       <button type="button" class="jf-tab" data-lib-tab="series" id="tab-lib-series">TV Shows</button>
       <button type="button" class="jf-tab" data-lib-tab="watch" id="tab-lib-watch">Live Watch</button>
     </div>
-    <input class="input" id="lib-filter" type="search" placeholder="Filter library..." aria-label="Filter library" style="width:220px">
-    <select class="select" id="lib-sort" aria-label="Sort library" style="width:165px">
+    <input class="input" id="lib-filter" type="search" placeholder="Filter library..." aria-label="Filter library" style="width:160px;min-width:110px;flex:0 1 160px">
+    <select class="select" id="lib-sort" aria-label="Sort library" style="width:145px">
       <option value="title">Sort: Title (A-Z)</option>
       <option value="recent">Sort: Recently Added</option>
       <option value="year">Sort: Release Year</option>
     </select>
   </div>
   <div class="toolbar-right">
-    <button type="button" class="btn btn-secondary" id="btn-lib-scan">Scan Disk</button>
-    <button type="button" class="btn btn-secondary" id="btn-lib-add-series">+ Add TV Show</button>
-    <button type="button" class="btn btn-primary" id="btn-lib-add-movie">+ Add Movie</button>
+    <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-search-all" title="Search all missing TV shows and movies">Search All</button>
+    <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-scan">Scan Disk</button>
+    <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-add-series">+ Add TV Show</button>
+    <button type="button" class="btn btn-primary btn-sm" id="btn-lib-add-movie">+ Add Movie</button>
   </div>
 </div>
 
@@ -276,7 +277,7 @@
 
     if (!allMovies.length && !allSeries.length) {
       el.innerHTML = emptyState({
-        title: "Your ibrary is empty",
+        title: "Your library is empty",
         description: "Add movies or TV shows here or browse Discover to start building your collection.",
         actionHtml: `<a href="/discover" class="btn btn-primary btn-sm">Open Discover</a>`,
       });
@@ -487,6 +488,28 @@
   });
   document.getElementById("lib-filter").addEventListener("input", renderLibrary);
   document.getElementById("lib-sort").addEventListener("change", renderLibrary);
+
+  document.getElementById("btn-lib-search-all").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = "Searching...";
+    try {
+      const res = await api("/api/library/search-missing", { method: "POST" });
+      if (!res.total_searched) {
+        toast("No missing TV shows or movies to search", "info");
+      } else {
+        const mLabel = `${res.movies_searched} movie${res.movies_searched === 1 ? "" : "s"}`;
+        const eLabel = `${res.episodes_searched} episode${res.episodes_searched === 1 ? "" : "s"}`;
+        toast(`Searched ${mLabel} and ${eLabel} — grabbed ${res.total_grabbed}`, res.total_grabbed ? "success" : "info");
+      }
+      loadLibrary();
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Search All";
+    }
+  });
 
   document.getElementById("btn-lib-scan").addEventListener("click", async (e) => {
     const btn = e.currentTarget;
