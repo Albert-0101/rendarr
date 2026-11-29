@@ -9,7 +9,7 @@ import httpx
 import pytest
 from sqlalchemy import func, select
 
-from rentarr.models import (
+from rendarr.models import (
     AppSetting,
     DownloadClient,
     DownloadQueueItem,
@@ -23,8 +23,8 @@ from rentarr.models import (
     Series,
     SubtitleProfile,
 )
-from rentarr.services.subtitle_providers import download_provider_subtitle
-from rentarr.services.subtitles import SubtitleService
+from rendarr.services.subtitle_providers import download_provider_subtitle
+from rendarr.services.subtitles import SubtitleService
 
 
 @pytest.mark.asyncio
@@ -219,7 +219,7 @@ async def test_full_reset_clears_database_and_preserves_media_files(app_client):
         ):
             count = (await session.execute(select(func.count()).select_from(model))).scalar_one()
             assert count == 0, model.__name__
-        assert (await session.execute(select(func.count()).select_from(QualityProfile))).scalar_one() == 3
+        assert (await session.execute(select(func.count()).select_from(QualityProfile))).scalar_one() == 4
         assert (await session.execute(select(func.count()).select_from(SubtitleProfile))).scalar_one() == 2
         assert (await session.execute(select(func.count()).select_from(RootFolder))).scalar_one() == 2
         effective = {row.key: row.value for row in (await session.execute(select(AppSetting))).scalars()}
@@ -238,7 +238,7 @@ async def test_full_reset_rolls_back_on_seed_error(app_client, monkeypatch: pyte
     async def fail_seed(*args, **kwargs):
         raise RuntimeError("seed failed")
 
-    monkeypatch.setattr("rentarr.services.reset._seed_defaults", fail_seed)
+    monkeypatch.setattr("rendarr.services.reset._seed_defaults", fail_seed)
     response = await client.post("/api/system/reset", json={"confirmation": "RESET"})
     assert response.status_code == 500
     assert "rolled back" in response.json()["detail"]

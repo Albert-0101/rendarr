@@ -1,0 +1,626 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="status-ledger" id="dl-metrics" aria-label="Download summary" style="margin-bottom:20px">
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+</section>
+
+<div class="section-head" style="margin-top:0">
+  <div>
+    <h2 class="section-title">Download Queue</h2>
+    <p class="section-sub">Auto-syncs every 4s · playable items stream directly.</p>
+  </div>
+  <button type="button" class="btn btn-secondary btn-sm" id="btn-sync-now">Sync Clients Now</button>
+</div>
+<div class="panel" id="queue-container" style="margin-bottom:24px">
+  <div class="panel-pad"><div class="skeleton-row"></div></div>
+</div>
+
+<div class="section-head">
+  <div>
+    <h2 class="section-title">Download Clients</h2>
+    <p class="section-sub">Built-in torrent engine, qBittorrent WebUI, or Transmission JSON-RPC.</p>
+  </div>
+  <button type="button" class="btn btn-primary btn-sm" id="btn-open-add-dc">+ Add Client</button>
+</div>
+<div class="panel" id="clients-container">
+  <div class="panel-pad"><div class="skeleton-row"></div></div>
+</div>
+
+<dialog class="modal modal-wide" id="queue-detail-dialog" aria-labelledby="qd-title">
+  <div class="modal-header">
+    <div style="min-width:0">
+      <h2 class="modal-title" id="qd-title" style="word-break:break-word">Download Details</h2>
+      <div class="modal-sub" id="qd-sub"></div>
+    </div>
+    <button type="button" class="btn btn-ghost btn-sm" id="qd-close-btn">Close</button>
+  </div>
+  <div class="modal-body">
+    <div style="margin-bottom:18px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <span class="muted" style="font-size:13px">Transfer Progress</span>
+        <strong class="tabular" id="qd-progress-text">0%</strong>
+      </div>
+      <div class="progress-track" style="height:10px">
+        <div class="progress-fill" id="qd-progress-bar" style="width:0%"></div>
+      </div>
+    </div>
+
+    <div class="status-ledger status-ledger-6" style="margin-bottom:18px">
+      <div class="ledger-cell">
+        <div class="ledger-label">Seeders</div>
+        <div class="ledger-value tabular" id="qd-seeders">—</div>
+      </div>
+      <div class="ledger-cell">
+        <div class="ledger-label">Leechers</div>
+        <div class="ledger-value tabular" id="qd-leechers">—</div>
+      </div>
+      <div class="ledger-cell">
+        <div class="ledger-label">ETA</div>
+        <div class="ledger-value tabular" id="qd-eta">—</div>
+      </div>
+      <div class="ledger-cell">
+        <div class="ledger-label">Availability</div>
+        <div class="ledger-value tabular" id="qd-availability">—</div>
+      </div>
+      <div class="ledger-cell">
+        <div class="ledger-label">Speed</div>
+        <div class="ledger-value tabular" id="qd-speed">—</div>
+      </div>
+      <div class="ledger-cell">
+        <div class="ledger-label">Size</div>
+        <div class="ledger-value tabular" id="qd-size">—</div>
+      </div>
+    </div>
+
+    <div class="panel panel-pad" style="background:var(--bg-rail)">
+      <div style="display:grid;gap:10px;font-size:13.5px">
+        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <span class="muted">Pieces</span>
+          <span class="mono tabular" id="qd-pieces">—</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <span class="muted">Info Hash</span>
+          <span class="mono" id="qd-hash" style="word-break:break-all">—</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <span class="muted">Save Path</span>
+          <span class="mono" id="qd-path" style="word-break:break-all;text-align:right">—</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <span class="muted">Added</span>
+          <span class="tabular" id="qd-created">—</span>
+        </div>
+      </div>
+      <div class="idx-err-text" id="qd-error" hidden style="margin-top:12px"></div>
+    </div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn btn-live" id="qd-watch-btn" hidden>Watch Live</button>
+    <button type="button" class="btn btn-danger" id="qd-remove-btn">Remove</button>
+    <button type="button" class="btn btn-secondary" onclick="document.getElementById('queue-detail-dialog').close()">Close</button>
+  </div>
+</dialog>
+
+<dialog class="modal" id="add-dc-dialog">
+  <form id="add-dc-form">
+    <div class="modal-header">
+      <h2 class="modal-title">Add Download Client</h2>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('add-dc-dialog').close()">Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="dc-name">Name</label>
+          <input class="input" id="dc-name" required placeholder="qBittorrent">
+        </div>
+        <div class="field">
+          <label for="dc-type">Client Type</label>
+          <select class="select" id="dc-type">
+            <option value="builtin">Built-in Torrent Downloader</option>
+            <option value="qbittorrent">qBittorrent</option>
+            <option value="transmission">Transmission</option>
+          </select>
+        </div>
+      </div>
+      <div id="dc-external-fields" hidden>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="dc-host">Host</label>
+            <input class="input" id="dc-host" value="localhost" required>
+          </div>
+          <div class="field">
+            <label for="dc-port">Port</label>
+            <input class="input" id="dc-port" type="number" value="6881" required>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="dc-user">Username</label>
+            <input class="input" id="dc-user" placeholder="admin">
+          </div>
+          <div class="field">
+            <label for="dc-pass">Password</label>
+            <input class="input" id="dc-pass" type="password">
+          </div>
+        </div>
+        <div class="field">
+          <label class="checkbox-row"><input type="checkbox" id="dc-ssl"> Use HTTPS / SSL</label>
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="field" style="margin-bottom:0">
+          <label for="dc-cat-m">Movies Category</label>
+          <input class="input" id="dc-cat-m" value="rentarr-movies">
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label for="dc-cat-t">TV Category</label>
+          <input class="input" id="dc-cat-t" value="rentarr-tv">
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('add-dc-dialog').close()">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="dc-save-btn">Save Client</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const {
+    api, toast, confirm, formatBytes, formatSpeed, formatEta, esc,
+    statusBadge, emptyState, refreshNavBadges, openPlayerModal, isInteractionActive,
+  } = window.Rentarr;
+
+  let pollTimer = null;
+  let detailTimer = null;
+  let activeDetailId = null;
+  let lastPlayable = { movieMap: new Map(), episodeMap: new Map() };
+  let lastQueue = [];
+
+  function schedulePoll(queue) {
+    if (pollTimer) {
+      clearTimeout(pollTimer);
+      pollTimer = null;
+    }
+    const hasActive = queue.some(q => q.status === "queued" || q.status === "downloading");
+    if (hasActive) {
+      pollTimer = setTimeout(async () => {
+        try {
+          await api("/api/queue/sync", { method: "POST" });
+        } catch {
+          // ignore transient poll sync errors
+        }
+        loadAll();
+      }, 4000);
+    }
+  }
+
+  function buildPlayableMap(watchRes) {
+    const movieMap = new Map();
+    const episodeMap = new Map();
+    for (const m of (watchRes.movies || [])) {
+      movieMap.set(m.id, {
+        url: m.stream_url || `/api/movies/${m.id}/stream`,
+        title: m.title,
+        subtitle: m.is_live_download ? "Streaming active download" : "Library file",
+        mediaType: "movie",
+        mediaId: m.id,
+      });
+    }
+    for (const s of (watchRes.series || [])) {
+      for (const ep of (s.playable_episodes || [])) {
+        const tag = `S${String(ep.season_number).padStart(2, "0")}E${String(ep.episode_number).padStart(2, "0")}`;
+        episodeMap.set(ep.id, {
+          url: ep.stream_url || `/api/episodes/${ep.id}/stream`,
+          title: `${s.title} · ${tag}`,
+          subtitle: ep.title,
+          mediaType: "episode",
+          mediaId: ep.id,
+        });
+      }
+    }
+    return { movieMap, episodeMap };
+  }
+
+  function renderQueue(qEl, queue, playable) {
+    if (!queue.length) {
+      qEl.innerHTML = emptyState({
+        title: "Download queue is empty",
+        description: `Grab a release from <a href="/indexers" class="inline-link">Indexers</a> or add a title in Discover.`,
+        actionHtml: `<a href="/discover" class="btn btn-primary btn-sm">Open Discover</a>`,
+      });
+      return;
+    }
+
+    const existingIds = Array.from(qEl.querySelectorAll("tr[data-queue-id]")).map(r => Number(r.dataset.queueId));
+    const nextIds = queue.map(q => q.id);
+    const sameOrder = existingIds.length === nextIds.length && existingIds.every((id, i) => id === nextIds[i]);
+
+    if (sameOrder) {
+      queue.forEach((q) => {
+        const row = qEl.querySelector(`tr[data-queue-id="${q.id}"]`);
+        if (!row) return;
+        const stCell = row.querySelector("[data-q-status]");
+        const bar = row.querySelector("[data-q-bar]");
+        const pct = row.querySelector("[data-q-pct]");
+        const speed = row.querySelector("[data-q-speed]");
+        const eta = row.querySelector("[data-q-eta]");
+        if (stCell) stCell.innerHTML = statusBadge(q.status);
+        if (bar) {
+          bar.style.width = `${q.progress}%`;
+          bar.classList.toggle("done", q.progress >= 100);
+        }
+        if (pct) pct.textContent = `${q.progress}%`;
+        if (speed) speed.textContent = formatSpeed(q.download_speed);
+        if (eta) eta.textContent = formatEta(q.eta_seconds);
+      });
+      return;
+    }
+
+    if (isInteractionActive(qEl)) return;
+
+    qEl.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>Release</th><th class="col-hide-mobile">Type</th><th class="col-hide-mobile">Status</th><th>Progress</th><th class="col-hide-mobile">Speed</th><th class="col-hide-mobile">ETA</th><th class="col-hide-mobile">Size</th><th>Actions</th></tr></thead>
+      <tbody>
+        ${queue.map(q => {
+          const stream = q.movie_id
+            ? playable.movieMap.get(q.movie_id)
+            : (q.episode_id ? playable.episodeMap.get(q.episode_id) : null);
+          return `
+            <tr data-queue-id="${q.id}" style="cursor:pointer" title="Click to view download details">
+              <td>
+                <div><button type="button" class="tile-title-btn" data-open-q-detail="${q.id}" style="text-align:left"><strong>${esc(q.title)}</strong></button></div>
+                ${q.error_message ? `<div class="idx-err-text">${esc(q.error_message)}</div>` : ""}
+              </td>
+              <td class="col-hide-mobile"><span class="badge badge-neutral">${esc(q.media_type)}</span></td>
+              <td class="col-hide-mobile" data-q-status>${statusBadge(q.status)}</td>
+              <td style="min-width:125px">
+                <div class="progress-track"><div class="progress-fill ${q.progress >= 100 ? 'done' : ''}" data-q-bar style="width:${q.progress}%"></div></div>
+                <span class="dim tabular" data-q-pct style="font-size:11.5px">${q.progress}%</span>
+              </td>
+              <td class="tabular muted col-hide-mobile" data-q-speed>${formatSpeed(q.download_speed)}</td>
+              <td class="tabular muted col-hide-mobile" data-q-eta>${formatEta(q.eta_seconds)}</td>
+              <td class="tabular muted col-hide-mobile">${formatBytes(q.size_bytes)}</td>
+              <td class="btn-row">
+                ${stream ? `<button type="button" class="btn btn-live btn-sm" data-q-stream='${esc(JSON.stringify(stream))}'>Watch Live</button>` : ""}
+                <button type="button" class="btn btn-danger btn-sm" data-del-q="${q.id}" data-q-title="${esc(q.title)}">Remove</button>
+              </td>
+            </tr>
+          `;
+        }).join("")}
+      </tbody>
+    </table></div>`;
+  }
+
+  async function loadAll() {
+    try {
+      const [queue, clients, watchRes] = await Promise.all([
+        api("/api/queue"),
+        api("/api/download-clients"),
+        api("/api/watch").catch(() => ({ movies: [], series: [] })),
+      ]);
+      schedulePoll(queue);
+      refreshNavBadges();
+      const playable = buildPlayableMap(watchRes);
+      lastPlayable = playable;
+      lastQueue = queue;
+
+      const active = queue.filter(q => q.status === "queued" || q.status === "downloading" || q.status === "paused");
+      const completed = queue.filter(q => q.status === "completed" || q.status === "imported");
+      const totalSpeed = active.reduce((sum, q) => sum + (q.download_speed || 0), 0);
+
+      document.getElementById("dl-metrics").innerHTML = `
+        <div class="ledger-cell">
+          <div class="ledger-top">
+            <span class="ledger-label">Active Queue</span>
+            ${active.length > 0 ? `<span class="live-dot" aria-hidden="true"></span>` : ""}
+          </div>
+          <div class="ledger-value tabular">${active.length}</div>
+          <div class="ledger-sub">Queued or downloading</div>
+        </div>
+        <div class="ledger-cell">
+          <div class="ledger-label">Total Speed</div>
+          <div class="ledger-value tabular">${formatSpeed(totalSpeed)}</div>
+          <div class="ledger-sub">Combined throughput</div>
+        </div>
+        <div class="ledger-cell">
+          <div class="ledger-label">Completed / Imported</div>
+          <div class="ledger-value tabular">${completed.length}</div>
+          <div class="ledger-sub">Out of ${queue.length} item(s)</div>
+        </div>
+        <div class="ledger-cell">
+          <div class="ledger-label">Download Clients</div>
+          <div class="ledger-value tabular">${clients.filter(c => c.enabled).length}</div>
+          <div class="ledger-sub">${clients.length} configured</div>
+        </div>
+      `;
+
+      renderQueue(document.getElementById("queue-container"), queue, playable);
+
+      const cEl = document.getElementById("clients-container");
+      if (!isInteractionActive(cEl)) {
+        if (!clients.length) {
+          cEl.innerHTML = emptyState({
+            title: "No download clients configured",
+            description: "Use the Built-in Torrent Downloader or connect qBittorrent / Transmission.",
+            actionHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('btn-open-add-dc').click()">+ Add Client</button>`,
+          });
+        } else {
+          cEl.innerHTML = `<div class="table-wrap"><table>
+            <thead><tr><th>Name</th><th>Type</th><th>Endpoint</th><th>Categories</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${clients.map(c => `
+                <tr>
+                  <td><strong>${esc(c.name)}</strong></td>
+                  <td><span class="badge badge-neutral">${esc(c.client_type)}</span></td>
+                  <td class="mono muted">${c.client_type === "builtin" ? "Built-in (local)" : `${c.use_ssl ? "https" : "http"}://${esc(c.host)}:${c.port}`}</td>
+                  <td class="muted">${esc(c.category_movies)} / ${esc(c.category_tv)}</td>
+                  <td class="btn-row">
+                    <button type="button" class="btn btn-secondary btn-sm" data-test-dc="${c.id}">Test</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-del-dc="${c.id}" data-dc-name="${esc(c.name)}">Delete</button>
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table></div>`;
+        }
+      }
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  }
+
+  const dcTypeEl = document.getElementById("dc-type");
+  const dcExtEl = document.getElementById("dc-external-fields");
+  const syncDcFields = () => {
+    const val = dcTypeEl.value;
+    dcExtEl.hidden = val === "builtin";
+    document.getElementById("dc-port").value = val === "transmission" ? "9091" : (val === "builtin" ? "6881" : "8080");
+    if (val === "builtin" && !document.getElementById("dc-name").value.trim()) {
+      document.getElementById("dc-name").value = "Built-in Torrent Downloader";
+    }
+  };
+  dcTypeEl.addEventListener("change", syncDcFields);
+  syncDcFields();
+
+  document.getElementById("btn-open-add-dc").addEventListener("click", () => {
+    document.getElementById("add-dc-form").reset();
+    syncDcFields();
+    document.getElementById("add-dc-dialog").showModal();
+  });
+
+  document.getElementById("btn-sync-now").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const orig = btn.textContent;
+    btn.textContent = "Syncing...";
+    try {
+      const res = await api("/api/queue/sync", { method: "POST" });
+      toast(`Synced ${res.synced} item(s), imported ${res.imported}`);
+      loadAll();
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  });
+
+  document.getElementById("add-dc-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const saveBtn = document.getElementById("dc-save-btn");
+    saveBtn.disabled = true;
+    try {
+      await api("/api/download-clients", {
+        method: "POST",
+        body: JSON.stringify({
+          name: document.getElementById("dc-name").value.trim(),
+          client_type: document.getElementById("dc-type").value,
+          host: document.getElementById("dc-host").value.trim(),
+          port: Number(document.getElementById("dc-port").value),
+          username: document.getElementById("dc-user").value.trim(),
+          password: document.getElementById("dc-pass").value,
+          category_movies: document.getElementById("dc-cat-m").value.trim(),
+          category_tv: document.getElementById("dc-cat-t").value.trim(),
+          use_ssl: document.getElementById("dc-ssl").checked,
+        }),
+      });
+      document.getElementById("add-dc-dialog").close();
+      e.target.reset();
+      syncDcFields();
+      toast("Download client saved");
+      loadAll();
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
+  function renderDetailModal(d) {
+    document.getElementById("qd-title").textContent = d.title || "Download Details";
+    const metaParts = [d.media_type, d.status, d.client_name].filter(Boolean);
+    document.getElementById("qd-sub").innerHTML = `${statusBadge(d.status)} <span class="muted" style="margin-left:8px">${esc(metaParts.slice(1).join(" · "))}</span>`;
+
+    const pct = Number(d.progress || 0);
+    document.getElementById("qd-progress-text").textContent = `${pct}%`;
+    const bar = document.getElementById("qd-progress-bar");
+    bar.style.width = `${pct}%`;
+    bar.classList.toggle("done", pct >= 100);
+
+    document.getElementById("qd-seeders").textContent = d.seeders !== null && d.seeders !== undefined ? String(d.seeders) : "—";
+    document.getElementById("qd-leechers").textContent = d.leechers !== null && d.leechers !== undefined ? String(d.leechers) : "—";
+    document.getElementById("qd-eta").textContent = formatEta(d.eta_seconds);
+    document.getElementById("qd-availability").textContent = d.availability !== null && d.availability !== undefined ? `${d.availability}%` : "—";
+    document.getElementById("qd-speed").textContent = formatSpeed(d.download_speed);
+
+    const dlBytes = d.downloaded_bytes !== null && d.downloaded_bytes !== undefined ? formatBytes(d.downloaded_bytes) : "0 B";
+    const totalBytes = d.size_bytes ? formatBytes(d.size_bytes) : "—";
+    document.getElementById("qd-size").textContent = d.size_bytes ? `${dlBytes} / ${totalBytes}` : "—";
+
+    document.getElementById("qd-pieces").textContent =
+      d.pieces_total ? `${d.pieces_completed || 0} / ${d.pieces_total}` : "—";
+    document.getElementById("qd-hash").textContent = d.info_hash || d.external_id || "—";
+    document.getElementById("qd-path").textContent = d.save_path || "—";
+    document.getElementById("qd-created").textContent = d.created_at ? new Date(d.created_at).toLocaleString() : "—";
+
+    const errEl = document.getElementById("qd-error");
+    if (d.error_message) {
+      errEl.textContent = d.error_message;
+      errEl.hidden = false;
+    } else {
+      errEl.hidden = true;
+    }
+
+    const stream = d.movie_id
+      ? lastPlayable.movieMap.get(d.movie_id)
+      : (d.episode_id ? lastPlayable.episodeMap.get(d.episode_id) : null);
+    const watchBtn = document.getElementById("qd-watch-btn");
+    if (stream) {
+      watchBtn.hidden = false;
+      watchBtn.onclick = () => openPlayerModal(stream);
+    } else {
+      watchBtn.hidden = true;
+      watchBtn.onclick = null;
+    }
+
+    const removeBtn = document.getElementById("qd-remove-btn");
+    removeBtn.onclick = async () => {
+      const ok = await confirm({
+        title: "Remove Queue Item",
+        message: `Remove "${d.title}" from the download queue?`,
+        confirmLabel: "Remove Item",
+      });
+      if (!ok) return;
+      try {
+        await api(`/api/queue/${d.id}`, { method: "DELETE" });
+        document.getElementById("queue-detail-dialog").close();
+        toast("Queue item removed");
+        loadAll();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    };
+  }
+
+  async function refreshDetailModal() {
+    if (!activeDetailId) return;
+    try {
+      const detail = await api(`/api/queue/${activeDetailId}`);
+      renderDetailModal(detail);
+      const dlg = document.getElementById("queue-detail-dialog");
+      if (dlg.open && (detail.status === "queued" || detail.status === "downloading")) {
+        detailTimer = setTimeout(refreshDetailModal, 2000);
+      }
+    } catch {
+      // ignore transient refresh error
+    }
+  }
+
+  function openDetailModal(queueId) {
+    activeDetailId = queueId;
+    if (detailTimer) {
+      clearTimeout(detailTimer);
+      detailTimer = null;
+    }
+    const cached = lastQueue.find(q => q.id === queueId);
+    if (cached) renderDetailModal(cached);
+    document.getElementById("queue-detail-dialog").showModal();
+    refreshDetailModal();
+  }
+
+  const qdDialog = document.getElementById("queue-detail-dialog");
+  document.getElementById("qd-close-btn").addEventListener("click", () => qdDialog.close());
+  qdDialog.addEventListener("close", () => {
+    activeDetailId = null;
+    if (detailTimer) {
+      clearTimeout(detailTimer);
+      detailTimer = null;
+    }
+  });
+
+  document.addEventListener("click", async (e) => {
+    const streamBtn = e.target.closest("[data-q-stream]");
+    if (streamBtn) {
+      try {
+        openPlayerModal(JSON.parse(streamBtn.dataset.qStream));
+      } catch {
+        // ignore invalid payload
+      }
+      return;
+    }
+
+    const detailBtn = e.target.closest("[data-open-q-detail]");
+    if (detailBtn) {
+      openDetailModal(Number(detailBtn.dataset.openQDetail));
+      return;
+    }
+
+    const qRow = e.target.closest("tr[data-queue-id]");
+    if (qRow && !e.target.closest("button, a")) {
+      openDetailModal(Number(qRow.dataset.queueId));
+      return;
+    }
+
+    const testDc = e.target.closest("[data-test-dc]");
+    if (testDc) {
+      testDc.disabled = true;
+      testDc.textContent = "Testing...";
+      try {
+        const res = await api(`/api/download-clients/${testDc.dataset.testDc}/test`, { method: "POST" });
+        toast(`Connected (${res.client_type} v${res.version})`);
+      } catch (err) {
+        toast(err.message, "error");
+      } finally {
+        testDc.disabled = false;
+        testDc.textContent = "Test";
+      }
+      return;
+    }
+
+    const delDc = e.target.closest("[data-del-dc]");
+    if (delDc) {
+      const ok = await confirm({
+        title: "Delete Download Client",
+        message: `Remove download client "${delDc.dataset.dcName}"?`,
+        confirmLabel: "Delete Client",
+      });
+      if (!ok) return;
+      try {
+        await api(`/api/download-clients/${delDc.dataset.delDc}`, { method: "DELETE" });
+        toast("Client removed");
+        loadAll();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+      return;
+    }
+
+    const delQ = e.target.closest("[data-del-q]");
+    if (delQ) {
+      const ok = await confirm({
+        title: "Remove Queue Item",
+        message: `Remove "${delQ.dataset.qTitle}" from the download queue?`,
+        confirmLabel: "Remove Item",
+      });
+      if (!ok) return;
+      try {
+        await api(`/api/queue/${delQ.dataset.delQ}`, { method: "DELETE" });
+        toast("Queue item removed");
+        loadAll();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", loadAll);
+})();
+</script>
+{% endblock %}

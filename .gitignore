@@ -13,4 +13,5 @@ data/
 *.sqlite
 *.sqlite3
 .env
+.gemini/
 .impeccable/

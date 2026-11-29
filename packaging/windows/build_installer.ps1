@@ -20,23 +20,23 @@ if (-not (Test-Path $DistDir)) {
 }
 New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
 
-$DesktopExeTemp = Join-Path $env:TEMP ("Rentarr-" + [Guid]::NewGuid().ToString("N") + ".exe")
-$SetupExeTemp = Join-Path $env:TEMP ("RentarrSetup-" + [Guid]::NewGuid().ToString("N") + ".exe")
-$DesktopExe = Join-Path $DistDir "Rentarr.exe"
-$SetupExe = Join-Path $DistDir "RentarrSetup.exe"
+$DesktopExeTemp = Join-Path $env:TEMP ("Rendarr-" + [Guid]::NewGuid().ToString("N") + ".exe")
+$SetupExeTemp = Join-Path $env:TEMP ("RendarrSetup-" + [Guid]::NewGuid().ToString("N") + ".exe")
+$DesktopExe = Join-Path $DistDir "Rendarr.exe"
+$SetupExe = Join-Path $DistDir "RendarrSetup.exe"
 $PayloadZip = Join-Path $env:TEMP ("rentarr-payload-" + [Guid]::NewGuid().ToString("N") + ".zip")
 
 try {
-    Write-Host "Compiling Rentarr.exe..."
+    Write-Host "Compiling Rendarr.exe..."
     & $Csc /nologo /optimize+ /target:winexe /out:$DesktopExeTemp `
         /reference:System.dll `
         /reference:System.Drawing.dll `
         /reference:System.Windows.Forms.dll `
-        (Join-Path $PSScriptRoot "RentarrDesktop.cs")
-    if ($LASTEXITCODE -ne 0) { throw "Failed to compile Rentarr.exe" }
+        (Join-Path $PSScriptRoot "RendarrDesktop.cs")
+    if ($LASTEXITCODE -ne 0) { throw "Failed to compile Rendarr.exe" }
 
     Write-Host "Staging application payload..."
-    Copy-Item $DesktopExeTemp (Join-Path $StageDir "Rentarr.exe")
+    Copy-Item $DesktopExeTemp (Join-Path $StageDir "Rendarr.exe")
     Copy-Item (Join-Path $Root "pyproject.toml") (Join-Path $StageDir "pyproject.toml")
 
     & robocopy (Join-Path $Root "src") (Join-Path $StageDir "src") /E /R:2 /W:1 /XD __pycache__ /XF *.pyc | Out-Null
@@ -56,7 +56,7 @@ try {
         $false
     )
 
-    Write-Host "Compiling RentarrSetup.exe..."
+    Write-Host "Compiling RendarrSetup.exe..."
     & $Csc /nologo /optimize+ /target:winexe /out:$SetupExeTemp `
         /resource:"$PayloadZip,rentarr-payload.zip" `
         /reference:System.dll `
@@ -64,8 +64,8 @@ try {
         /reference:System.Windows.Forms.dll `
         /reference:$CompressDll `
         /reference:$CompressFsDll `
-        (Join-Path $PSScriptRoot "RentarrInstaller.cs")
-    if ($LASTEXITCODE -ne 0) { throw "Failed to compile RentarrSetup.exe" }
+        (Join-Path $PSScriptRoot "RendarrInstaller.cs")
+    if ($LASTEXITCODE -ne 0) { throw "Failed to compile RendarrSetup.exe" }
 
     Copy-Item -Force $DesktopExeTemp $DesktopExe
     Copy-Item -Force $SetupExeTemp $SetupExe

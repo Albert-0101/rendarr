@@ -12,11 +12,11 @@ Solo self-hoster managing their own media automation stack and watching movies o
 
 ## Product Purpose
 
-Rentarr replaces a fragmented *arr stack (Radarr, Sonarr, Prowlarr, Bazarr, Overseerr) plus standalone media player with one self-hosted Python web application for discovering media, automating grabs and imports, and streaming active or library video in the browser. Success means finding a title, grabbing a release, and watching it play smoothly—even mid-download—with synchronized subtitles and clear system health on desktop and phone.
+Rendarr unifies media discovery, automated release grabbing, library management, subtitles, and live browser video streaming into one self-hosted Python web application. Success means finding a title, grabbing a release, and watching it play smoothly—even mid-download—with synchronized subtitles and clear system health on desktop and phone.
 
 ## Positioning
 
-Unlike traditional *arr dashboards that stop at torrent orchestration or media servers that only play completed files, Rentarr puts **Live Watch + Instant Grab** first: users can search/add a title and stream active downloads directly in the browser with automatic torrent-folder and online (Addic7ed/OpenSubtitles) subtitle detection plus live timing sync.
+Unlike traditional media dashboards that stop at torrent orchestration or media servers that only play completed files, Rendarr puts **Live Watch + Instant Grab** first: users can search/add a title and stream active downloads directly in the browser with automatic torrent-folder and online (Addic7ed/OpenSubtitles) subtitle detection plus live timing sync.
 
 ## Operating Context
 
@@ -33,7 +33,7 @@ Unlike traditional *arr dashboards that stop at torrent orchestration or media s
 ## Evidence on Hand
 
 - Working FastAPI application and templates under `src/rentarr/web/`.
-- Prior `/impeccable critique` (`main`, commit `3b4b087`) documented current friction: *arr/Jellyfin category tropes, light-mode contrast failures (`--accent` & `--text-dim`), `/settings` `390x844` grid overflow (`698px`), polling `innerHTML` focus resets, missing `role="tab"`/`role="radio"` ARIA states, dead `watch.html`, and buried `Watch Live` entry points.
+- Prior `/impeccable critique` (`main`, commit `3b4b087`) documented current friction: generic media-dashboard category tropes, light-mode contrast failures (`--accent` & `--text-dim`), `/settings` `390x844` grid overflow (`698px`), polling `innerHTML` focus resets, missing `role="tab"`/`role="radio"` ARIA states, dead `watch.html`, and buried `Watch Live` entry points.
 
 ## Product Principles
 

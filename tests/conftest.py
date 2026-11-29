@@ -8,8 +8,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from rentarr.app import create_app
-from rentarr.config import settings
+from rendarr.app import create_app
+from rendarr.config import settings
 
 
 @pytest.fixture()

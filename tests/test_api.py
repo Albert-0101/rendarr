@@ -1,4 +1,4 @@
-"""End-to-end API and Web UI smoke tests for Rentarr."""
+"""End-to-end API and Web UI smoke tests for Rendarr."""
 
 import pytest
 
@@ -25,7 +25,7 @@ async def test_health_and_web_pages(app_client):
     for route in routes:
         resp = await client.get(route)
         assert resp.status_code == 200, f"Route {route} failed"
-        assert "Rentarr" in resp.text
+        assert "Rendarr" in resp.text
 
 
 @pytest.mark.asyncio
@@ -121,3 +121,72 @@ async def test_movies_series_indexers_requests_lifecycle(app_client):
     scan_resp = await client.post("/api/system/tasks/library_scan/run")
     assert scan_resp.status_code == 200
     assert scan_resp.json()["ok"] is True
+
+
+@pytest.mark.asyncio
+async def test_auto_grab_on_discover_add_and_library_search(app_client, monkeypatch) -> None:
+    from rendarr.schemas import ReleaseResult
+    from rendarr.services.indexer import IndexerService
+
+    _, client, _ = app_client
+
+    await client.post(
+        "/api/indexers",
+        json={
+            "name": "TestIndexer",
+            "protocol": "torznab",
+            "base_url": "http://localhost:9117/api",
+            "api_key": "abc",
+        },
+    )
+
+    async def fake_search_all(self, indexers, *, query, **kwargs):
+        return [
+            ReleaseResult(
+                indexer_id=indexers[0].id,
+                indexer_name=indexers[0].name,
+                protocol="torznab",
+                guid=f"guid-{query}",
+                title=f"{query}.1080p.WEB-DL",
+                download_url="magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+                size_bytes=1_000_000_000,
+                seeders=42,
+                quality="1080p",
+                score=90,
+                accepted=True,
+            )
+        ]
+
+    monkeypatch.setattr(IndexerService, "search_all", fake_search_all)
+
+    # Series created with search_on_add=True automatically grabs best release
+    s_resp = await client.post(
+        "/api/series",
+        json={
+            "title": "Severance",
+            "year": 2022,
+            "search_on_add": True,
+            "episodes": [
+                {"season_number": 1, "episode_number": 1, "title": "Good News About Hell", "monitored": True},
+            ],
+        },
+    )
+    assert s_resp.status_code == 201
+    ep_id = s_resp.json()["episodes"][0]["id"]
+    q_items = (await client.get("/api/queue")).json()
+    assert any(item["episode_id"] == ep_id for item in q_items)
+
+    # Episode search endpoint automatically grabs best release
+    ep_search = await client.post(f"/api/episodes/{ep_id}/search")
+    assert ep_search.status_code == 200
+    assert ep_search.json()["grabbed"] is True
+
+    # UI templates wire Discover Add -> search_on_add: true and Library Search -> auto-grab
+    discover_html = (await client.get("/discover")).text
+    assert "search_on_add: true" in discover_html
+
+    movies_html = (await client.get("/movies")).text
+    assert 'data-auto-movie="${m.id}">Search</button>' in movies_html
+
+    series_detail_html = (await client.get(f"/series/{s_resp.json()['id']}")).text
+    assert "/api/episodes/${epId}/search" in series_detail_html

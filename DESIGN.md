@@ -1,5 +1,5 @@
 ---
-name: Rentarr
+name: Rendarr
 description: Projection Room & Archive Catalog design system for unified media automation and live torrent-to-browser streaming.
 colors:
   obsidian-ground: "#0b0c0e"
@@ -80,13 +80,13 @@ components:
     height: "36px"
 ---
 
-# Design System: Rentarr
+# Design System: Rendarr
 
 ## Overview
 
 **Creative North Star: "Projection Room & Archive Catalog"**
 
-Rentarr replaces cluttered multi-app *arr dark-slate and amber tropes with a disciplined archival cataloging system built for one job: finding a film or series, grabbing it, and streaming it live in the browser with synchronized subtitles. Every surface operates in Operate mode—prioritizing fast scanning, quiet structural hairlines, and unambiguous playback state over ornamental chrome.
+Rendarr replaces cluttered dark-slate and amber media-server tropes with a disciplined archival cataloging system built for one job: finding a film or series, grabbing it, and streaming it live in the browser with synchronized subtitles. Every surface operates in Operate mode—prioritizing fast scanning, quiet structural hairlines, and unambiguous playback state over ornamental chrome.
 
 Two deliberate viewing scenes share one semantic architecture: **Cinema Dark** (`#0b0c0e` warm obsidian ink for low-light playback rooms) and **Archival Paper** (`#f6f4ef` warm matte index stock for daytime management). Both enforce crisp `4px–8px` framing, integer font weights, tabular numerals across counts/schedules/sizes, and accessible WCAG AA contrast across text, accents, and input boundaries.
 
@@ -169,6 +169,6 @@ Sharp architectural framing (`4px` controls/badges/tabs, `6px` panels/poster til
 - **Do** apply `Role="tab"`/`aria-selected` and `[hidden] { display: none !important; }` consistently across dynamic badges and controls.
 
 ### Don't:
-- **Don't** bring back soft `#0c0e13` + `#e5a00d` amber *arr/Jellyfin styling, `.jf-` rounded SaaS KPI card walls, eyebrow kickers, one-sided colored box borders, gradient text, or `font-weight: 550`.
+- **Don't** bring back soft `#0c0e13` + `#e5a00d` amber dashboard styling, `.jf-` rounded SaaS KPI card walls, eyebrow kickers, one-sided colored box borders, gradient text, or `font-weight: 550`.
 - **Don't** put hover-only actions inside `overflow: hidden` `.poster-box` without `@media (hover: none)` `.poster-stage` touch unwrapping.
 - **Don't** make `Request` primary over `Add` in Discover for solo self-hosters.

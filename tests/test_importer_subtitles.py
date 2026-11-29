@@ -2,14 +2,14 @@
 
 import pytest
 
-from rentarr.models import Episode, Movie, RootFolder, Series
-from rentarr.services.importer import (
+from rendarr.models import Episode, Movie, RootFolder, Series
+from rendarr.services.importer import (
     import_episode_file,
     import_movie_file,
     scan_library,
     scan_sidecar_subtitles,
 )
-from rentarr.services.subtitles import list_missing_subtitles
+from rendarr.services.subtitles import list_missing_subtitles
 
 
 @pytest.mark.asyncio

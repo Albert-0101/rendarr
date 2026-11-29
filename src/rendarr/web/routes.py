@@ -1,0 +1,101 @@
+"""Server-rendered Jinja2 page routes for the unified Rendarr Web UI."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from rendarr.api.deps import get_db
+from rendarr.models import Series
+
+TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
+templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+
+router = APIRouter(include_in_schema=False)
+
+
+def _ctx(active_nav: str, page_title: str, **extra) -> dict:
+    return {
+        "active_nav": active_nav,
+        "page_title": page_title,
+        **extra,
+    }
+
+
+@router.get("/", response_class=HTMLResponse)
+async def page_dashboard(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "dashboard.html", _ctx("dashboard", "Overview"))
+
+
+@router.get("/library", response_class=HTMLResponse)
+async def page_library(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "library.html", _ctx("library", "Library"))
+
+
+@router.get("/movies", response_class=HTMLResponse)
+async def page_movies(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "movies.html", _ctx("movies", "Movies"))
+
+
+@router.get("/series", response_class=HTMLResponse)
+async def page_series(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "series.html", _ctx("series", "TV Series"))
+
+
+@router.get("/series/{series_id}", response_class=HTMLResponse)
+async def page_series_detail(
+    series_id: int, request: Request, session: AsyncSession = Depends(get_db)
+) -> HTMLResponse:
+    series = (await session.execute(select(Series).where(Series.id == series_id))).scalar_one_or_none()
+    if not series:
+        raise HTTPException(status_code=404, detail="Series not found")
+    return templates.TemplateResponse(
+        request,
+        "series_detail.html",
+        _ctx("series", series.title, series_id=series_id),
+    )
+
+
+@router.get("/watch")
+async def page_watch() -> RedirectResponse:
+    return RedirectResponse(url="/movies?tab=watch", status_code=302)
+
+
+@router.get("/discover", response_class=HTMLResponse)
+async def page_discover(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "discover.html", _ctx("discover", "Discover"))
+
+
+@router.get("/requests", response_class=HTMLResponse)
+async def page_requests(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "requests.html", _ctx("requests", "Requests"))
+
+
+@router.get("/indexers", response_class=HTMLResponse)
+async def page_indexers(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "indexers.html", _ctx("indexers", "Indexers"))
+
+
+@router.get("/downloads", response_class=HTMLResponse)
+async def page_downloads(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "downloads.html", _ctx("downloads", "Downloads"))
+
+
+@router.get("/subtitles", response_class=HTMLResponse)
+async def page_subtitles(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "subtitles.html", _ctx("subtitles", "Subtitles"))
+
+
+@router.get("/calendar", response_class=HTMLResponse)
+async def page_calendar(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "calendar.html", _ctx("calendar", "Calendar"))
+
+
+@router.get("/settings", response_class=HTMLResponse)
+async def page_settings(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "settings.html", _ctx("settings", "Settings"))

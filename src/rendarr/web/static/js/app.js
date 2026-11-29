@@ -1,0 +1,872 @@
+/* Shared client utilities for Rentarr Web UI */
+
+window.Rendarr = (() => {
+  const toastStack = () => {
+    let el = document.getElementById("toast-stack");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "toast-stack";
+      el.className = "toast-stack";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      document.body.appendChild(el);
+    }
+    return el;
+  };
+
+  function toast(message, kind = "ok") {
+    const node = document.createElement("div");
+    node.className = `toast ${kind}`;
+    if (kind === "error") {
+      node.setAttribute("role", "alert");
+    }
+
+    const msgSpan = document.createElement("span");
+    msgSpan.className = "toast-msg";
+    msgSpan.textContent = message;
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "toast-close";
+    closeBtn.setAttribute("aria-label", "Dismiss notification");
+    closeBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+
+    const timer = setTimeout(() => node.remove(), kind === "error" ? 9000 : 4500);
+    closeBtn.addEventListener("click", () => {
+      clearTimeout(timer);
+      node.remove();
+    });
+
+    node.appendChild(msgSpan);
+    node.appendChild(closeBtn);
+    toastStack().appendChild(node);
+  }
+
+  async function api(path, options = {}) {
+    const cfg = {
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      ...options,
+    };
+    const resp = await fetch(path, cfg);
+    if (resp.status === 204) return null;
+    const text = await resp.text();
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = { detail: text };
+    }
+    if (!resp.ok) {
+      const msg = (data && (data.detail || data.message)) || `Request failed (${resp.status})`;
+      throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+    }
+    return data;
+  }
+
+  function confirm({
+    title = "Confirm Action",
+    message = "Are you sure you want to continue?",
+    confirmLabel = "Delete",
+    danger = true,
+  } = {}) {
+    return new Promise((resolve) => {
+      const dlg = document.getElementById("confirm-dialog");
+      if (!dlg || typeof dlg.showModal !== "function") {
+        resolve(window.confirm(message));
+        return;
+      }
+      const titleEl = document.getElementById("confirm-title");
+      const msgEl = document.getElementById("confirm-message");
+      const okBtn = document.getElementById("confirm-ok-btn");
+      const cancelBtn = document.getElementById("confirm-cancel-btn");
+      const closeBtn = document.getElementById("confirm-close-btn");
+
+      titleEl.textContent = title;
+      msgEl.textContent = message;
+      okBtn.textContent = confirmLabel;
+      okBtn.className = `btn ${danger ? "btn-danger" : "btn-primary"}`;
+
+      const cleanup = (result) => {
+        okBtn.removeEventListener("click", onOk);
+        cancelBtn.removeEventListener("click", onCancel);
+        closeBtn.removeEventListener("click", onCancel);
+        dlg.removeEventListener("cancel", onDialogCancel);
+        if (dlg.open) dlg.close();
+        resolve(result);
+      };
+
+      const onOk = () => cleanup(true);
+      const onCancel = () => cleanup(false);
+      const onDialogCancel = (e) => {
+        e.preventDefault();
+        cleanup(false);
+      };
+
+      okBtn.addEventListener("click", onOk);
+      cancelBtn.addEventListener("click", onCancel);
+      closeBtn.addEventListener("click", onCancel);
+      dlg.addEventListener("cancel", onDialogCancel);
+      dlg.showModal();
+    });
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes || bytes <= 0) return "0 B";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let i = 0;
+    let val = Number(bytes);
+    while (val >= 1024 && i < units.length - 1) {
+      val /= 1024;
+      i += 1;
+    }
+    return `${val.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+  }
+
+  function formatSpeed(bytesPerSec) {
+    if (!bytesPerSec || bytesPerSec <= 0) return "—";
+    return `${formatBytes(bytesPerSec)}/s`;
+  }
+
+  function formatEta(seconds) {
+    if (seconds === null || seconds === undefined || seconds < 0) return "—";
+    if (seconds < 60) return `${seconds}s`;
+    const m = Math.floor(seconds / 60);
+    if (m < 60) return `${m}m`;
+    const h = Math.floor(m / 60);
+    return `${h}h ${m % 60}m`;
+  }
+
+  function relativeTime(isoString) {
+    if (!isoString) return "Never";
+    const then = new Date(isoString).getTime();
+    if (Number.isNaN(then)) return String(isoString);
+    const diffSec = Math.round((Date.now() - then) / 1000);
+    if (Math.abs(diffSec) < 45) return "Just now";
+    const diffMin = Math.round(diffSec / 60);
+    if (Math.abs(diffMin) < 60) return diffMin > 0 ? `${diffMin}m ago` : `in ${-diffMin}m`;
+    const diffHr = Math.round(diffMin / 60);
+    if (Math.abs(diffHr) < 24) return diffHr > 0 ? `${diffHr}h ago` : `in ${-diffHr}h`;
+    const diffDay = Math.round(diffHr / 24);
+    if (Math.abs(diffDay) < 14) return diffDay > 0 ? `${diffDay}d ago` : `in ${-diffDay}d`;
+    return new Date(isoString).toLocaleDateString();
+  }
+
+  function esc(str) {
+    if (str === null || str === undefined) return "";
+    return String(str)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  }
+
+  function statusBadge(status) {
+    const map = {
+      available: "badge-ok",
+      imported: "badge-ok",
+      completed: "badge-ok",
+      approved: "badge-info",
+      processing: "badge-info",
+      downloading: "badge-live",
+      queued: "badge-neutral",
+      paused: "badge-warn",
+      pending: "badge-warn",
+      declined: "badge-danger",
+      failed: "badge-danger",
+    };
+    const cls = map[(status || "").toLowerCase()] || "badge-neutral";
+    return `<span class="badge ${cls}">${esc(status)}</span>`;
+  }
+
+  function starIcon(size = 12) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+  }
+
+  function emptyState({ title, description, actionHtml = "", iconSvg = "" }) {
+    const icon = iconSvg || `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><line x1="9" y1="10" x2="15" y2="10"/><line x1="9" y1="14" x2="13" y2="14"/></svg>`;
+    return `
+      <div class="empty-state">
+        <div class="empty-state-icon" aria-hidden="true">${icon}</div>
+        <h3>${esc(title)}</h3>
+        <p>${description}</p>
+        ${actionHtml}
+      </div>
+    `;
+  }
+
+  const THEMES = ["dark", "light", "midnight", "nord", "dracula", "forest"];
+
+  function applyTheme(theme) {
+    const next = THEMES.includes(theme) ? theme : "dark";
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("rentarr-theme", next);
+    } catch {}
+    const sun = document.getElementById("theme-icon-sun");
+    const moon = document.getElementById("theme-icon-moon");
+    if (sun && moon) {
+      sun.hidden = next === "light";
+      moon.hidden = next !== "light";
+    }
+    window.dispatchEvent(new CustomEvent("rentarr:theme-change", { detail: { theme: next } }));
+  }
+
+  function initTheme() {
+    const raw = document.documentElement.dataset.theme || "dark";
+    const current = THEMES.includes(raw) ? raw : "dark";
+    applyTheme(current);
+    const btn = document.getElementById("theme-toggle-btn");
+    if (btn) {
+      btn.addEventListener("click", () => {
+        const idx = THEMES.indexOf(document.documentElement.dataset.theme || "dark");
+        const next = THEMES[(idx + 1) % THEMES.length];
+        applyTheme(next);
+      });
+    }
+    document.addEventListener("click", (e) => {
+      const themeBtn = e.target.closest("[data-set-theme]");
+      if (themeBtn) {
+        applyTheme(themeBtn.dataset.setTheme);
+      }
+    });
+  }
+
+  function initTabGroup(groupEl) {
+    if (!groupEl || groupEl.dataset.tabsInit === "1") return;
+    groupEl.dataset.tabsInit = "1";
+    const groupRole = groupEl.getAttribute("role");
+    const itemRole = groupRole === "radiogroup" ? "radio" : "tab";
+    const stateAttr = itemRole === "radio" ? "aria-checked" : "aria-selected";
+
+    const syncItems = () => {
+      const items = Array.from(groupEl.querySelectorAll("button"));
+      items.forEach((btn) => {
+        btn.setAttribute("role", itemRole);
+        const isActive = btn.classList.contains("active");
+        btn.setAttribute(stateAttr, isActive ? "true" : "false");
+      });
+    };
+    syncItems();
+
+    const obs = new MutationObserver(syncItems);
+    obs.observe(groupEl, { attributes: true, attributeFilter: ["class"], subtree: true });
+
+    groupEl.addEventListener("keydown", (e) => {
+      const items = Array.from(groupEl.querySelectorAll("button")).filter(b => !b.disabled);
+      const idx = items.indexOf(document.activeElement);
+      if (idx < 0) return;
+      let nextIdx = -1;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        nextIdx = (idx + 1) % items.length;
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        nextIdx = (idx - 1 + items.length) % items.length;
+      } else if (e.key === "Home") {
+        nextIdx = 0;
+      } else if (e.key === "End") {
+        nextIdx = items.length - 1;
+      }
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        items[nextIdx].focus();
+        items[nextIdx].click();
+      }
+    });
+  }
+
+  function initAllTabGroups() {
+    document.querySelectorAll('[role="tablist"], [role="radiogroup"]').forEach(initTabGroup);
+  }
+
+  function isInteractionActive(containerEl) {
+    if (!containerEl) return false;
+    return containerEl.contains(document.activeElement);
+  }
+
+  async function refreshNavBadges() {
+    try {
+      const status = await api("/api/system/status");
+      const c = status.counts || {};
+      const setPill = (id, count) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (count > 0) {
+          el.textContent = count > 99 ? "99+" : String(count);
+          el.hidden = false;
+        } else {
+          el.hidden = true;
+        }
+      };
+      setPill("nav-badge-requests", c.requests_pending || 0);
+      setPill("nav-badge-downloads", c.queue_active || 0);
+      setPill("nav-badge-subtitles", c.missing_subtitles || 0);
+      const ver = document.getElementById("sidebar-version");
+      if (ver && status.version) ver.textContent = `v${status.version}`;
+    } catch {
+      // ignore background status badge errors
+    }
+  }
+
+  async function initOnboarding() {
+    const dlg = document.getElementById("onboarding-dialog");
+    if (!dlg || typeof dlg.showModal !== "function") return;
+    try {
+      const state = await api("/api/system/onboarding");
+      if (!state.needs_onboarding) return;
+
+      document.getElementById("ob-movie-dir").value = state.movie_directory || "";
+      document.getElementById("ob-series-dir").value = state.series_directory || "";
+
+      const dcType = document.getElementById("ob-dc-type");
+      const extBox = document.getElementById("ob-dc-external");
+      const dcPort = document.getElementById("ob-dc-port");
+      const dcName = document.getElementById("ob-dc-name");
+      dcType.addEventListener("change", () => {
+        const isBuiltin = dcType.value === "builtin";
+        extBox.hidden = isBuiltin;
+        if (!isBuiltin) {
+          dcPort.value = dcType.value === "transmission" ? "9091" : "8080";
+          dcName.value = dcType.value === "transmission" ? "Transmission" : "qBittorrent";
+        }
+      });
+
+      const finishSetup = (msg) => {
+        dlg.close();
+        toast(msg);
+        window.dispatchEvent(new CustomEvent("rentarr:onboarding-complete"));
+        refreshNavBadges();
+        if (["/", "/indexers", "/downloads", "/settings"].includes(window.location.pathname)) {
+          setTimeout(() => window.location.reload(), 450);
+        }
+      };
+
+      document.getElementById("ob-skip-btn").addEventListener("click", async () => {
+        const skipBtn = document.getElementById("ob-skip-btn");
+        skipBtn.disabled = true;
+        try {
+          await api("/api/system/onboarding/skip", { method: "POST" });
+          finishSetup("Added default indexers and built-in torrent downloader");
+        } catch (err) {
+          toast(err.message, "error");
+          skipBtn.disabled = false;
+        }
+      });
+
+      document.getElementById("onboarding-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const saveBtn = document.getElementById("ob-save-btn");
+        saveBtn.disabled = true;
+        const ixUrl = document.getElementById("ob-ix-url").value.trim();
+        const ixName = document.getElementById("ob-ix-name").value.trim();
+        const selectedDc = dcType.value;
+
+        const payload = {
+          movie_directory: document.getElementById("ob-movie-dir").value.trim() || null,
+          series_directory: document.getElementById("ob-series-dir").value.trim() || null,
+          add_default_indexers: document.getElementById("ob-add-default-indexers").checked,
+          subtitle_providers: ["opensubtitles", "subdl", "podnapisi"].filter(
+            (p) => document.getElementById(`ob-sub-${p}`)?.checked
+          ),
+          indexer: ixUrl
+            ? {
+                name: ixName || "Custom Indexer",
+                protocol: document.getElementById("ob-ix-proto").value,
+                base_url: ixUrl,
+                api_key: document.getElementById("ob-ix-key").value.trim(),
+              }
+            : null,
+          download_client:
+            selectedDc === "builtin"
+              ? {
+                  name: "Built-in Torrent Downloader",
+                  client_type: "builtin",
+                  host: "localhost",
+                  port: 6881,
+                }
+              : {
+                  name: dcName.value.trim() || selectedDc,
+                  client_type: selectedDc,
+                  host: document.getElementById("ob-dc-host").value.trim() || "localhost",
+                  port: Number(dcPort.value || (selectedDc === "transmission" ? 9091 : 8080)),
+                  username: document.getElementById("ob-dc-user").value.trim(),
+                  password: document.getElementById("ob-dc-pass").value,
+                },
+        };
+
+        try {
+          await api("/api/system/onboarding/complete", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          finishSetup("Setup saved");
+        } catch (err) {
+          toast(err.message, "error");
+          saveBtn.disabled = false;
+        }
+      });
+
+      dlg.showModal();
+    } catch {
+      // Non-blocking on pages if onboarding endpoint fails
+    }
+  }
+
+  function closePlayerModal() {
+    const dlg = document.getElementById("shared-player-dialog");
+    const video = document.getElementById("sp-video");
+    if (!dlg || !video) return;
+    video.pause();
+    video.removeAttribute("src");
+    video.querySelectorAll("track").forEach(tr => tr.remove());
+    video.load();
+    if (dlg.open) dlg.close();
+  }
+
+  function openPlayerModal({ url, title, subtitle = "", mediaType, mediaId }) {
+    const dlg = document.getElementById("shared-player-dialog");
+    const video = document.getElementById("sp-video");
+    if (!dlg || !video) return;
+    document.getElementById("sp-title").textContent = title || "Now Playing";
+    const subEl = document.getElementById("sp-subtitle");
+    if (subEl) subEl.textContent = subtitle || "";
+    video.src = url;
+    if (mediaType && mediaId) {
+      attachPlayerSubtitles({
+        videoEl: video,
+        selectEl: document.getElementById("sp-sub-select"),
+        syncBoxEl: document.getElementById("sp-sub-sync"),
+        fetchBtn: document.getElementById("sp-sub-fetch"),
+        mediaType,
+        mediaId,
+      });
+    }
+    dlg.showModal();
+    video.play().catch(() => {});
+  }
+
+  function initShell() {
+    initTheme();
+    initAllTabGroups();
+
+    const toggleBtn = document.getElementById("mobile-menu-btn");
+    const closeBtn = document.getElementById("sidebar-close-btn");
+    const sidebar = document.getElementById("sidebar");
+    const backdrop = document.getElementById("sidebar-backdrop");
+    const mainArea = document.getElementById("main-area");
+
+    const setSidebarOpen = (open, { restoreFocus = false } = {}) => {
+      if (!sidebar || !backdrop) return;
+      sidebar.classList.toggle("open", open);
+      backdrop.classList.toggle("open", open);
+      if (mainArea) {
+        mainArea.inert = open;
+        mainArea.setAttribute("aria-hidden", open ? "true" : "false");
+      }
+      if (toggleBtn) toggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open && closeBtn) {
+        closeBtn.focus();
+      } else if (!open && restoreFocus && toggleBtn) {
+        toggleBtn.focus();
+      }
+    };
+
+    if (toggleBtn) toggleBtn.addEventListener("click", () => setSidebarOpen(true));
+    if (closeBtn) closeBtn.addEventListener("click", () => setSidebarOpen(false, { restoreFocus: true }));
+    if (backdrop) backdrop.addEventListener("click", () => setSidebarOpen(false, { restoreFocus: true }));
+
+    // Shared player modal wiring
+    const spDlg = document.getElementById("shared-player-dialog");
+    const spVideo = document.getElementById("sp-video");
+    const spClose = document.getElementById("sp-close");
+    if (spVideo) {
+      bindVideoErrorHandler(spVideo, () => document.getElementById("sp-title")?.textContent || "stream");
+    }
+    if (spClose) spClose.addEventListener("click", closePlayerModal);
+    if (spDlg) {
+      spDlg.addEventListener("cancel", (e) => {
+        e.preventDefault();
+        closePlayerModal();
+      });
+    }
+
+    // Ensure every modal has aria-labelledby + backdrop click-to-close
+    document.querySelectorAll("dialog.modal").forEach((dlg, idx) => {
+      if (!dlg.hasAttribute("aria-labelledby")) {
+        const heading = dlg.querySelector(".modal-title");
+        if (heading) {
+          if (!heading.id) heading.id = `${dlg.id || "modal-" + idx}-title`;
+          dlg.setAttribute("aria-labelledby", heading.id);
+        }
+      }
+      dlg.addEventListener("click", (e) => {
+        if (e.target !== dlg || dlg.id === "onboarding-dialog" || dlg.id === "confirm-dialog") return;
+        if (dlg.id === "shared-player-dialog") {
+          closePlayerModal();
+        } else {
+          dlg.close();
+        }
+      });
+    });
+
+    const topSearchForm = document.getElementById("topbar-search-form");
+    const topSearchInput = document.getElementById("topbar-search-input");
+    if (topSearchForm && topSearchInput) {
+      topSearchForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const q = topSearchInput.value.trim();
+        if (q) {
+          window.location.href = `/discover?q=${encodeURIComponent(q)}`;
+        }
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && sidebar?.classList.contains("open")) {
+          setSidebarOpen(false, { restoreFocus: true });
+        }
+        if (
+          e.key === "/" &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          !e.altKey &&
+          !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
+        ) {
+          e.preventDefault();
+          topSearchInput.focus();
+          topSearchInput.select();
+        }
+      });
+    }
+
+    refreshNavBadges();
+    initOnboarding();
+  }
+
+  async function attachPlayerSubtitles({
+    videoEl,
+    selectEl,
+    statusEl = null,
+    fetchBtn = null,
+    syncBoxEl = null,
+    mediaType,
+    mediaId,
+  }) {
+    if (!videoEl || !selectEl) return;
+
+    if (videoEl._subAbort) {
+      videoEl._subAbort.abort();
+    }
+    const subAbort = new AbortController();
+    videoEl._subAbort = subAbort;
+
+    const LANG_ALIASES = {
+      en: ["en", "eng"],
+      es: ["es", "spa"],
+      fr: ["fr", "fre", "fra"],
+      de: ["de", "ger", "deu"],
+      it: ["it", "ita"],
+      pt: ["pt", "por"],
+      ja: ["ja", "jpn"],
+      ko: ["ko", "kor"],
+      zh: ["zh", "chi", "zho"],
+      ar: ["ar", "ara"],
+      ru: ["ru", "rus"],
+      nl: ["nl", "dut", "nld"],
+    };
+
+    const langMatches = (trackLang, prefLang) => {
+      const a = (trackLang || "").toLowerCase();
+      const b = (prefLang || "").toLowerCase();
+      if (!a || !b) return false;
+      if (a === b) return true;
+      for (const group of Object.values(LANG_ALIASES)) {
+        if (group.includes(a) && group.includes(b)) return true;
+      }
+      return false;
+    };
+
+    const getSavedPref = () => {
+      try {
+        return localStorage.getItem("rentarr-sub-lang") || "auto";
+      } catch {
+        return "auto";
+      }
+    };
+
+    const savePref = (val) => {
+      try {
+        localStorage.setItem("rentarr-sub-lang", val);
+      } catch {}
+    };
+
+    const clearTracks = () => {
+      videoEl.querySelectorAll("track").forEach(tr => tr.remove());
+    };
+
+    const basePrefix = mediaType === "movie"
+      ? `/api/movies/${mediaId}/subtitles`
+      : `/api/episodes/${mediaId}/subtitles`;
+
+    let offsetMs = 0;
+    let currentTracks = [];
+    let currentPrefs = ["en"];
+    let activeTrack = null;
+
+    const renderSyncControls = () => {
+      if (!syncBoxEl) return;
+      if (!currentTracks.length || !activeTrack) {
+        syncBoxEl.hidden = true;
+        syncBoxEl.innerHTML = "";
+        return;
+      }
+      syncBoxEl.hidden = false;
+      const secLabel = offsetMs === 0 ? "0.0s" : `${offsetMs > 0 ? "+" : ""}${(offsetMs / 1000).toFixed(1)}s`;
+      syncBoxEl.innerHTML = `
+        <button type="button" class="btn btn-ghost btn-sm" data-sub-shift="-500" title="Shift subtitles 0.5s earlier">-0.5s</button>
+        <span class="dim tabular" style="font-size:12px;min-width:36px;text-align:center">${secLabel}</span>
+        <button type="button" class="btn btn-ghost btn-sm" data-sub-shift="500" title="Shift subtitles 0.5s later">+0.5s</button>
+        ${offsetMs !== 0 ? `<button type="button" class="btn btn-secondary btn-sm" data-sub-save>Save Sync</button>` : ""}
+      `;
+    };
+
+    const mountTracks = (tracks, prefs) => {
+      currentTracks = tracks;
+      currentPrefs = prefs;
+      clearTracks();
+      const saved = getSavedPref();
+      let chosen = null;
+      if (saved !== "off" && tracks.length) {
+        if (saved !== "auto") {
+          chosen = tracks.find(t => langMatches(t.language, saved)) || null;
+        }
+        if (!chosen) {
+          for (const pref of prefs || ["en"]) {
+            chosen = tracks.find(t => langMatches(t.language, pref)) || null;
+            if (chosen) break;
+          }
+        }
+        if (!chosen) chosen = tracks[0];
+      }
+
+      tracks.forEach((t) => {
+        const tr = document.createElement("track");
+        tr.kind = "subtitles";
+        tr.src = offsetMs !== 0 ? `${t.url}?offset_ms=${offsetMs}` : t.url;
+        tr.srclang = t.language;
+        tr.label = `${t.label} (${t.format.toUpperCase()})`;
+        if (chosen && String(chosen.id) === String(t.id)) {
+          tr.default = true;
+        }
+        videoEl.appendChild(tr);
+      });
+
+      selectEl.innerHTML = "";
+      const autoOpt = document.createElement("option");
+      autoOpt.value = "auto";
+      autoOpt.textContent = chosen
+        ? `Auto (${chosen.label})`
+        : (tracks.length ? `Auto (${tracks[0].label})` : "Auto (None)");
+      selectEl.appendChild(autoOpt);
+
+      const offOpt = document.createElement("option");
+      offOpt.value = "off";
+      offOpt.textContent = "Subtitles Off";
+      selectEl.appendChild(offOpt);
+
+      tracks.forEach((t) => {
+        const opt = document.createElement("option");
+        opt.value = `track:${t.id}`;
+        opt.textContent = `${t.label} (${t.format.toUpperCase()})`;
+        selectEl.appendChild(opt);
+      });
+
+      selectEl.value = saved === "off" ? "off" : (chosen ? "auto" : "off");
+      selectEl.disabled = !tracks.length;
+
+      const applyMode = (selectedValue) => {
+        const list = videoEl.textTracks;
+        let targetIdx = -1;
+        if (selectedValue === "auto") {
+          targetIdx = chosen ? tracks.findIndex(t => String(t.id) === String(chosen.id)) : -1;
+        } else if (selectedValue.startsWith("track:")) {
+          const id = selectedValue.slice(6);
+          targetIdx = tracks.findIndex(t => String(t.id) === id);
+        }
+        activeTrack = targetIdx >= 0 ? tracks[targetIdx] : null;
+        for (let i = 0; i < list.length; i += 1) {
+          list[i].mode = i === targetIdx ? "showing" : "disabled";
+        }
+        if (statusEl) {
+          if (activeTrack) {
+            statusEl.textContent = `Subtitles: ${activeTrack.label}`;
+          } else if (tracks.length) {
+            statusEl.textContent = "Subtitles: Off";
+          } else {
+            statusEl.textContent = "No subtitles found";
+          }
+        }
+        renderSyncControls();
+      };
+
+      applyMode(selectEl.value);
+      videoEl.addEventListener("loadedmetadata", () => applyMode(selectEl.value), { signal: subAbort.signal });
+
+      selectEl.onchange = () => {
+        const val = selectEl.value;
+        if (val === "off") {
+          savePref("off");
+        } else if (val === "auto") {
+          savePref("auto");
+        } else if (val.startsWith("track:")) {
+          const tr = tracks.find(t => `track:${t.id}` === val);
+          if (tr) savePref(tr.language);
+        }
+        applyMode(val);
+      };
+    };
+
+    clearTracks();
+    if (syncBoxEl) syncBoxEl.hidden = true;
+    selectEl.innerHTML = `<option value="off">Checking torrent folder...</option>`;
+    selectEl.disabled = true;
+    if (fetchBtn) fetchBtn.hidden = true;
+
+    let data = { preferred_languages: ["en"], tracks: [] };
+    try {
+      data = await api(basePrefix);
+    } catch {
+      // fallback to empty
+    }
+
+    if (subAbort.signal.aborted) return;
+
+    if (!(data.tracks || []).length && getSavedPref() !== "off") {
+      selectEl.innerHTML = `<option value="off">Searching online subtitles...</option>`;
+      try {
+        const autoRes = await api(`${basePrefix}/auto`, {
+          method: "POST",
+          body: JSON.stringify({}),
+        });
+        if (autoRes && (autoRes.tracks || []).length) {
+          data = autoRes;
+          const label = autoRes.provider === "addic7ed" ? "Addic7ed" : "OpenSubtitles";
+          toast(autoRes.sync_matched ? `Loaded synced subtitles (${label})` : `Loaded subtitles (${label})`);
+        }
+      } catch {
+        // non-blocking if offline or no online match
+      }
+    }
+
+    if (subAbort.signal.aborted) return;
+
+    const tracks = data.tracks || [];
+    const prefs = data.preferred_languages || ["en"];
+    mountTracks(tracks, prefs);
+
+    if (syncBoxEl) {
+      syncBoxEl.onclick = async (e) => {
+        const shiftBtn = e.target.closest("[data-sub-shift]");
+        if (shiftBtn) {
+          const deltaMs = Number(shiftBtn.dataset.subShift);
+          offsetMs += deltaMs;
+          const deltaSec = deltaMs / 1000;
+          const list = videoEl.textTracks;
+          for (let i = 0; i < list.length; i += 1) {
+            const cues = list[i].cues;
+            if (!cues) continue;
+            for (let j = 0; j < cues.length; j += 1) {
+              cues[j].startTime = Math.max(0, cues[j].startTime + deltaSec);
+              cues[j].endTime = Math.max(cues[j].startTime + 0.1, cues[j].endTime + deltaSec);
+            }
+          }
+          videoEl.querySelectorAll("track").forEach((tr, idx) => {
+            const t = currentTracks[idx];
+            if (t) tr.src = offsetMs !== 0 ? `${t.url}?offset_ms=${offsetMs}` : t.url;
+          });
+          renderSyncControls();
+          return;
+        }
+        const saveBtn = e.target.closest("[data-sub-save]");
+        if (saveBtn && activeTrack && offsetMs !== 0) {
+          saveBtn.disabled = true;
+          try {
+            await api(`${basePrefix}/${activeTrack.id}/sync`, {
+              method: "POST",
+              body: JSON.stringify({ offset_ms: offsetMs }),
+            });
+            toast(`Saved subtitle sync (${offsetMs > 0 ? "+" : ""}${(offsetMs / 1000).toFixed(1)}s)`);
+            offsetMs = 0;
+            mountTracks(currentTracks, currentPrefs);
+          } catch (err) {
+            toast(err.message, "error");
+            saveBtn.disabled = false;
+          }
+        }
+      };
+    }
+
+    if (fetchBtn) {
+      fetchBtn.hidden = tracks.length > 0;
+      fetchBtn.disabled = false;
+      fetchBtn.textContent = `Search ${(prefs[0] || "en").toUpperCase()} Online`;
+      fetchBtn.onclick = async () => {
+        const lang = prefs[0] || "en";
+        fetchBtn.disabled = true;
+        fetchBtn.textContent = "Searching...";
+        try {
+          const autoRes = await api(`${basePrefix}/auto`, {
+            method: "POST",
+            body: JSON.stringify({ language: lang }),
+          });
+          if (autoRes && (autoRes.tracks || []).length) {
+            toast(`Loaded ${lang.toUpperCase()} subtitles (${autoRes.provider || "online"})`);
+            mountTracks(autoRes.tracks, autoRes.preferred_languages || prefs);
+            fetchBtn.hidden = true;
+          } else {
+            toast("No online subtitles matched this release", "warn");
+            fetchBtn.disabled = false;
+            fetchBtn.textContent = `Search ${lang.toUpperCase()} Online`;
+          }
+        } catch (err) {
+          toast(err.message, "error");
+          fetchBtn.disabled = false;
+          fetchBtn.textContent = `Search ${lang.toUpperCase()} Online`;
+        }
+      };
+    }
+
+    return { tracks };
+  }
+
+  function bindVideoErrorHandler(videoEl, labelFn) {
+    if (!videoEl || videoEl.dataset.errBound === "1") return;
+    videoEl.dataset.errBound = "1";
+    videoEl.addEventListener("error", () => {
+      if (!videoEl.getAttribute("src")) return;
+      const title = typeof labelFn === "function" ? labelFn() : "media stream";
+      toast(`Failed to load ${title}. Check that the file exists or the download has started.`, "error");
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", initShell);
+
+  return {
+    api,
+    toast,
+    confirm,
+    formatBytes,
+    formatSpeed,
+    formatEta,
+    relativeTime,
+    esc,
+    statusBadge,
+    starIcon,
+    emptyState,
+    applyTheme,
+    refreshNavBadges,
+    attachPlayerSubtitles,
+    bindVideoErrorHandler,
+    openPlayerModal,
+    closePlayerModal,
+    isInteractionActive,
+  };
+})();
+window.Rentarr = window.Rendarr;

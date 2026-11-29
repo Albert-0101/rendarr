@@ -1,6 +1,6 @@
 """Unit tests for release title parsing and quality scoring."""
 
-from rentarr.services.release_parser import parse_release_title, score_release
+from rendarr.services.release_parser import parse_release_title, score_release
 
 
 def test_parse_movie_release():
@@ -62,3 +62,28 @@ def test_score_release_filtering():
     )
     assert ok2 is False
     assert len(reasons2) == 2
+
+
+def test_default_scoring_prefers_720p_and_1gb_size():
+    rel_720_1gb = parse_release_title("Inception.2010.720p.BluRay.x264-YIFY")
+    rel_1080_4gb = parse_release_title("Inception.2010.1080p.BluRay.x264-SPARKS")
+    rel_720_4gb = parse_release_title("Inception.2010.720p.BluRay.x264-GROUP")
+
+    ok1, score_720_1gb, _ = score_release(
+        rel_720_1gb,
+        size_bytes=1024 * 1024 * 1024,
+        seeders=20,
+    )
+    ok2, score_1080_4gb, _ = score_release(
+        rel_1080_4gb,
+        size_bytes=4 * 1024 * 1024 * 1024,
+        seeders=20,
+    )
+    ok3, score_720_4gb, _ = score_release(
+        rel_720_4gb,
+        size_bytes=4 * 1024 * 1024 * 1024,
+        seeders=20,
+    )
+    assert ok1 and ok2 and ok3
+    assert score_720_1gb > score_1080_4gb
+    assert score_720_1gb > score_720_4gb

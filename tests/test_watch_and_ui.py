@@ -45,7 +45,7 @@ async def test_watch_and_streaming_separated_movies_and_series(app_client, tmp_p
     )
     # Also test direct file_path update via SQLite for episode
     # First attach movie_file via import/queue or direct file via library scan:
-    from rentarr.models import Episode, Movie
+    from rendarr.models import Episode, Movie
 
     app = app_client[0]
     async with app.state.db.session_factory() as session:
@@ -137,7 +137,7 @@ async def test_live_download_playability_in_movies_and_series_endpoints(app_clie
     )
 
     from sqlalchemy import select
-    from rentarr.models import DownloadQueueItem
+    from rendarr.models import DownloadQueueItem
 
     app = app_client[0]
     async with app.state.db.session_factory() as session:

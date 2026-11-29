@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_title }} — Rendarr</title>
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem("rentarr-theme");
+        const allowed = ["dark", "light", "midnight", "nord", "dracula", "forest"];
+        if (allowed.includes(saved)) {
+          document.documentElement.dataset.theme = saved;
+        }
+      } catch {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/css/app.css?v=3">
+</head>
+<body>
+  <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <div class="brand-row">
+        <a href="/" class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="5" width="18" height="14" rx="2"/>
+              <polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none"/>
+            </svg>
+          </span>
+          <span>
+            <span class="brand-name">Rendarr</span>
+            <span class="brand-sub">Projection Archive</span>
+          </span>
+        </a>
+        <button type="button" class="icon-btn sidebar-close-btn" id="sidebar-close-btn" aria-label="Close navigation">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-label">Library</div>
+        <a href="/" class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}" {% if active_nav == 'dashboard' %}aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Overview</span>
+        </a>
+        <a href="/library" class="nav-link {% if active_nav in ('library', 'movies', 'series') %}active{% endif %}" {% if active_nav in ('library', 'movies', 'series') %}aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16M17 4v16M2 9h5M2 15h5M17 9h5M17 15h5"/></svg>
+          <span>Library</span>
+        </a>
+        <a href="/calendar" class="nav-link {% if active_nav == 'calendar' %}active{% endif %}" {% if active_nav == 'calendar' %}aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span>Calendar</span>
+        </a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-label">Discovery &amp; Queue</div>
+        <a href="/discover" class="nav-link {% if active_nav == 'discover' %}active{% endif %}" {% if active_nav == 'discover' %}aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span>Discover</span>
+        </a>
+        <a href="/downloads" class="nav-link {% if active_nav == 'downloads' %}active{% endif %}" {% if active_nav == 'downloads' %}aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Downloads</span>
+          <span class="nav-pill info" id="nav-badge-downloads" hidden>0</span>
+        </a>
+        <a href="/requests" class="nav-link {% if active_nav == 'requests' %}active{% endif %}" {% if active_nav == 'requests' %}aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Requests</span>
+          <span class="nav-pill accent" id="nav-badge-requests" hidden>0</span>
+        </a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-label">System</div>
+        <a href="/indexers" class="nav-link {% if active_nav == 'indexers' %}active{% endif %}" {% if active_nav == 'indexers' %}aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.82 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.69 0-1.25.4-1.51 1z"/></svg>
+          <span>Indexers</span>
+        </a>
+        <a href="/subtitles" class="nav-link {% if active_nav == 'subtitles' %}active{% endif %}" {% if active_nav == 'subtitles' %}aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="6" y1="13" x2="10" y2="13"/><line x1="14" y1="13" x2="18" y2="13"/><line x1="6" y1="16" x2="14" y2="16"/></svg>
+          <span>Subtitles</span>
+          <span class="nav-pill" id="nav-badge-subtitles" hidden>0</span>
+        </a>
+        <a href="/settings" class="nav-link {% if active_nav == 'settings' %}active{% endif %}" {% if active_nav == 'settings' %}aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          <span>Settings</span>
+        </a>
+      </div>
+
+      <div class="sidebar-footer">
+        <span class="status-dot-row">
+          <span class="tabular" id="sidebar-version">Online</span>
+        </span>
+        <a href="/docs" target="_blank" class="inline-link">API Docs</a>
+      </div>
+    </aside>
+
+    <div class="main-area" id="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="btn btn-secondary btn-sm mobile-menu-btn" id="mobile-menu-btn" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <h1 class="page-heading">{{ page_title }}</h1>
+        </div>
+        <div class="topbar-right">
+          <form class="topbar-search" id="topbar-search-form">
+            <div class="search-input-wrap">
+              <span class="search-input-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              </span>
+              <input class="input" id="topbar-search-input" type="search" placeholder="Search titles..." aria-label="Discover movies or TV series" aria-keyshortcuts="/">
+              <span class="kbd-hint" aria-hidden="true">/</span>
+            </div>
+            <button type="submit" class="btn btn-secondary">Search</button>
+          </form>
+          <button type="button" class="icon-btn" id="theme-toggle-btn" title="Switch color theme" aria-label="Switch color theme">
+            <span id="theme-icon-sun" hidden aria-hidden="true" style="display:grid;place-items:center">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+              </svg>
+            </span>
+            <span id="theme-icon-moon" aria-hidden="true" style="display:grid;place-items:center">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+              </svg>
+            </span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <!-- Shared Stream & Subtitle Player Dialog -->
+  <dialog class="modal modal-wide" id="shared-player-dialog" aria-labelledby="sp-title">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="sp-title">Now Playing</h2>
+        <div class="modal-sub" id="sp-subtitle"></div>
+      </div>
+      <div class="player-sub-bar">
+        <select class="select player-sub-select" id="sp-sub-select" aria-label="Subtitle track"></select>
+        <span class="player-sub-bar" id="sp-sub-sync" hidden></span>
+        <button type="button" class="btn btn-secondary btn-sm" id="sp-sub-fetch" hidden>Fetch</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="sp-close">Close</button>
+      </div>
+    </div>
+    <div class="modal-body" style="padding:12px">
+      <div class="jf-player-shell" style="margin-bottom:0">
+        <video id="sp-video" controls playsinline crossorigin="anonymous"></video>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Shared Confirmation Dialog -->
+  <dialog class="modal modal-sm" id="confirm-dialog" aria-labelledby="confirm-title">
+    <div class="modal-header">
+      <h2 class="modal-title" id="confirm-title">Confirm Action</h2>
+      <button type="button" class="btn btn-ghost btn-sm" id="confirm-close-btn">Close</button>
+    </div>
+    <div class="modal-body">
+      <p class="muted" id="confirm-message" style="margin:0"></p>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" id="confirm-cancel-btn">Cancel</button>
+      <button type="button" class="btn btn-danger" id="confirm-ok-btn">Confirm</button>
+    </div>
+  </dialog>
+
+  <!-- First-Run Onboarding Dialog -->
+  <dialog class="modal" id="onboarding-dialog" aria-labelledby="onboarding-title">
+    <form id="onboarding-form">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="onboarding-title">Welcome to Rendarr</h2>
+          <div class="modal-sub">Set where media is stored, searched, and downloaded — or launch immediately with defaults.</div>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="ob-banner">
+          <strong>Quick Start:</strong> Choose <strong>Skip &amp; Use Defaults</strong> below to enable 10 public release sources and the built-in torrent downloader immediately.
+        </div>
+
+        <div class="ob-section">
+          <h3 class="ob-section-title">Media Storage Folders</h3>
+          <div class="form-grid-2">
+            <div class="field" style="margin-bottom:0">
+              <label for="ob-movie-dir">Movies Folder</label>
+              <input class="input mono" id="ob-movie-dir" placeholder="D:\Media\Movies or /media/movies">
+            </div>
+            <div class="field" style="margin-bottom:0">
+              <label for="ob-series-dir">TV Series Folder</label>
+              <input class="input mono" id="ob-series-dir" placeholder="D:\Media\TV or /media/tv">
+            </div>
+          </div>
+        </div>
+
+        <div class="ob-section">
+          <h3 class="ob-section-title">Release Search Indexers</h3>
+          <div class="field">
+            <label class="checkbox-row">
+              <input type="checkbox" id="ob-add-default-indexers" checked>
+              Enable 7 built-in public indexers (YTS, EZTV, APIBay, Knaben, Torrents-CSV, Bitsearch, SubsPlease)
+            </label>
+          </div>
+          <details>
+            <summary class="muted" style="cursor:pointer;font-size:12.5px;font-weight:600">Add a custom Torznab indexer (optional)</summary>
+            <div style="margin-top:10px">
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="ob-ix-name">Custom Indexer Name</label>
+                  <input class="input" id="ob-ix-name" placeholder="e.g. Custom Torznab">
+                </div>
+                <div class="field">
+                  <label for="ob-ix-proto">Protocol</label>
+                  <select class="select" id="ob-ix-proto">
+                    <option value="torznab">Torznab</option>
+                    <option value="newznab">Newznab</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-grid-2">
+                <div class="field" style="margin-bottom:0">
+                  <label for="ob-ix-url">Base URL</label>
+                  <input class="input mono" id="ob-ix-url" placeholder="http://localhost:9696/1/api">
+                </div>
+                <div class="field" style="margin-bottom:0">
+                  <label for="ob-ix-key">API Key</label>
+                  <input class="input" id="ob-ix-key" placeholder="Optional">
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div class="ob-section">
+          <h3 class="ob-section-title">Subtitle Providers</h3>
+          <p class="muted" style="font-size:12.5px;margin:0 0 10px">Select which online subtitle sources to search when fetching subtitles.</p>
+          <div class="field" style="margin-bottom:4px">
+            <label class="checkbox-row">
+              <input type="checkbox" id="ob-sub-opensubtitles" checked>
+              <span><strong>OpenSubtitles</strong> — largest subtitle database, requires a free API key in Settings</span>
+            </label>
+          </div>
+          <div class="field" style="margin-bottom:4px">
+            <label class="checkbox-row">
+              <input type="checkbox" id="ob-sub-subdl" checked>
+              <span><strong>SubDL</strong> — fast multi-language search, optional API key for higher limits</span>
+            </label>
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label class="checkbox-row">
+              <input type="checkbox" id="ob-sub-podnapisi" checked>
+              <span><strong>Podnapisi</strong> — European &amp; multilingual subtitle library, no key required</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="ob-section" style="margin-bottom:0">
+          <h3 class="ob-section-title">Torrent Downloader</h3>
+          <div class="field" style="margin-bottom:8px">
+            <label for="ob-dc-type">Downloader Engine</label>
+            <select class="select" id="ob-dc-type">
+              <option value="builtin" selected>Built-in Torrent Downloader (Recommended, zero-config)</option>
+              <option value="qbittorrent">qBittorrent (External WebUI)</option>
+              <option value="transmission">Transmission (External RPC)</option>
+            </select>
+          </div>
+          <div id="ob-dc-external" hidden>
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="ob-dc-name">Client Name</label>
+                <input class="input" id="ob-dc-name" value="qBittorrent">
+              </div>
+              <div class="field">
+                <label for="ob-dc-host">Host</label>
+                <input class="input" id="ob-dc-host" value="localhost">
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="ob-dc-port">Port</label>
+                <input class="input" id="ob-dc-port" type="number" value="8080">
+              </div>
+              <div class="field">
+                <label for="ob-dc-user">Username</label>
+                <input class="input" id="ob-dc-user" placeholder="admin">
+              </div>
+            </div>
+            <div class="field" style="margin-bottom:0">
+              <label for="ob-dc-pass">Password</label>
+              <input class="input" id="ob-dc-pass" type="password">
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="ob-skip-btn">Skip &amp; Use Defaults</button>
+        <button type="submit" class="btn btn-primary" id="ob-save-btn">Save &amp; Finish</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/static/js/app.js?v=3"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

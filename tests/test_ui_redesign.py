@@ -26,6 +26,11 @@ async def test_redesigned_ui_shell_and_pages(app_client):
 
     movies = await client.get("/movies")
     assert movies.status_code == 200
+
+    lib = await client.get("/library")
+    assert lib.status_code == 200
+    for marker in ['id="tab-lib-all"', 'id="tab-lib-movies"', 'id="tab-lib-series"', 'id="lib-filter"']:
+        assert marker in lib.text
     for marker in [
         'id="m-lookup-btn"',
         'id="movie-sort"',
@@ -142,7 +147,7 @@ async def test_live_player_subtitle_tracks_and_webvtt_conversion(app_client, tmp
     assert s_resp.status_code == 201
     ep_id = s_resp.json()["episodes"][0]["id"]
 
-    from rentarr.models import Episode, Movie
+    from rendarr.models import Episode, Movie
 
     async with app.state.db.session_factory() as session:
         m = await session.get(Movie, movie_id)
@@ -209,8 +214,8 @@ async def test_torrent_folder_subtitles_and_sync_offset_endpoints(app_client, tm
     )
     from sqlalchemy import select
 
-    from rentarr.models import DownloadQueueItem, Movie
-    from rentarr.services.importer import import_movie_file
+    from rendarr.models import DownloadQueueItem, Movie
+    from rendarr.services.importer import import_movie_file
 
     async with app.state.db.session_factory() as session:
         stmt = select(DownloadQueueItem).where(DownloadQueueItem.movie_id == movie_id)
@@ -264,7 +269,7 @@ async def test_online_addic7ed_fallback_prefers_release_synced_subtitle(
     )
     ep_id = s_resp.json()["episodes"][0]["id"]
 
-    from rentarr.models import Episode
+    from rendarr.models import Episode
 
     async with app.state.db.session_factory() as session:
         ep = await session.get(Episode, ep_id)
@@ -322,7 +327,7 @@ async def test_online_addic7ed_fallback_prefers_release_synced_subtitle(
 
 @pytest.mark.asyncio
 async def test_nested_subfolders_and_season_pack_subtitles(tmp_path: Path):
-    from rentarr.services.importer import find_sidecar_subtitle_files
+    from rendarr.services.importer import find_sidecar_subtitle_files
 
     # 1. Arbitrary nested subfolder inside a single-movie torrent folder
     movie_dir = tmp_path / "Dune.2024"
@@ -429,7 +434,7 @@ async def test_ui_hardening_semantics_and_edge_cases(app_client):
 
     watch_redirect = await client.get("/watch", follow_redirects=False)
     assert watch_redirect.status_code in (302, 307)
-    assert not Path("src/rentarr/web/templates/watch.html").exists()
+    assert not Path("src/rendarr/web/templates/watch.html").exists()
 
     dl_resp = await client.get("/downloads")
     assert dl_resp.status_code == 200

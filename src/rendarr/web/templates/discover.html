@@ -1,0 +1,484 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="toolbar">
+  <form class="toolbar-left" id="discover-form" style="flex:1;max-width:660px">
+    <input class="input" id="discover-q" type="search" aria-label="Search movies and TV shows" placeholder="Search movies & TV shows by title..." style="flex:1;min-width:210px" autocomplete="off">
+    <select class="select" id="discover-type" aria-label="Filter by media type" style="width:140px">
+      <option value="multi">All Media</option>
+      <option value="movie">Movies</option>
+      <option value="series">TV Series</option>
+    </select>
+    <button class="btn btn-primary" type="submit">Search</button>
+  </form>
+  <div class="btn-row">
+    <div class="jf-tabs" id="discover-cat-tabs" role="tablist" aria-label="Discovery category">
+      <button type="button" class="jf-tab active" data-discover-cat="trending">Trending</button>
+      <button type="button" class="jf-tab" data-discover-cat="popular">Popular</button>
+    </div>
+    <span class="badge badge-neutral" id="discover-source">Loading source...</span>
+  </div>
+</div>
+
+<div class="media-grid" id="discover-grid">
+  <div class="panel panel-pad" style="grid-column:1/-1"><div class="skeleton-row"></div></div>
+</div>
+
+<dialog class="modal modal-wide" id="discover-detail-dialog">
+  <div class="modal-header">
+    <h2 class="modal-title" id="dd-title">Metadata</h2>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('discover-detail-dialog').close()">Close</button>
+  </div>
+  <div class="modal-body" id="dd-body"></div>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, toast, esc, starIcon, emptyState, refreshNavBadges } = window.Rentarr;
+  let currentItems = [];
+  let requestSeq = 0;
+  let searchDebounce = null;
+  let activeAbort = null;
+  let currentType = "multi";
+  let currentCategory = "trending";
+  let libraryMovies = [];
+  let librarySeries = [];
+  let existingRequests = [];
+
+  function normalizeType(raw) {
+    const val = (raw || "multi").toLowerCase();
+    if (val === "movie" || val === "movies") return "movie";
+    if (val === "series" || val === "tv") return "series";
+    return "multi";
+  }
+
+  function normTitle(t) {
+    return (t || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  }
+
+  function findLibraryMatch(item) {
+    if (item.media_type === "movie") {
+      return libraryMovies.find(m =>
+        (item.tmdb_id && m.tmdb_id === item.tmdb_id) ||
+        (item.imdb_id && m.imdb_id === item.imdb_id) ||
+        (normTitle(m.title) === normTitle(item.title) && (!item.year || !m.year || m.year === item.year))
+      );
+    }
+    return librarySeries.find(s =>
+      (item.tmdb_id && s.tmdb_id === item.tmdb_id) ||
+      (item.imdb_id && s.imdb_id === item.imdb_id) ||
+      (normTitle(s.title) === normTitle(item.title) && (!item.year || !s.year || s.year === item.year))
+    );
+  }
+
+  function findRequestMatch(item) {
+    return existingRequests.find(r =>
+      r.media_type === item.media_type &&
+      (
+        (item.tmdb_id && r.tmdb_id === item.tmdb_id) ||
+        (item.imdb_id && r.imdb_id === item.imdb_id) ||
+        (normTitle(r.title) === normTitle(item.title) && (!item.year || !r.year || r.year === item.year))
+      )
+    );
+  }
+
+  async function refreshKnownState() {
+    const [mRes, sRes, rRes] = await Promise.allSettled([
+      api("/api/movies"),
+      api("/api/series"),
+      api("/api/requests"),
+    ]);
+    if (mRes.status === "fulfilled") libraryMovies = mRes.value || [];
+    if (sRes.status === "fulfilled") librarySeries = sRes.value || [];
+    if (rRes.status === "fulfilled") existingRequests = rRes.value || [];
+  }
+
+  function renderTypeTabs() {
+    const typeEl = document.getElementById("discover-type");
+    if (typeEl && typeEl.value !== currentType) typeEl.value = currentType;
+    document.querySelectorAll("[data-discover-cat]").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.discoverCat === currentCategory);
+    });
+    const catWrap = document.getElementById("discover-cat-tabs");
+    if (catWrap) {
+      catWrap.hidden = Boolean(document.getElementById("discover-q").value.trim());
+    }
+  }
+
+  function itemStatusHtml(item) {
+    const lib = findLibraryMatch(item);
+    if (lib) {
+      const href = item.media_type === "movie"
+        ? `/movies?q=${encodeURIComponent(item.title || "")}`
+        : `/series/${lib.id}`;
+      return {
+        inLibrary: true,
+        requested: false,
+        badge: `<span class="badge badge-ok jf-badge-tl">In Library</span>`,
+        actions: `<a href="${href}" class="btn btn-secondary btn-sm" onclick="event.stopPropagation()">Open in Library</a>`,
+      };
+    }
+    const req = findRequestMatch(item);
+    if (req) {
+      return {
+        inLibrary: false,
+        requested: true,
+        badge: `<span class="badge badge-info jf-badge-tl">${esc(req.status)}</span>`,
+        actions: `<a href="/requests" class="btn btn-ghost btn-sm" onclick="event.stopPropagation()">Requested</a>`,
+      };
+    }
+    return {
+      inLibrary: false,
+      requested: false,
+      badge: `<span class="badge badge-neutral jf-badge-tl">${item.media_type === "movie" ? "Movie" : "TV Series"}</span>`,
+      actions: null,
+    };
+  }
+
+  function renderGrid(items, sourceLabel, tmdbConfigured) {
+    currentItems = items;
+    const srcEl = document.getElementById("discover-source");
+    srcEl.innerHTML = tmdbConfigured
+      ? `Source: TMDB`
+      : `Source: Free Mode · <a href="/settings" class="inline-link">Add TMDB key</a>`;
+
+    const grid = document.getElementById("discover-grid");
+    if (!items.length) {
+      grid.innerHTML = `<div class="panel" style="grid-column:1/-1">${emptyState({
+        title: "No results found",
+        description: `Try a different search query, switch the media filter, or configure a TMDB API key in <a href="/settings" class="inline-link">Settings</a>.`,
+      })}</div>`;
+      return;
+    }
+
+    grid.innerHTML = items.map((item, idx) => {
+      const st = itemStatusHtml(item);
+      const actions = st.actions || `
+        <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>
+      `;
+      const metaLine = `${item.year ? item.year : (item.media_type === "movie" ? "Movie" : "TV Series")}${item.imdb_id ? " · " + esc(item.imdb_id) : ""}`;
+      return `
+        <article class="media-tile jf-card discover-card">
+          <div class="poster-stage">
+            <div class="poster-box">
+              <button type="button" class="poster-trigger" data-detail-idx="${idx}" aria-label="View metadata for ${esc(item.title)}">
+                ${item.poster_url
+                  ? `<img src="${esc(item.poster_url)}" alt="${esc(item.title)}" loading="lazy">`
+                  : `<div class="poster-fallback">${esc(item.title)}</div>`
+                }
+              </button>
+              ${st.badge}
+              ${item.vote_average ? `<span class="badge badge-warn jf-badge-tr">${starIcon(11)} ${Number(item.vote_average).toFixed(1)}</span>` : ""}
+              <div class="discover-hover-info">
+                <div class="discover-hover-meta">${metaLine}</div>
+                ${item.overview ? `<p class="discover-hover-overview">${esc(item.overview)}</p>` : ""}
+              </div>
+            </div>
+            <div class="discover-floating-actions">${actions}</div>
+          </div>
+          <div class="tile-body">
+            <h3 class="tile-title"><button type="button" class="tile-title-btn" tabindex="-1" data-detail-idx="${idx}">${esc(item.title)}</button></h3>
+            <div class="tile-meta">${metaLine}</div>
+          </div>
+        </article>
+      `;
+    }).join("");
+  }
+
+  function renderDetailModal(item, idx, loading = false, detailNote = "") {
+    document.getElementById("dd-title").textContent = `${item.title}${item.year ? ` (${item.year})` : ""}`;
+    const bgStyle = item.backdrop_url || item.poster_url
+      ? `style="background-image:url('${esc(item.backdrop_url || item.poster_url)}')"`
+      : "";
+    const genres = (item.genres || []).join(", ");
+    const eps = item.episodes || [];
+    const st = itemStatusHtml(item);
+    const actionBtns = st.actions || `
+      <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add to Library</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>
+    `;
+    const metaFacts = [
+      item.media_type === "movie" ? "Movie" : "TV Series",
+      item.runtime_minutes ? `${item.runtime_minutes} min` : "",
+      genres,
+      item.imdb_id ? item.imdb_id : "",
+    ].filter(Boolean).join(" · ");
+
+    const epSection = item.media_type === "series"
+      ? (loading
+          ? `<div class="dim" style="font-size:12.5px;margin-top:10px">Loading episodes &amp; details...</div>`
+          : (eps.length
+              ? `<div style="margin-top:14px">
+                  <div class="section-head" style="margin-top:0;margin-bottom:8px">
+                    <h3 class="section-title">Episodes (${eps.length})</h3>
+                  </div>
+                  <div class="panel" style="max-height:220px;overflow-y:auto">
+                    <table><thead><tr><th>Ep</th><th>Title</th><th>Air Date</th></tr></thead><tbody>
+                      ${eps.slice(0, 25).map(e => `<tr><td class="tabular muted">S${String(e.season_number).padStart(2, "0")}E${String(e.episode_number).padStart(2, "0")}</td><td>${esc(e.title)}</td><td class="tabular muted">${e.air_date || "TBA"}</td></tr>`).join("")}
+                      ${eps.length > 25 ? `<tr><td colspan="3" class="dim">...and ${eps.length - 25} more episode(s)</td></tr>` : ""}
+                    </tbody></table>
+                  </div>
+                </div>`
+              : ""))
+      : "";
+
+    document.getElementById("dd-body").innerHTML = `
+      <div class="jf-hero">
+        <div class="jf-hero-backdrop" ${bgStyle}></div>
+        <div class="jf-hero-inner">
+          <div class="jf-hero-poster">
+            ${item.poster_url
+              ? `<img src="${esc(item.poster_url)}" alt="${esc(item.title)}">`
+              : `<div class="poster-fallback">${esc(item.title)}</div>`
+            }
+          </div>
+          <div>
+            <div class="btn-row" style="margin-bottom:6px">
+              ${item.vote_average ? `<span class="badge badge-warn">${starIcon(11)} ${Number(item.vote_average).toFixed(1)}</span>` : ""}
+              <span class="dim tabular" style="font-size:12.5px">${esc(metaFacts)}</span>
+            </div>
+            <p class="muted" style="margin:0 0 14px;line-height:1.55">${esc(item.overview || (loading ? "Loading overview..." : "No overview available."))}</p>
+            <div class="btn-row">${actionBtns}</div>
+          </div>
+        </div>
+      </div>
+      ${epSection}
+    `;
+  }
+
+  async function openDiscoverDetail(idx) {
+    const item = currentItems[idx];
+    if (!item) return;
+    renderDetailModal(item, idx, true);
+    document.getElementById("discover-detail-dialog").showModal();
+
+    const params = new URLSearchParams({ media_type: item.media_type });
+    if (item.imdb_id) params.set("imdb_id", item.imdb_id);
+    if (item.tmdb_id) params.set("tmdb_id", String(item.tmdb_id));
+    if (item.title) params.set("title", item.title);
+    try {
+      const res = await api(`/api/discover/details?${params.toString()}`);
+      if (res && res.item) {
+        const merged = { ...item, ...res.item, overview: res.item.overview || item.overview, poster_url: res.item.poster_url || item.poster_url };
+        currentItems[idx] = merged;
+        if (document.getElementById("discover-detail-dialog").open) {
+          renderDetailModal(merged, idx, false);
+        }
+        return;
+      }
+    } catch {
+      // keep initial item metadata if detail lookup fails
+    }
+    if (document.getElementById("discover-detail-dialog").open) {
+      renderDetailModal(item, idx, false);
+    }
+  }
+
+  let lastMeta = { source: "", tmdb_configured: false };
+
+  async function runDiscover({ updateUrl = true, keepGridOnSearch = false } = {}) {
+    const seq = ++requestSeq;
+    if (activeAbort) activeAbort.abort();
+    activeAbort = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const signal = activeAbort ? activeAbort.signal : undefined;
+
+    const q = document.getElementById("discover-q").value.trim();
+    const type = currentType;
+    renderTypeTabs();
+    const grid = document.getElementById("discover-grid");
+    const srcEl = document.getElementById("discover-source");
+    if (keepGridOnSearch && currentItems.length) {
+      srcEl.textContent = "Searching...";
+    } else {
+      grid.innerHTML = `<div class="panel panel-pad" style="grid-column:1/-1"><div class="skeleton-row"></div></div>`;
+    }
+
+    if (updateUrl) {
+      const url = new URL(window.location.href);
+      if (q) url.searchParams.set("q", q);
+      else url.searchParams.delete("q");
+      if (type !== "multi") url.searchParams.set("media_type", type);
+      else url.searchParams.delete("media_type");
+      window.history.replaceState({}, "", url.toString());
+    }
+
+    const endpoint = q
+      ? `/api/discover/search?q=${encodeURIComponent(q)}&media_type=${encodeURIComponent(type)}`
+      : `/api/discover?media_type=${encodeURIComponent(type === "multi" ? "all" : type)}&category=${encodeURIComponent(currentCategory)}`;
+
+    try {
+      const [data] = await Promise.all([api(endpoint, { signal }), refreshKnownState()]);
+      if (seq !== requestSeq) return;
+      const filtered = type === "multi"
+        ? (data.results || [])
+        : (data.results || []).filter(item => item.media_type === type);
+      lastMeta = { source: data.source, tmdb_configured: data.tmdb_configured };
+      renderGrid(filtered, data.source, data.tmdb_configured);
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+      if (seq !== requestSeq) return;
+      toast(err.message, "error");
+      grid.innerHTML = `<div class="panel" style="grid-column:1/-1">${emptyState({
+        title: "Failed to load media",
+        description: esc(err.message),
+      })}</div>`;
+    }
+  }
+
+  async function loadInitial() {
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("q");
+    currentType = normalizeType(params.get("media_type"));
+    if (q) document.getElementById("discover-q").value = q;
+    await runDiscover({ updateUrl: false });
+  }
+
+  document.getElementById("discover-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (searchDebounce) {
+      clearTimeout(searchDebounce);
+      searchDebounce = null;
+    }
+    await runDiscover();
+  });
+
+  document.getElementById("discover-q").addEventListener("input", () => {
+    if (searchDebounce) clearTimeout(searchDebounce);
+    const val = document.getElementById("discover-q").value.trim();
+    if (!val) {
+      runDiscover({ keepGridOnSearch: true });
+      return;
+    }
+    searchDebounce = setTimeout(() => {
+      searchDebounce = null;
+      runDiscover({ keepGridOnSearch: true });
+    }, 260);
+  });
+
+  document.getElementById("discover-type").addEventListener("change", (e) => {
+    currentType = normalizeType(e.target.value);
+    runDiscover();
+  });
+
+  document.querySelectorAll("[data-discover-cat]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      currentCategory = btn.dataset.discoverCat;
+      runDiscover({ updateUrl: false });
+    });
+  });
+
+  document.getElementById("discover-q").addEventListener("search", () => {
+    if (!document.getElementById("discover-q").value.trim()) {
+      if (searchDebounce) {
+        clearTimeout(searchDebounce);
+        searchDebounce = null;
+      }
+      runDiscover();
+    }
+  });
+
+  document.addEventListener("click", async (e) => {
+    const reqBtn = e.target.closest("[data-req-idx]");
+    if (reqBtn) {
+      e.stopPropagation();
+      const idx = Number(reqBtn.dataset.reqIdx);
+      const item = currentItems[idx];
+      reqBtn.disabled = true;
+      reqBtn.textContent = "Requesting...";
+      try {
+        const res = await api("/api/requests", {
+          method: "POST",
+          body: JSON.stringify({
+            media_type: item.media_type,
+            tmdb_id: item.tmdb_id,
+            imdb_id: item.imdb_id,
+            title: item.title,
+            year: item.year,
+            overview: item.overview || "",
+            poster_url: item.poster_url,
+          }),
+        });
+        toast(`Request created (${res.status})`);
+        await refreshKnownState();
+        refreshNavBadges();
+        renderGrid(currentItems, lastMeta.source, lastMeta.tmdb_configured);
+        if (document.getElementById("discover-detail-dialog").open) {
+          renderDetailModal(currentItems[idx], idx, false);
+        }
+      } catch (err) {
+        toast(err.message, "error");
+        reqBtn.disabled = false;
+        reqBtn.textContent = "Request";
+      }
+      return;
+    }
+
+    const addBtn = e.target.closest("[data-add-idx]");
+    if (addBtn) {
+      e.stopPropagation();
+      const idx = Number(addBtn.dataset.addIdx);
+      const item = currentItems[idx];
+      addBtn.disabled = true;
+      addBtn.textContent = "Adding...";
+      try {
+        if (item.media_type === "movie") {
+          await api("/api/movies", {
+            method: "POST",
+            body: JSON.stringify({
+              tmdb_id: item.tmdb_id,
+              imdb_id: item.imdb_id,
+              title: item.title,
+              year: item.year,
+              overview: item.overview || "",
+              poster_url: item.poster_url,
+              backdrop_url: item.backdrop_url,
+              genres: item.genres || [],
+              search_on_add: true,
+            }),
+          });
+          toast(`Added ${item.title} to Movies & searched for best release`);
+        } else {
+          await api("/api/series", {
+            method: "POST",
+            body: JSON.stringify({
+              tmdb_id: item.tmdb_id,
+              tvdb_id: item.tvdb_id,
+              imdb_id: item.imdb_id,
+              title: item.title,
+              year: item.year,
+              overview: item.overview || "",
+              network: item.network,
+              poster_url: item.poster_url,
+              backdrop_url: item.backdrop_url,
+              genres: item.genres || [],
+              search_on_add: true,
+            }),
+          });
+          toast(`Added ${item.title} to TV Series & searched for best release`);
+        }
+        await refreshKnownState();
+        refreshNavBadges();
+        renderGrid(currentItems, lastMeta.source, lastMeta.tmdb_configured);
+        if (document.getElementById("discover-detail-dialog").open) {
+          renderDetailModal(currentItems[idx], idx, false);
+        }
+      } catch (err) {
+        toast(err.message, "error");
+        addBtn.disabled = false;
+        addBtn.textContent = "Add";
+      }
+      return;
+    }
+
+    const detailCard = e.target.closest("[data-detail-idx]");
+    if (detailCard) {
+      openDiscoverDetail(Number(detailCard.dataset.detailIdx));
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", loadInitial);
+})();
+</script>
+{% endblock %}

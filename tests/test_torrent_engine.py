@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from rentarr.services.torrent_engine import (
+from rendarr.services.torrent_engine import (
     BT_PROTOCOL_HEADER,
     _TorrentDownloadJob,
     bdecode,
@@ -107,7 +107,7 @@ async def test_torrent_download_job_fetches_metadata_and_verifies_pieces(
     async def fake_discover_peers(_magnet, _peer_id):
         return [("127.0.0.1", port)]
 
-    monkeypatch.setattr("rentarr.services.torrent_engine.discover_peers", fake_discover_peers)
+    monkeypatch.setattr("rendarr.services.torrent_engine.discover_peers", fake_discover_peers)
 
     updates: list[dict] = []
 
@@ -140,9 +140,9 @@ async def test_torrent_download_job_fetches_metadata_and_verifies_pieces(
 async def test_builtin_manager_auto_resumes_after_close_and_skips_completed_pieces(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    from rentarr.services.download_client import BuiltinTorrentClient
-    from rentarr.models import DownloadClient
-    from rentarr.services.torrent_engine import BuiltinTorrentManager
+    from rendarr.services.download_client import BuiltinTorrentClient
+    from rendarr.models import DownloadClient
+    from rendarr.services.torrent_engine import BuiltinTorrentManager
 
     file_bytes = b"AUTO-RESUME-TEST-PAYLOAD-0123456" * 1024  # 32 KB -> 2 pieces of 16 KB
     piece_len = 16384
@@ -221,17 +221,17 @@ async def test_builtin_manager_auto_resumes_after_close_and_skips_completed_piec
     async def fake_discover_peers(_magnet, _peer_id):
         return [("127.0.0.1", port)]
 
-    monkeypatch.setattr("rentarr.services.torrent_engine.discover_peers", fake_discover_peers)
+    monkeypatch.setattr("rendarr.services.torrent_engine.discover_peers", fake_discover_peers)
 
     data_dir = tmp_path / "data"
     mgr1 = BuiltinTorrentManager(data_dir)
-    monkeypatch.setattr("rentarr.services.download_client.get_builtin_manager", lambda _d=None: mgr1)
+    monkeypatch.setattr("rendarr.services.download_client.get_builtin_manager", lambda _d=None: mgr1)
 
     cfg = DownloadClient(name="Built-in", client_type="builtin", host="localhost", port=6881)
     client1 = BuiltinTorrentClient(cfg, data_dir=data_dir)
 
     try:
-        await client1.add_torrent(magnet_url, category="rentarr-movies")
+        await client1.add_torrent(magnet_url, category="rendarr-movies")
         await asyncio.wait_for(piece0_written.wait(), timeout=5.0)
         # Wait briefly until entry records 50% progress for piece 0
         for _ in range(40):
@@ -242,10 +242,10 @@ async def test_builtin_manager_auto_resumes_after_close_and_skips_completed_piec
         assert mgr1.load_entries()[0]["progress"] >= 50.0
         assert mgr1.load_entries()[0]["status"] == "downloading"
 
-        # Simulate closing Rentarr mid-download
+        # Simulate closing Rendarr mid-download
         await mgr1.shutdown_all()
 
-        # Simulate reopening Rentarr with a brand new BuiltinTorrentManager instance
+        # Simulate reopening Rendarr with a brand new BuiltinTorrentManager instance
         phase["num"] = 2
         mgr2 = BuiltinTorrentManager(data_dir)
         mgr2.ensure_all_started()
@@ -265,7 +265,7 @@ async def test_builtin_manager_auto_resumes_after_close_and_skips_completed_piec
         assert 0 not in requested_pieces_phase2
         assert 1 in requested_pieces_phase2
 
-        out_file = data_dir / "downloads" / "rentarr-movies" / "Resume.Movie.2026.1080p.mkv"
+        out_file = data_dir / "downloads" / "rendarr-movies" / "Resume.Movie.2026.1080p.mkv"
         assert out_file.exists()
         assert out_file.read_bytes() == file_bytes
         await mgr2.shutdown_all()
@@ -278,7 +278,7 @@ async def test_builtin_manager_auto_resumes_after_close_and_skips_completed_piec
 async def test_resume_recovers_verified_pieces_from_disk_even_without_json_state(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    from rentarr.services.torrent_engine import BuiltinTorrentManager
+    from rendarr.services.torrent_engine import BuiltinTorrentManager
 
     file_bytes = b"CRASH-RECOVERY-BYTES-9876543210!" * 1024  # 32 KB -> 2 pieces
     piece_len = 16384
@@ -298,7 +298,7 @@ async def test_resume_recovers_verified_pieces_from_disk_even_without_json_state
     ext_id = info_hash.hex().upper()
 
     data_dir = tmp_path / "data"
-    cat_dir = data_dir / "downloads" / "rentarr-movies"
+    cat_dir = data_dir / "downloads" / "rendarr-movies"
     cat_dir.mkdir(parents=True, exist_ok=True)
     # Write piece 0 directly to disk, leaving piece 1 missing, and NO .json resume file
     (cat_dir / "Crash.Movie.mkv").write_bytes(file_bytes[:piece_len])
@@ -339,7 +339,7 @@ async def test_resume_recovers_verified_pieces_from_disk_even_without_json_state
     async def fake_discover_peers(_magnet, _peer_id):
         return [("127.0.0.1", port)]
 
-    monkeypatch.setattr("rentarr.services.torrent_engine.discover_peers", fake_discover_peers)
+    monkeypatch.setattr("rendarr.services.torrent_engine.discover_peers", fake_discover_peers)
 
     mgr = BuiltinTorrentManager(data_dir)
     mgr.save_entries(
@@ -348,7 +348,7 @@ async def test_resume_recovers_verified_pieces_from_disk_even_without_json_state
                 "external_id": ext_id,
                 "title": "Crash.Movie",
                 "url": f"magnet:?xt=urn:btih:{ext_id}&dn=Crash.Movie",
-                "category": "rentarr-movies",
+                "category": "rendarr-movies",
                 "status": "downloading",
                 "progress": 0.0,
                 "size_bytes": 0,

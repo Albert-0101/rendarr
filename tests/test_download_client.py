@@ -5,8 +5,8 @@ import json
 import httpx
 import pytest
 
-from rentarr.models import DownloadClient
-from rentarr.services.download_client import QBittorrentClient, TransmissionClient
+from rendarr.models import DownloadClient
+from rendarr.services.download_client import QBittorrentClient, TransmissionClient
 
 
 @pytest.mark.asyncio
@@ -34,7 +34,7 @@ async def test_qbittorrent_client(monkeypatch: pytest.MonkeyPatch):
                         "eta": 120,
                         "dlspeed": 5_000_000,
                         "save_path": "/downloads",
-                        "category": "rentarr-movies",
+                        "category": "rendarr-movies",
                     }
                 ],
             )
@@ -60,7 +60,7 @@ async def test_qbittorrent_client(monkeypatch: pytest.MonkeyPatch):
     info = await client.test_connection()
     assert info["version"] == "v4.6.5"
 
-    await client.add_torrent("magnet:?xt=urn:btih:abc123", category="rentarr-movies")
+    await client.add_torrent("magnet:?xt=urn:btih:abc123", category="rendarr-movies")
     items = await client.list_torrents()
     assert len(items) == 1
     assert items[0].status == "downloading"
@@ -103,7 +103,7 @@ async def test_transmission_client_session_handshake(monkeypatch: pytest.MonkeyP
                                 "eta": -1,
                                 "rateDownload": 0,
                                 "downloadDir": "/downloads",
-                                "labels": ["rentarr-tv"],
+                                "labels": ["rendarr-tv"],
                                 "error": 0,
                             }
                         ]
@@ -126,8 +126,77 @@ async def test_transmission_client_session_handshake(monkeypatch: pytest.MonkeyP
     assert info["version"] == "4.0.5"
     assert attempt["count"] == 2
 
-    added_hash = await client.add_torrent("magnet:?xt=urn:btih:hash999", category="rentarr-tv")
+    added_hash = await client.add_torrent("magnet:?xt=urn:btih:hash999", category="rendarr-tv")
     assert added_hash == "hash999"
-    torrents = await client.list_torrents(category="rentarr-tv")
+    torrents = await client.list_torrents(category="rendarr-tv")
     assert len(torrents) == 1
     assert torrents[0].status == "completed"
+
+
+@pytest.mark.asyncio
+async def test_queue_detail_endpoint_and_modal_markup(app_client, monkeypatch: pytest.MonkeyPatch):
+    from rendarr.models import DownloadQueueItem
+    from rendarr.services.download_client import RemoteTorrent
+    from rendarr.api import downloads as downloads_api
+
+    app, client, _ = app_client
+
+    class FakeClient:
+        async def list_torrents(self, category=None):
+            return [
+                RemoteTorrent(
+                    external_id="hash-detail-1",
+                    title="Inception.2010.720p.BluRay",
+                    status="downloading",
+                    progress=42.5,
+                    size_bytes=1073741824,
+                    eta_seconds=180,
+                    download_speed=2097152,
+                    save_path="/tmp/inception.mp4",
+                    category="rendarr-movies",
+                    seeders=14,
+                    leechers=6,
+                    availability=100.0,
+                    downloaded_bytes=456340275,
+                    pieces_completed=425,
+                    pieces_total=1000,
+                )
+            ]
+
+    monkeypatch.setattr(downloads_api, "get_download_client", lambda cfg: FakeClient())
+
+    async with app.state.db.session_factory() as session:
+        dc = DownloadClient(name="Built-in", client_type="builtin", enabled=True)
+        session.add(dc)
+        await session.flush()
+        q = DownloadQueueItem(
+            download_client_id=dc.id,
+            external_id="hash-detail-1",
+            title="Inception.2010.720p.BluRay",
+            media_type="movie",
+            status="downloading",
+            progress=40.0,
+            size_bytes=1073741824,
+            info_hash="hash-detail-1",
+        )
+        session.add(q)
+        await session.commit()
+        q_id = q.id
+
+    resp = await client.get(f"/api/queue/{q_id}")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["seeders"] == 14
+    assert data["leechers"] == 6
+    assert data["eta_seconds"] == 180
+    assert data["availability"] == 100.0
+    assert data["pieces_completed"] == 425
+    assert data["pieces_total"] == 1000
+    assert data["client_name"] == "Built-in"
+
+    page = await client.get("/downloads")
+    assert page.status_code == 200
+    assert "queue-detail-dialog" in page.text
+    assert "qd-seeders" in page.text
+    assert "qd-leechers" in page.text
+    assert "qd-availability" in page.text

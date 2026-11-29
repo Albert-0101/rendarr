@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from rentarr.services.metadata import MetadataService
+from rendarr.services.metadata import MetadataService
 
 
 def _patch_mock_transport(monkeypatch: pytest.MonkeyPatch, handler) -> None:

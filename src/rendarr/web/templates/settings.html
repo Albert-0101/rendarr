@@ -1,0 +1,479 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel-grid">
+  <div>
+    <div class="section-head" style="margin-top:0">
+      <h2 class="section-title">Integrations &amp; Naming</h2>
+    </div>
+    <form class="panel panel-pad" id="settings-form">
+      <div class="field">
+        <label for="st-tmdb">TMDB API Key (Movies &amp; TV Discovery)</label>
+        <div class="input-with-action">
+          <input class="input mono" id="st-tmdb" type="password" placeholder="Optional v3 API key" autocomplete="off">
+          <button type="button" class="btn btn-secondary btn-sm" data-toggle-secret="st-tmdb">Show</button>
+        </div>
+        <span class="field-hint">Optional — Rendarr uses zero-key iTunes &amp; TVMaze discovery automatically when left blank.</span>
+      </div>
+      <div class="field">
+        <label for="st-os">OpenSubtitles API Key (Subtitles Automation)</label>
+        <div class="input-with-action">
+          <input class="input mono" id="st-os" type="password" placeholder="Optional API key" autocomplete="off">
+          <button type="button" class="btn btn-secondary btn-sm" data-toggle-secret="st-os">Show</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="st-subdl">SubDL API Key (Additional Subtitles)</label>
+        <div class="input-with-action">
+          <input class="input mono" id="st-subdl" type="password" placeholder="Optional API key" autocomplete="off">
+          <button type="button" class="btn btn-secondary btn-sm" data-toggle-secret="st-subdl">Show</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="st-mfmt">Movie Naming Format</label>
+        <input class="input mono" id="st-mfmt">
+        <span class="field-hint">Tokens: <code>{title}</code>, <code>{year}</code>, <code>{quality}</code> · <span id="st-mfmt-preview"></span></span>
+      </div>
+      <div class="field">
+        <label for="st-sfmt">Series Naming Format</label>
+        <input class="input mono" id="st-sfmt">
+        <span class="field-hint">Tokens: <code>{series}</code>, <code>{season:02d}</code>, <code>{episode:02d}</code>, <code>{title}</code> · <span id="st-sfmt-preview"></span></span>
+      </div>
+      <div class="field">
+        <label class="checkbox-row">
+          <input type="checkbox" id="st-auto-approve">
+          Auto-approve new media requests immediately
+        </label>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" type="submit" id="st-save-btn">Save Settings</button>
+      </div>
+    </form>
+
+    <div class="section-head">
+      <h2 class="section-title">Quality Profiles</h2>
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-add-qp">+ Add Profile</button>
+    </div>
+    <div class="panel" id="qp-list">
+      <div class="panel-pad"><div class="skeleton-row"></div></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="section-head" style="margin-top:0">
+      <h2 class="section-title">Appearance</h2>
+    </div>
+    <div class="panel panel-pad" style="margin-bottom:20px">
+      <div class="jf-tabs" role="radiogroup" aria-label="Color theme" style="flex-wrap:wrap">
+        <button type="button" class="jf-tab" data-set-theme="dark">Cinema Dark</button>
+        <button type="button" class="jf-tab" data-set-theme="light">Archival Paper</button>
+        <button type="button" class="jf-tab" data-set-theme="midnight">Midnight Slate</button>
+        <button type="button" class="jf-tab" data-set-theme="nord">Nord Frost</button>
+        <button type="button" class="jf-tab" data-set-theme="dracula">Velvet Violet</button>
+        <button type="button" class="jf-tab" data-set-theme="forest">Emerald Pine</button>
+      </div>
+    </div>
+
+    <div class="section-head">
+      <h2 class="section-title">Root Folders</h2>
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-add-rf">+ Add Root Folder</button>
+    </div>
+    <div class="panel" id="rf-list" style="margin-bottom:20px">
+      <div class="panel-pad"><div class="skeleton-row"></div></div>
+    </div>
+
+    <div class="section-head">
+      <h2 class="section-title">Subtitle Profiles</h2>
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-add-sp">+ Add Subtitle Profile</button>
+    </div>
+    <div class="panel" id="sp-list">
+      <div class="panel-pad"><div class="skeleton-row"></div></div>
+    </div>
+
+    <div class="section-head">
+      <h2 class="section-title">Danger Zone</h2>
+    </div>
+    <div class="panel panel-pad">
+      <p class="field-hint">Restore default settings and profiles, and clear credentials, integrations, library, requests, history, and queue. Files already on disk are preserved.</p>
+      <button type="button" class="btn btn-danger" id="btn-full-reset">Reset Application</button>
+    </div>
+  </div>
+</div>
+
+<dialog class="modal" id="rf-dialog">
+  <form id="rf-form">
+    <div class="modal-header">
+      <h2 class="modal-title">Add Root Folder</h2>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('rf-dialog').close()">Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="rf-path">Directory Path</label>
+        <input class="input mono" id="rf-path" required placeholder="/media/movies or D:\Media\Movies">
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <label for="rf-type">Library Type</label>
+        <select class="select" id="rf-type">
+          <option value="movie">Movies</option>
+          <option value="series">TV Series</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('rf-dialog').close()">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="rf-save-btn">Add Folder</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="modal" id="qp-dialog">
+  <form id="qp-form">
+    <div class="modal-header">
+      <h2 class="modal-title">Add Quality Profile</h2>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('qp-dialog').close()">Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="qp-name">Name</label>
+          <input class="input" id="qp-name" required placeholder="4K Remux">
+        </div>
+        <div class="field">
+          <label for="qp-cutoff">Cutoff Resolution</label>
+          <select class="select" id="qp-cutoff">
+            <option value="2160p">2160p</option>
+            <option value="1080p" selected>1080p</option>
+            <option value="720p">720p</option>
+          </select>
+        </div>
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <label for="qp-allowed">Allowed Qualities (comma-separated)</label>
+        <input class="input" id="qp-allowed" value="2160p,1080p,720p">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('qp-dialog').close()">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="qp-save-btn">Save Profile</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="modal" id="sp-dialog">
+  <form id="sp-form">
+    <div class="modal-header">
+      <h2 class="modal-title">Add Subtitle Profile</h2>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('sp-dialog').close()">Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="sp-name">Name</label>
+        <input class="input" id="sp-name" required placeholder="English + French">
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <label for="sp-langs">ISO-639-1 Language Codes (comma-separated)</label>
+        <input class="input" id="sp-langs" value="en,fr">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('sp-dialog').close()">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="sp-save-btn">Save Profile</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, toast, confirm, formatBytes, esc, applyTheme, emptyState } = window.Rentarr;
+
+  function syncThemeButtons() {
+    const active = document.documentElement.dataset.theme || "dark";
+    document.querySelectorAll("[data-set-theme]").forEach(btn => {
+      const isMatch = btn.dataset.setTheme === active;
+      btn.classList.toggle("active", isMatch);
+      btn.setAttribute("aria-checked", isMatch ? "true" : "false");
+    });
+  }
+
+  document.querySelectorAll("[data-set-theme]").forEach(btn => {
+    btn.addEventListener("click", () => applyTheme(btn.dataset.setTheme));
+  });
+  window.addEventListener("rentarr:theme-change", syncThemeButtons);
+  syncThemeButtons();
+
+  document.querySelectorAll("[data-toggle-secret]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const inp = document.getElementById(btn.dataset.toggleSecret);
+      if (!inp) return;
+      const hidden = inp.type === "password";
+      inp.type = hidden ? "text" : "password";
+      btn.textContent = hidden ? "Hide" : "Show";
+    });
+  });
+
+  async function loadSettings() {
+    try {
+      const [cfg, qps, sps, rfs] = await Promise.all([
+        api("/api/system/settings"),
+        api("/api/system/quality-profiles"),
+        api("/api/system/subtitle-profiles"),
+        api("/api/system/root-folders"),
+      ]);
+
+      document.getElementById("st-tmdb").value = cfg.tmdb_api_key || "";
+      document.getElementById("st-os").value = cfg.opensubtitles_api_key || "";
+      document.getElementById("st-subdl").value = cfg.subdl_api_key || "";
+      document.getElementById("st-mfmt").value = cfg.movie_naming_format || "";
+      document.getElementById("st-sfmt").value = cfg.series_naming_format || "";
+      updateNamingPreviews();
+      document.getElementById("st-auto-approve").checked = Boolean(cfg.auto_approve_requests);
+
+      document.getElementById("qp-list").innerHTML = qps.length
+        ? `<div class="table-wrap settings-profiles-table"><table><thead><tr><th>Name</th><th class="col-cutoff">Cutoff</th><th>Allowed</th><th></th></tr></thead><tbody>${
+            qps.map(q => `<tr><td><strong>${esc(q.name)}</strong></td><td class="muted col-cutoff">${esc(q.cutoff)}</td><td class="muted">${esc(q.allowed_qualities.join(", "))}</td><td style="text-align:right"><button type="button" class="btn btn-danger btn-sm" data-del-qp="${q.id}" data-label="${esc(q.name)}">Delete</button></td></tr>`).join("")
+          }</tbody></table></div>`
+        : emptyState({ title: "No quality profiles", description: "Add a quality profile to rank and filter releases." });
+
+      document.getElementById("sp-list").innerHTML = sps.length
+        ? `<div class="table-wrap"><table><thead><tr><th>Name</th><th>Languages</th><th></th></tr></thead><tbody>${
+            sps.map(s => `<tr><td><strong>${esc(s.name)}</strong></td><td class="muted">${esc(s.languages.join(", "))}</td><td><button type="button" class="btn btn-danger btn-sm" data-del-sp="${s.id}" data-label="${esc(s.name)}">Delete</button></td></tr>`).join("")
+          }</tbody></table></div>`
+        : emptyState({ title: "No subtitle profiles", description: "Add a language profile to track missing subtitles." });
+
+      document.getElementById("rf-list").innerHTML = rfs.length
+        ? `<div class="table-wrap"><table><thead><tr><th>Path</th><th>Type</th><th>Free</th><th></th></tr></thead><tbody>${
+            rfs.map(r => `<tr><td class="mono">${esc(r.path)}</td><td><span class="badge badge-neutral">${esc(r.media_type)}</span></td><td class="tabular muted">${r.free_space_bytes ? formatBytes(r.free_space_bytes) : "—"}</td><td><button type="button" class="btn btn-danger btn-sm" data-del-rf="${r.id}" data-label="${esc(r.path)}">Delete</button></td></tr>`).join("")
+          }</tbody></table></div>`
+        : emptyState({ title: "No root folders", description: "Add a folder path where Rendarr stores Movies or TV Series." });
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  }
+
+  document.getElementById("settings-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("st-save-btn");
+    btn.disabled = true;
+    const orig = btn.textContent;
+    btn.textContent = "Saving...";
+    try {
+      await api("/api/system/settings", {
+        method: "PUT",
+        body: JSON.stringify({
+          tmdb_api_key: document.getElementById("st-tmdb").value.trim(),
+          opensubtitles_api_key: document.getElementById("st-os").value.trim(),
+          subdl_api_key: document.getElementById("st-subdl").value.trim(),
+          movie_naming_format: document.getElementById("st-mfmt").value.trim(),
+          series_naming_format: document.getElementById("st-sfmt").value.trim(),
+          auto_approve_requests: document.getElementById("st-auto-approve").checked,
+        }),
+      });
+      toast("Settings saved");
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  });
+
+  function updateNamingPreviews() {
+    const mfRaw = document.getElementById("st-mfmt").value || "{title} ({year})";
+    const mf = mfRaw
+      .replaceAll("{Movie Title}", "Arrival")
+      .replaceAll("{Release Year}", "2016")
+      .replaceAll("{title}", "Arrival")
+      .replaceAll("{year}", "2016")
+      .replaceAll("{quality}", "1080p");
+    const sfRaw = document.getElementById("st-sfmt").value || "{series}/Season {season:02d}/{series} - S{season:02d}E{episode:02d} - {title}";
+    const sf = sfRaw
+      .replaceAll("{Series Title}", "Severance")
+      .replaceAll("{series}", "Severance")
+      .replaceAll("{season:02d}", "01")
+      .replaceAll("{season:00}", "01")
+      .replaceAll("{episode:02d}", "01")
+      .replaceAll("{episode:00}", "01")
+      .replaceAll("{title}", "Pilot");
+    const mp = document.getElementById("st-mfmt-preview");
+    const sp = document.getElementById("st-sfmt-preview");
+    if (mp) mp.textContent = `Example: ${mf}.mkv`;
+    if (sp) sp.textContent = `Example: ${sf}.mkv`;
+  }
+  document.getElementById("st-mfmt").addEventListener("input", updateNamingPreviews);
+  document.getElementById("st-sfmt").addEventListener("input", updateNamingPreviews);
+
+  document.getElementById("btn-full-reset").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const ok = await confirm({
+      title: "Full Application Reset",
+      message: "This clears saved credentials, integrations, profiles, root folders, library items, requests, history, and queue, then restores defaults. Files on disk are not deleted. This cannot be undone.",
+      confirmLabel: "Reset Everything",
+    });
+    if (!ok) return;
+    btn.disabled = true;
+    try {
+      await api("/api/system/reset", {
+        method: "POST",
+        body: JSON.stringify({ confirmation: "RESET" }),
+      });
+      try {
+        localStorage.removeItem("rentarr-theme");
+        localStorage.removeItem("rentarr-sub-lang");
+      } catch (err) {
+        toast(`App data reset, but browser preferences could not be reset: ${err.message}`, "error");
+        return;
+      }
+      applyTheme("dark");
+      await loadSettings();
+      toast("Application reset; files on disk were preserved.");
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("btn-add-rf").addEventListener("click", () => {
+    document.getElementById("rf-form").reset();
+    document.getElementById("rf-dialog").showModal();
+  });
+  document.getElementById("btn-add-qp").addEventListener("click", () => {
+    document.getElementById("qp-form").reset();
+    document.getElementById("qp-dialog").showModal();
+  });
+  document.getElementById("btn-add-sp").addEventListener("click", () => {
+    document.getElementById("sp-form").reset();
+    document.getElementById("sp-dialog").showModal();
+  });
+
+  document.getElementById("rf-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("rf-save-btn");
+    btn.disabled = true;
+    try {
+      await api("/api/system/root-folders", {
+        method: "POST",
+        body: JSON.stringify({
+          path: document.getElementById("rf-path").value.trim(),
+          media_type: document.getElementById("rf-type").value,
+        }),
+      });
+      document.getElementById("rf-dialog").close();
+      e.target.reset();
+      toast("Root folder added");
+      loadSettings();
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("qp-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("qp-save-btn");
+    btn.disabled = true;
+    try {
+      await api("/api/system/quality-profiles", {
+        method: "POST",
+        body: JSON.stringify({
+          name: document.getElementById("qp-name").value.trim(),
+          cutoff: document.getElementById("qp-cutoff").value,
+          allowed_qualities: document.getElementById("qp-allowed").value.split(",").map(s => s.trim()).filter(Boolean),
+        }),
+      });
+      document.getElementById("qp-dialog").close();
+      e.target.reset();
+      toast("Quality profile added");
+      loadSettings();
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("sp-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("sp-save-btn");
+    btn.disabled = true;
+    try {
+      await api("/api/system/subtitle-profiles", {
+        method: "POST",
+        body: JSON.stringify({
+          name: document.getElementById("sp-name").value.trim(),
+          languages: document.getElementById("sp-langs").value.split(",").map(s => s.trim()).filter(Boolean),
+        }),
+      });
+      document.getElementById("sp-dialog").close();
+      e.target.reset();
+      toast("Subtitle profile added");
+      loadSettings();
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.addEventListener("click", async (e) => {
+    const qpBtn = e.target.closest("[data-del-qp]");
+    if (qpBtn) {
+      const ok = await confirm({
+        title: "Delete Quality Profile",
+        message: `Delete quality profile "${qpBtn.dataset.label}"?`,
+      });
+      if (!ok) return;
+      try {
+        await api(`/api/system/quality-profiles/${qpBtn.dataset.delQp}`, { method: "DELETE" });
+        toast("Quality profile deleted");
+        loadSettings();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+      return;
+    }
+
+    const spBtn = e.target.closest("[data-del-sp]");
+    if (spBtn) {
+      const ok = await confirm({
+        title: "Delete Subtitle Profile",
+        message: `Delete subtitle profile "${spBtn.dataset.label}"?`,
+      });
+      if (!ok) return;
+      try {
+        await api(`/api/system/subtitle-profiles/${spBtn.dataset.delSp}`, { method: "DELETE" });
+        toast("Subtitle profile deleted");
+        loadSettings();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+      return;
+    }
+
+    const rfBtn = e.target.closest("[data-del-rf]");
+    if (rfBtn) {
+      const ok = await confirm({
+        title: "Remove Root Folder",
+        message: `Remove root folder "${rfBtn.dataset.label}" from Rendarr? Files on disk are not deleted.`,
+        confirmLabel: "Remove Folder",
+      });
+      if (!ok) return;
+      try {
+        await api(`/api/system/root-folders/${rfBtn.dataset.delRf}`, { method: "DELETE" });
+        toast("Root folder removed");
+        loadSettings();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", () => {
+    syncThemeButtons();
+    loadSettings();
+  });
+})();
+</script>
+{% endblock %}

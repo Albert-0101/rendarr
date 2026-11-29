@@ -1,0 +1,366 @@
+"""Media request orchestration and release grabbing."""
+
+from __future__ import annotations
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from rendarr.models import (
+    DownloadClient,
+    DownloadQueueItem,
+    Episode,
+    HistoryEvent,
+    Indexer,
+    MediaRequest,
+    Movie,
+    QualityProfile,
+    RootFolder,
+    Series,
+    SubtitleProfile,
+)
+from rendarr.services.download_client import get_download_client
+from rendarr.services.indexer import IndexerService
+from rendarr.services.metadata import MetadataService
+from rendarr.services.settings_store import get_effective_settings
+
+
+async def _default_profile_ids(
+    session: AsyncSession, media_type: str
+) -> tuple[int | None, int | None, int | None]:
+    qp = (await session.execute(select(QualityProfile.id).limit(1))).scalar_one_or_none()
+    sp = (await session.execute(select(SubtitleProfile.id).limit(1))).scalar_one_or_none()
+    rf = (
+        await session.execute(
+            select(RootFolder.id)
+            .where(RootFolder.media_type == media_type)
+            .order_by(RootFolder.is_default.desc(), RootFolder.id.asc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return qp, sp, rf
+
+
+async def grab_release_to_client(
+    session: AsyncSession,
+    *,
+    title: str,
+    download_url: str,
+    media_type: str,
+    movie_id: int | None = None,
+    episode_id: int | None = None,
+    indexer_id: int | None = None,
+    info_hash: str | None = None,
+    size_bytes: int = 0,
+) -> DownloadQueueItem:
+    """Send a release to the highest-priority enabled download client and enqueue it."""
+    client_cfg = (
+        await session.execute(
+            select(DownloadClient)
+            .where(DownloadClient.enabled.is_(True))
+            .order_by(DownloadClient.priority.asc(), DownloadClient.id.asc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    external_id = info_hash or title[:64]
+    status = "queued"
+    error_message = None
+
+    if client_cfg:
+        category = client_cfg.category_movies if media_type == "movie" else client_cfg.category_tv
+        try:
+            client = get_download_client(client_cfg)
+            remote_id = await client.add_torrent(download_url, category=category)
+            if remote_id:
+                external_id = remote_id
+        except Exception as exc:
+            status = "failed"
+            error_message = str(exc)
+    else:
+        error_message = "No enabled download client configured; recorded in queue only"
+
+    q_item = DownloadQueueItem(
+        download_client_id=client_cfg.id if client_cfg else None,
+        external_id=external_id,
+        title=title,
+        media_type=media_type,
+        movie_id=movie_id,
+        episode_id=episode_id,
+        indexer_id=indexer_id,
+        info_hash=info_hash,
+        status=status,
+        size_bytes=size_bytes,
+        error_message=error_message,
+    )
+    session.add(q_item)
+    session.add(
+        HistoryEvent(
+            event_type="grabbed" if status != "failed" else "failed",
+            media_type=media_type,
+            title=title,
+            source_title=title,
+            details={"download_url": download_url, "error": error_message},
+        )
+    )
+    await session.commit()
+    await session.refresh(q_item)
+    return q_item
+
+
+async def _failed_release_keys(
+    session: AsyncSession,
+    *,
+    movie_id: int | None = None,
+    episode_id: int | None = None,
+) -> tuple[set[str], set[str]]:
+    """Return lowercased info_hashes and titles of previously failed grabs for a media item."""
+    stmt = select(DownloadQueueItem).where(DownloadQueueItem.status == "failed")
+    if movie_id is not None:
+        stmt = stmt.where(DownloadQueueItem.movie_id == movie_id)
+    elif episode_id is not None:
+        stmt = stmt.where(DownloadQueueItem.episode_id == episode_id)
+    else:
+        return set(), set()
+
+    rows = list((await session.execute(stmt)).scalars().all())
+    hashes = {r.info_hash.lower() for r in rows if r.info_hash}
+    titles = {r.title.lower() for r in rows if r.title}
+    return hashes, titles
+
+
+async def _grab_best_candidate(
+    session: AsyncSession,
+    releases: list[Any],
+    *,
+    media_type: str,
+    movie_id: int | None = None,
+    episode_id: int | None = None,
+) -> bool:
+    """Try grabbing accepted releases in ranked order, skipping 0-peer and failed ones."""
+    failed_hashes, failed_titles = await _failed_release_keys(
+        session, movie_id=movie_id, episode_id=episode_id
+    )
+    candidates = [
+        r
+        for r in releases
+        if r.accepted
+        and r.download_url
+        and (not r.info_hash or r.info_hash.lower() not in failed_hashes)
+        and r.title.lower() not in failed_titles
+    ]
+    if not candidates:
+        return False
+
+    with_peers = [r for r in candidates if (r.seeders or 0) > 0 or (r.peers or 0) > 0]
+    ordered = with_peers if with_peers else candidates
+
+    for candidate in ordered:
+        q_item = await grab_release_to_client(
+            session,
+            title=candidate.title,
+            download_url=candidate.download_url,
+            media_type=media_type,
+            movie_id=movie_id,
+            episode_id=episode_id,
+            indexer_id=candidate.indexer_id,
+            info_hash=candidate.info_hash,
+            size_bytes=candidate.size_bytes,
+        )
+        if q_item.status != "failed":
+            return True
+    return False
+
+
+async def auto_search_and_grab_movie(session: AsyncSession, movie: Movie) -> bool:
+    """Search indexers for a movie and grab the highest-scored accepted release."""
+    indexers = list((await session.execute(select(Indexer))).scalars().all())
+    if not indexers:
+        return False
+    qp = await session.get(QualityProfile, movie.quality_profile_id) if movie.quality_profile_id else None
+    query = f"{movie.title} {movie.year}" if movie.year else movie.title
+    releases = await IndexerService().search_all(
+        indexers,
+        query=query,
+        search_type="movie",
+        imdb_id=movie.imdb_id,
+        tmdb_id=movie.tmdb_id,
+        quality_profile=qp,
+    )
+    return await _grab_best_candidate(
+        session,
+        releases,
+        media_type="movie",
+        movie_id=movie.id,
+    )
+
+
+async def auto_search_and_grab_episode(session: AsyncSession, series: Series, episode: Episode) -> bool:
+    """Search indexers for a TV episode and grab the highest-scored accepted release."""
+    indexers = list((await session.execute(select(Indexer))).scalars().all())
+    if not indexers:
+        return False
+    qp = await session.get(QualityProfile, series.quality_profile_id) if series.quality_profile_id else None
+    tag = f"S{episode.season_number:02d}E{episode.episode_number:02d}"
+    releases = await IndexerService().search_all(
+        indexers,
+        query=f"{series.title} {tag}",
+        search_type="tvsearch",
+        season=episode.season_number,
+        episode=episode.episode_number,
+        imdb_id=series.imdb_id,
+        quality_profile=qp,
+    )
+    return await _grab_best_candidate(
+        session,
+        releases,
+        media_type="episode",
+        episode_id=episode.id,
+    )
+
+
+async def auto_search_and_grab_series(session: AsyncSession, series: Series, episodes: list[Episode]) -> bool:
+    """Search indexers for the first monitored missing episode (or series) and grab the best release."""
+    target_ep = next((e for e in episodes if e.monitored and not e.has_file), None)
+    if target_ep is not None:
+        return await auto_search_and_grab_episode(session, series, target_ep)
+
+    indexers = list((await session.execute(select(Indexer))).scalars().all())
+    if not indexers:
+        return False
+    qp = await session.get(QualityProfile, series.quality_profile_id) if series.quality_profile_id else None
+    releases = await IndexerService().search_all(
+        indexers,
+        query=series.title,
+        search_type="tvsearch",
+        imdb_id=series.imdb_id,
+        quality_profile=qp,
+    )
+    return await _grab_best_candidate(
+        session,
+        releases,
+        media_type="episode",
+    )
+
+
+async def approve_request(session: AsyncSession, req: MediaRequest, notes: str | None = None) -> MediaRequest:
+    """Approve a request, provision Movie/Series in library, and trigger search."""
+    if notes is not None:
+        req.notes = notes
+
+    effective = await get_effective_settings(session)
+    meta = MetadataService(tmdb_api_key=str(effective["tmdb_api_key"]))
+
+    if req.media_type == "movie":
+        existing = None
+        if req.tmdb_id:
+            existing = (
+                await session.execute(select(Movie).where(Movie.tmdb_id == req.tmdb_id))
+            ).scalar_one_or_none()
+        elif req.imdb_id:
+            existing = (
+                await session.execute(select(Movie).where(Movie.imdb_id == req.imdb_id))
+            ).scalar_one_or_none()
+        if existing is None:
+            details = (
+                await meta.get_movie_details(tmdb_id=req.tmdb_id, imdb_id=req.imdb_id, title=req.title)
+                if (req.tmdb_id or req.imdb_id)
+                else None
+            )
+            qp_id, sp_id, rf_id = await _default_profile_ids(session, "movie")
+            existing = Movie(
+                tmdb_id=req.tmdb_id,
+                imdb_id=details.imdb_id if details else req.imdb_id,
+                title=details.title if details else req.title,
+                year=details.year if details else req.year,
+                overview=details.overview if details else req.overview,
+                poster_url=details.poster_url if details else req.poster_url,
+                backdrop_url=details.backdrop_url if details else None,
+                genres=details.genres if details else [],
+                runtime_minutes=details.runtime_minutes if details else None,
+                released_date=details.released_date if details else None,
+                quality_profile_id=qp_id,
+                subtitle_profile_id=sp_id,
+                root_folder_id=rf_id,
+                monitored=True,
+            )
+            session.add(existing)
+            await session.flush()
+
+        req.movie_id = existing.id
+        req.status = "available" if existing.has_file else "processing"
+        session.add(
+            HistoryEvent(
+                event_type="request_approved",
+                media_type="movie",
+                title=existing.title,
+                details={"request_id": req.id, "requested_by": req.requested_by},
+            )
+        )
+        await session.commit()
+        if not existing.has_file:
+            await auto_search_and_grab_movie(session, existing)
+    else:
+        existing_series = None
+        if req.tmdb_id:
+            existing_series = (
+                await session.execute(select(Series).where(Series.tmdb_id == req.tmdb_id))
+            ).scalar_one_or_none()
+        elif req.imdb_id:
+            existing_series = (
+                await session.execute(select(Series).where(Series.imdb_id == req.imdb_id))
+            ).scalar_one_or_none()
+        if existing_series is None:
+            details = (
+                await meta.get_series_details(tmdb_id=req.tmdb_id, imdb_id=req.imdb_id, title=req.title)
+                if (req.tmdb_id or req.imdb_id)
+                else None
+            )
+            qp_id, sp_id, rf_id = await _default_profile_ids(session, "series")
+            existing_series = Series(
+                tmdb_id=req.tmdb_id,
+                tvdb_id=details.tvdb_id if details else None,
+                imdb_id=details.imdb_id if details else req.imdb_id,
+                title=details.title if details else req.title,
+                year=details.year if details else req.year,
+                overview=details.overview if details else req.overview,
+                status=details.status if details else "continuing",
+                network=details.network if details else None,
+                genres=details.genres if details else [],
+                poster_url=details.poster_url if details else req.poster_url,
+                backdrop_url=details.backdrop_url if details else None,
+                quality_profile_id=qp_id,
+                subtitle_profile_id=sp_id,
+                root_folder_id=rf_id,
+                monitored=True,
+            )
+            session.add(existing_series)
+            await session.flush()
+            if details and details.episodes:
+                wanted_seasons = set(req.seasons) if req.seasons else None
+                for ep in details.episodes:
+                    monitored = True if wanted_seasons is None else (ep["season_number"] in wanted_seasons)
+                    session.add(
+                        Episode(
+                            series_id=existing_series.id,
+                            season_number=ep["season_number"],
+                            episode_number=ep["episode_number"],
+                            title=ep["title"],
+                            overview=ep["overview"],
+                            air_date=ep["air_date"],
+                            monitored=monitored,
+                        )
+                    )
+        req.series_id = existing_series.id
+        req.status = "processing"
+        session.add(
+            HistoryEvent(
+                event_type="request_approved",
+                media_type="series",
+                title=existing_series.title,
+                details={"request_id": req.id, "requested_by": req.requested_by},
+            )
+        )
+        await session.commit()
+
+    await session.refresh(req)
+    return req

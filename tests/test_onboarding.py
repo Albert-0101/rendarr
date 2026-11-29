@@ -5,9 +5,9 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from rentarr.models import DownloadClient, Indexer
-from rentarr.services.download_client import BuiltinTorrentClient
-from rentarr.services.indexer import IndexerService
+from rendarr.models import DownloadClient, Indexer
+from rendarr.services.download_client import BuiltinTorrentClient
+from rendarr.services.indexer import IndexerService
 
 
 @pytest.mark.asyncio
@@ -29,23 +29,20 @@ async def test_onboarding_skip_adds_three_indexers_and_builtin_downloader(app_cl
     skip_data = skip_resp.json()
     assert skip_data["ok"] is True
     assert skip_data["onboarding_completed"] is True
-    assert len(skip_data["indexers_added"]) == 10
+    assert len(skip_data["indexers_added"]) == 7
     assert skip_data["download_client_added"] is not None
 
     # Verify indexers and download client exist in DB via API
     indexers = (await client.get("/api/indexers")).json()
-    assert len(indexers) == 10
+    assert len(indexers) == 7
     assert {ix["protocol"] for ix in indexers} == {
         "yts",
         "eztv",
         "apibay",
-        "1337x",
-        "nyaa",
-        "animetosho",
-        "subsplease",
-        "solidtorrents",
+        "knaben",
+        "torrentscsv",
         "bitsearch",
-        "archive",
+        "subsplease",
     }
 
     clients = (await client.get("/api/download-clients")).json()
@@ -63,7 +60,7 @@ async def test_onboarding_skip_adds_three_indexers_and_builtin_downloader(app_cl
     assert skip_again.status_code == 200
     assert skip_again.json()["indexers_added"] == []
     assert skip_again.json()["download_client_added"] is None
-    assert len((await client.get("/api/indexers")).json()) == 10
+    assert len((await client.get("/api/indexers")).json()) == 7
     assert len((await client.get("/api/download-clients")).json()) == 1
 
     # Built-in client connection test and grab into queue work out of the box
@@ -145,11 +142,11 @@ async def test_builtin_torrent_client_lifecycle(tmp_path):
 
     ext_id = await client.add_torrent(
         "magnet:?xt=urn:btih:0123456789abcdef&dn=Arrival.2016.1080p",
-        category="rentarr-movies",
+        category="rendarr-movies",
     )
     assert ext_id == "0123456789abcdef"
 
-    torrents = await client.list_torrents(category="rentarr-movies")
+    torrents = await client.list_torrents(category="rendarr-movies")
     assert len(torrents) == 1
     assert torrents[0].title == "Arrival.2016.1080p"
     assert torrents[0].status == "queued"
