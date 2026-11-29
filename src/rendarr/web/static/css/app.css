@@ -209,6 +209,10 @@
   display: none !important;
 }
 
+:root:not([data-advanced="true"]) .advanced-only {
+  display: none !important;
+}
+
 ::selection {
   background: var(--accent-soft);
   color: var(--text);

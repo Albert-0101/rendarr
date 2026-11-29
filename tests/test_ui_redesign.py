@@ -31,6 +31,14 @@ async def test_redesigned_ui_shell_and_pages(app_client):
     assert lib.status_code == 200
     for marker in ['id="tab-lib-all"', 'id="tab-lib-movies"', 'id="tab-lib-series"', 'id="lib-filter"']:
         assert marker in lib.text
+
+    disc = await client.get("/discover")
+    assert disc.status_code == 200
+    assert 'id="discover-sentinel"' in disc.text
+
+    settings_page = await client.get("/settings")
+    assert settings_page.status_code == 200
+    assert 'id="st-advanced-mode"' in settings_page.text
     for marker in [
         'id="m-lookup-btn"',
         'id="movie-sort"',

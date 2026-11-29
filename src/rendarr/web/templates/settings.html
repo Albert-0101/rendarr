@@ -28,12 +28,12 @@
           <button type="button" class="btn btn-secondary btn-sm" data-toggle-secret="st-subdl">Show</button>
         </div>
       </div>
-      <div class="field">
+      <div class="field advanced-only">
         <label for="st-mfmt">Movie Naming Format</label>
         <input class="input mono" id="st-mfmt">
         <span class="field-hint">Tokens: <code>{title}</code>, <code>{year}</code>, <code>{quality}</code> · <span id="st-mfmt-preview"></span></span>
       </div>
-      <div class="field">
+      <div class="field advanced-only">
         <label for="st-sfmt">Series Naming Format</label>
         <input class="input mono" id="st-sfmt">
         <span class="field-hint">Tokens: <code>{series}</code>, <code>{season:02d}</code>, <code>{episode:02d}</code>, <code>{title}</code> · <span id="st-sfmt-preview"></span></span>
@@ -49,11 +49,11 @@
       </div>
     </form>
 
-    <div class="section-head">
+    <div class="section-head advanced-only">
       <h2 class="section-title">Quality Profiles</h2>
       <button type="button" class="btn btn-secondary btn-sm" id="btn-add-qp">+ Add Profile</button>
     </div>
-    <div class="panel" id="qp-list">
+    <div class="panel advanced-only" id="qp-list">
       <div class="panel-pad"><div class="skeleton-row"></div></div>
     </div>
   </div>
@@ -71,6 +71,12 @@
         <button type="button" class="jf-tab" data-set-theme="dracula">Velvet Violet</button>
         <button type="button" class="jf-tab" data-set-theme="forest">Emerald Pine</button>
       </div>
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+        <label class="checkbox-row" for="st-advanced-mode">
+          <input type="checkbox" id="st-advanced-mode">
+          <span><strong>Advanced Mode</strong> — Show power-user &amp; technical controls (naming tokens, quality/subtitle profiles, hashes, paths, API docs)</span>
+        </label>
+      </div>
     </div>
 
     <div class="section-head">
@@ -81,18 +87,18 @@
       <div class="panel-pad"><div class="skeleton-row"></div></div>
     </div>
 
-    <div class="section-head">
+    <div class="section-head advanced-only">
       <h2 class="section-title">Subtitle Profiles</h2>
       <button type="button" class="btn btn-secondary btn-sm" id="btn-add-sp">+ Add Subtitle Profile</button>
     </div>
-    <div class="panel" id="sp-list">
+    <div class="panel advanced-only" id="sp-list">
       <div class="panel-pad"><div class="skeleton-row"></div></div>
     </div>
 
-    <div class="section-head">
+    <div class="section-head advanced-only">
       <h2 class="section-title">Danger Zone</h2>
     </div>
-    <div class="panel panel-pad">
+    <div class="panel panel-pad advanced-only">
       <p class="field-hint">Restore default settings and profiles, and clear credentials, integrations, library, requests, history, and queue. Files already on disk are preserved.</p>
       <button type="button" class="btn btn-danger" id="btn-full-reset">Reset Application</button>
     </div>
@@ -185,7 +191,16 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, confirm, formatBytes, esc, applyTheme, emptyState } = window.Rentarr;
+  const { api, toast, confirm, formatBytes, esc, applyTheme, applyAdvancedMode, emptyState } = window.Rentarr;
+
+  const advToggle = document.getElementById("st-advanced-mode");
+  if (advToggle) {
+    advToggle.checked = document.documentElement.dataset.advanced === "true";
+    advToggle.addEventListener("change", () => {
+      applyAdvancedMode(advToggle.checked);
+      toast(advToggle.checked ? "Advanced Mode enabled" : "Advanced Mode disabled");
+    });
+  }
 
   function syncThemeButtons() {
     const active = document.documentElement.dataset.theme || "dark";
