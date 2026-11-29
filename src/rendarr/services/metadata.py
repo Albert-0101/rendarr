@@ -247,7 +247,7 @@ class MetadataService:
         self.tmdb_api_key = tmdb_api_key.strip()
         self.timeout = timeout
 
-    async def search(self, query: str, media_type: str = "multi") -> list[dict[str, Any]]:
+    async def search(self, query: str, media_type: str = "multi", page: int = 1) -> list[dict[str, Any]]:
         query = query.strip()
         if not query:
             return []
@@ -255,10 +255,13 @@ class MetadataService:
         kind = _normalize_media_type(media_type)
         if self.tmdb_api_key:
             try:
-                items = await self._tmdb_search(query, kind)
+                items = await self._tmdb_search(query, kind, page=page)
                 return _filter_by_media_type(items, kind)
             except httpx.HTTPError:
                 pass
+
+        if page > 1:
+            return []
 
         imdb_items = await self._safe_imdb_search(query, kind)
         if imdb_items:
@@ -275,27 +278,47 @@ class MetadataService:
         )
         return _interleave_items(movies_res, series_res, limit=24)
 
-    async def discover(self, media_type: str = "all", category: str = "trending") -> list[dict[str, Any]]:
+    async def discover(
+        self, media_type: str = "all", category: str = "trending", page: int = 1
+    ) -> list[dict[str, Any]]:
         kind = _normalize_media_type(media_type)
         if self.tmdb_api_key:
             try:
-                items = await self._tmdb_discover(kind, category)
+                items = await self._tmdb_discover(kind, category, page=page)
                 return _filter_by_media_type(items, kind)
             except httpx.HTTPError:
                 pass
 
-        imdb_items = await self._safe_imdb_discover(kind)
-        if imdb_items:
-            return _filter_by_media_type(imdb_items, kind)
+        if page == 1:
+            imdb_items = await self._safe_imdb_discover(kind)
+            if imdb_items:
+                return _filter_by_media_type(imdb_items, kind)
 
+            if kind == "movie":
+                return await self._safe_itunes_movie_discover()
+            if kind == "series":
+                return await self._safe_tvmaze_discover(page=1)
+
+            movies_res, series_res = await asyncio.gather(
+                self._safe_itunes_movie_discover(),
+                self._safe_tvmaze_discover(page=1),
+            )
+            return _interleave_items(movies_res, series_res, limit=24)
+
+        discover_queries = [
+            "action", "sci-fi", "thriller", "drama", "comedy", "animation",
+            "mystery", "crime", "adventure", "fantasy", "horror", "romance",
+            "documentary", "classic", "war", "western",
+        ]
+        q_term = discover_queries[(page - 2) % len(discover_queries)]
         if kind == "movie":
-            return await self._safe_itunes_movie_discover()
+            return await self._safe_itunes_movie_search(q_term)
         if kind == "series":
-            return await self._safe_tvmaze_discover()
+            return await self._safe_tvmaze_discover(page=page)
 
         movies_res, series_res = await asyncio.gather(
-            self._safe_itunes_movie_discover(),
-            self._safe_tvmaze_discover(),
+            self._safe_itunes_movie_search(q_term),
+            self._safe_tvmaze_discover(page=page),
         )
         return _interleave_items(movies_res, series_res, limit=24)
 
@@ -601,13 +624,13 @@ class MetadataService:
             )
         return episodes
 
-    async def _tmdb_search(self, query: str, media_type: str) -> list[dict[str, Any]]:
+    async def _tmdb_search(self, query: str, media_type: str, page: int = 1) -> list[dict[str, Any]]:
         kind = _normalize_media_type(media_type)
         endpoint = "multi" if kind == "all" else ("tv" if kind == "series" else "movie")
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             resp = await client.get(
                 f"{TMDB_BASE}/search/{endpoint}",
-                params={"api_key": self.tmdb_api_key, "query": query, "include_adult": "false"},
+                params={"api_key": self.tmdb_api_key, "query": query, "include_adult": "false", "page": page},
             )
             resp.raise_for_status()
             results = resp.json().get("results", [])
@@ -619,14 +642,14 @@ class MetadataService:
                 items.append(parsed)
         return items
 
-    async def _tmdb_discover(self, media_type: str, category: str) -> list[dict[str, Any]]:
+    async def _tmdb_discover(self, media_type: str, category: str, page: int = 1) -> list[dict[str, Any]]:
         kind = _normalize_media_type(media_type)
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             if category == "trending":
                 tmdb_kind = "all" if kind == "all" else ("tv" if kind == "series" else "movie")
                 resp = await client.get(
                     f"{TMDB_BASE}/trending/{tmdb_kind}/week",
-                    params={"api_key": self.tmdb_api_key},
+                    params={"api_key": self.tmdb_api_key, "page": page},
                 )
                 resp.raise_for_status()
                 results = resp.json().get("results", [])
@@ -639,8 +662,8 @@ class MetadataService:
 
             if kind == "all":
                 m_resp, t_resp = await asyncio.gather(
-                    client.get(f"{TMDB_BASE}/movie/popular", params={"api_key": self.tmdb_api_key}),
-                    client.get(f"{TMDB_BASE}/tv/popular", params={"api_key": self.tmdb_api_key}),
+                    client.get(f"{TMDB_BASE}/movie/popular", params={"api_key": self.tmdb_api_key, "page": page}),
+                    client.get(f"{TMDB_BASE}/tv/popular", params={"api_key": self.tmdb_api_key, "page": page}),
                 )
                 m_resp.raise_for_status()
                 t_resp.raise_for_status()
@@ -659,7 +682,7 @@ class MetadataService:
             tmdb_kind = "tv" if kind == "series" else "movie"
             resp = await client.get(
                 f"{TMDB_BASE}/{tmdb_kind}/popular",
-                params={"api_key": self.tmdb_api_key},
+                params={"api_key": self.tmdb_api_key, "page": page},
             )
             resp.raise_for_status()
             results = resp.json().get("results", [])
@@ -687,9 +710,9 @@ class MetadataService:
         except httpx.HTTPError:
             return []
 
-    async def _safe_tvmaze_discover(self) -> list[dict[str, Any]]:
+    async def _safe_tvmaze_discover(self, page: int = 1) -> list[dict[str, Any]]:
         try:
-            return await self._tvmaze_discover()
+            return await self._tvmaze_discover(page=page)
         except httpx.HTTPError:
             return []
 
@@ -773,9 +796,11 @@ class MetadataService:
 
         return [_tvmaze_show_to_dict(entry.get("show") or {}) for entry in rows[:20]]
 
-    async def _tvmaze_discover(self) -> list[dict[str, Any]]:
+    async def _tvmaze_discover(self, page: int = 1) -> list[dict[str, Any]]:
+        tvmaze_page = max(0, (page - 1) // 10)
+        offset = ((page - 1) % 10) * 20
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            resp = await client.get(f"{TVMAZE_BASE}/shows", params={"page": 0})
+            resp = await client.get(f"{TVMAZE_BASE}/shows", params={"page": tvmaze_page})
             resp.raise_for_status()
             shows = resp.json()
 
@@ -783,6 +808,6 @@ class MetadataService:
             shows,
             key=lambda s: (s.get("rating") or {}).get("average") or 0,
             reverse=True,
-        )[:20]
+        )[offset : offset + 20]
 
         return [_tvmaze_show_to_dict(show) for show in shows_sorted]

@@ -22,6 +22,7 @@
 <div class="media-grid" id="discover-grid">
   <div class="panel panel-pad" style="grid-column:1/-1"><div class="skeleton-row"></div></div>
 </div>
+<div id="discover-sentinel" class="dim" style="padding:20px 0;text-align:center;font-size:13px"></div>
 
 <dialog class="modal modal-wide" id="discover-detail-dialog">
   <div class="modal-header">
@@ -277,12 +278,69 @@
   }
 
   let lastMeta = { source: "", tmdb_configured: false };
+  let currentPage = 1;
+  let hasMore = true;
+  let isLoadingMore = false;
+
+  function itemKey(item) {
+    return `${item.media_type}:${item.tmdb_id || item.imdb_id || `${normTitle(item.title)}:${item.year || ""}`}`;
+  }
+
+  function renderCardHtml(item, idx) {
+    const st = itemStatusHtml(item);
+    const kindLabel = item.media_type === "movie" ? "Movie" : "TV";
+    const metaLine = `${kindLabel}${item.year ? ` · ${item.year}` : ""}`;
+    return `
+      <article class="media-tile jf-card poster-card">
+        <div class="poster-stage">
+          <div class="poster-box">
+            <button type="button" class="poster-trigger" data-detail-idx="${idx}">
+              ${item.poster_url
+                ? `<img src="${esc(item.poster_url)}" alt="${esc(item.title)}" loading="lazy">`
+                : `<div class="poster-fallback">${esc(item.title)}</div>`
+              }
+            </button>
+            ${st.badge || `<span class="badge badge-neutral jf-badge-tl">${kindLabel}</span>`}
+            ${item.vote_average ? `<span class="badge badge-neutral jf-badge-tr">${starIcon()}${Number(item.vote_average).toFixed(1)}</span>` : ""}
+            <div class="poster-hover-info">
+              <div class="poster-hover-meta">${metaLine}</div>
+              ${item.overview ? `<p class="poster-hover-overview">${esc(item.overview)}</p>` : ""}
+            </div>
+          </div>
+          <div class="poster-floating-actions">
+            ${st.actions}
+          </div>
+        </div>
+        <div class="tile-body">
+          <h3 class="tile-title"><button type="button" class="tile-title-btn" tabindex="-1" data-detail-idx="${idx}">${esc(item.title)}</button></h3>
+          <div class="tile-meta">${metaLine}</div>
+        </div>
+      </article>
+    `;
+  }
+
+  function updateSentinel() {
+    const sEl = document.getElementById("discover-sentinel");
+    if (!sEl) return;
+    if (isLoadingMore) {
+      sEl.textContent = "Loading more titles...";
+    } else if (!hasMore && currentItems.length) {
+      sEl.textContent = "End of results";
+    } else {
+      sEl.textContent = "";
+    }
+  }
 
   async function runDiscover({ updateUrl = true, keepGridOnSearch = false } = {}) {
     const seq = ++requestSeq;
     if (activeAbort) activeAbort.abort();
     activeAbort = typeof AbortController !== "undefined" ? new AbortController() : null;
     const signal = activeAbort ? activeAbort.signal : undefined;
+
+    currentPage = 1;
+    hasMore = true;
+    isLoadingMore = false;
+    updateSentinel();
 
     const q = document.getElementById("discover-q").value.trim();
     const type = currentType;
@@ -305,8 +363,8 @@
     }
 
     const endpoint = q
-      ? `/api/discover/search?q=${encodeURIComponent(q)}&media_type=${encodeURIComponent(type)}`
-      : `/api/discover?media_type=${encodeURIComponent(type === "multi" ? "all" : type)}&category=${encodeURIComponent(currentCategory)}`;
+      ? `/api/discover/search?q=${encodeURIComponent(q)}&media_type=${encodeURIComponent(type)}&page=1`
+      : `/api/discover?media_type=${encodeURIComponent(type === "multi" ? "all" : type)}&category=${encodeURIComponent(currentCategory)}&page=1`;
 
     try {
       const [data] = await Promise.all([api(endpoint, { signal }), refreshKnownState()]);
@@ -315,7 +373,9 @@
         ? (data.results || [])
         : (data.results || []).filter(item => item.media_type === type);
       lastMeta = { source: data.source, tmdb_configured: data.tmdb_configured };
+      hasMore = Boolean(data.has_more && filtered.length > 0);
       renderGrid(filtered, data.source, data.tmdb_configured);
+      updateSentinel();
     } catch (err) {
       if (err && err.name === "AbortError") return;
       if (seq !== requestSeq) return;
@@ -327,12 +387,63 @@
     }
   }
 
+  async function loadMore() {
+    if (isLoadingMore || !hasMore || !currentItems.length) return;
+    const seq = requestSeq;
+    isLoadingMore = true;
+    updateSentinel();
+    const nextPage = currentPage + 1;
+    const q = document.getElementById("discover-q").value.trim();
+    const type = currentType;
+    const endpoint = q
+      ? `/api/discover/search?q=${encodeURIComponent(q)}&media_type=${encodeURIComponent(type)}&page=${nextPage}`
+      : `/api/discover?media_type=${encodeURIComponent(type === "multi" ? "all" : type)}&category=${encodeURIComponent(currentCategory)}&page=${nextPage}`;
+
+    try {
+      const data = await api(endpoint);
+      if (seq !== requestSeq) return;
+      const raw = type === "multi"
+        ? (data.results || [])
+        : (data.results || []).filter(item => item.media_type === type);
+      const seen = new Set(currentItems.map(itemKey));
+      const fresh = raw.filter(it => {
+        const k = itemKey(it);
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+      currentPage = nextPage;
+      hasMore = Boolean(data.has_more && raw.length > 0);
+      if (fresh.length) {
+        const startIdx = currentItems.length;
+        currentItems.push(...fresh);
+        const grid = document.getElementById("discover-grid");
+        grid.insertAdjacentHTML("beforeend", fresh.map((it, i) => renderCardHtml(it, startIdx + i)).join(""));
+      }
+    } catch {
+      hasMore = false;
+    } finally {
+      isLoadingMore = false;
+      updateSentinel();
+    }
+  }
+
   async function loadInitial() {
     const params = new URLSearchParams(window.location.search);
     const q = params.get("q");
     currentType = normalizeType(params.get("media_type"));
     if (q) document.getElementById("discover-q").value = q;
     await runDiscover({ updateUrl: false });
+
+    const sentinel = document.getElementById("discover-sentinel");
+    if (sentinel && typeof IntersectionObserver !== "undefined") {
+      const io = new IntersectionObserver((entries) => {
+        if (entries.some(e => e.isIntersecting)) {
+          loadMore();
+        }
+      }, { rootMargin: "320px" });
+      io.observe(sentinel);
+    }
   }
 
   document.getElementById("discover-form").addEventListener("submit", async (e) => {

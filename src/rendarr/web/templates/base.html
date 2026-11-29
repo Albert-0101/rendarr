@@ -12,6 +12,9 @@
         if (allowed.includes(saved)) {
           document.documentElement.dataset.theme = saved;
         }
+        if (localStorage.getItem("rendarr-advanced") === "true") {
+          document.documentElement.dataset.advanced = "true";
+        }
       } catch {}
     })();
   </script>

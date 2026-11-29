@@ -588,14 +588,17 @@ def _discover_source_label(tmdb_key: str, _media_type: str) -> str:
 async def discover_media(
     media_type: str = Query(default="all"),
     category: str = Query(default="trending"),
+    page: int = Query(default=1, ge=1, le=50),
     session: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     effective = await get_effective_settings(session)
     tmdb_key = str(effective["tmdb_api_key"])
-    items = await MetadataService(tmdb_key).discover(media_type=media_type, category=category)
+    items = await MetadataService(tmdb_key).discover(media_type=media_type, category=category, page=page)
     return {
         "source": _discover_source_label(tmdb_key, media_type),
         "tmdb_configured": bool(tmdb_key),
+        "page": page,
+        "has_more": len(items) > 0,
         "results": items,
     }
 
@@ -604,14 +607,17 @@ async def discover_media(
 async def search_metadata(
     q: str = Query(..., min_length=1),
     media_type: str = Query(default="multi"),
+    page: int = Query(default=1, ge=1, le=50),
     session: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     effective = await get_effective_settings(session)
     tmdb_key = str(effective["tmdb_api_key"])
-    items = await MetadataService(tmdb_key).search(q, media_type=media_type)
+    items = await MetadataService(tmdb_key).search(q, media_type=media_type, page=page)
     return {
         "source": _discover_source_label(tmdb_key, media_type),
         "tmdb_configured": bool(tmdb_key),
+        "page": page,
+        "has_more": bool(tmdb_key and len(items) > 0),
         "results": items,
     }
 
