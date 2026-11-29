@@ -353,6 +353,9 @@ window.Rentarr = (() => {
           movie_directory: document.getElementById("ob-movie-dir").value.trim() || null,
           series_directory: document.getElementById("ob-series-dir").value.trim() || null,
           add_default_indexers: document.getElementById("ob-add-default-indexers").checked,
+          subtitle_providers: ["opensubtitles", "subdl", "podnapisi"].filter(
+            (p) => document.getElementById(`ob-sub-${p}`)?.checked
+          ),
           indexer: ixUrl
             ? {
                 name: ixName || "Custom Indexer",

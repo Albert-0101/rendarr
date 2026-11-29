@@ -437,3 +437,6 @@ class OnboardingCompleteIn(BaseModel):
     indexer: IndexerIn | None = None
     add_default_indexers: bool = False
     download_client: DownloadClientIn | None = None
+    subtitle_providers: list[str] = Field(
+        default_factory=lambda: ["opensubtitles", "subdl", "podnapisi"]
+    )

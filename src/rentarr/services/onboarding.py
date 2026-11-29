@@ -8,8 +8,12 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import json
+
 from rentarr.models import AppSetting, DownloadClient, HistoryEvent, Indexer, RootFolder
 from rentarr.schemas import OnboardingCompleteIn
+
+SUBTITLE_PROVIDER_CHOICES: list[str] = ["opensubtitles", "subdl", "podnapisi"]
 
 DEFAULT_INDEXERS: list[dict[str, Any]] = [
     {
@@ -150,6 +154,17 @@ DEFAULT_BUILTIN_CLIENT: dict[str, Any] = {
 }
 
 
+async def _persist_subtitle_providers(session: AsyncSession, providers: list[str]) -> None:
+    """Save the selected subtitle provider list as a JSON app setting."""
+    valid = [p for p in providers if p in SUBTITLE_PROVIDER_CHOICES]
+    value = json.dumps(valid)
+    row = await session.get(AppSetting, "subtitle_providers")
+    if row:
+        row.value = value
+    else:
+        session.add(AppSetting(key="subtitle_providers", value=value))
+
+
 async def _set_onboarding_completed(session: AsyncSession) -> None:
     row = await session.get(AppSetting, "onboarding_completed")
     if row:
@@ -257,6 +272,7 @@ async def skip_onboarding(session: AsyncSession) -> dict[str, Any]:
     """Complete onboarding with 3 default indexers and the built-in torrent downloader."""
     added_indexers = await _ensure_default_indexers(session)
     added_client = await _ensure_builtin_downloader(session)
+    await _persist_subtitle_providers(session, SUBTITLE_PROVIDER_CHOICES)
     await _set_onboarding_completed(session)
     session.add(
         HistoryEvent(
@@ -315,6 +331,7 @@ async def complete_onboarding(session: AsyncSession, payload: OnboardingComplete
                 session.add(DownloadClient(**dc.model_dump()))
                 added_client = dc.name
 
+    await _persist_subtitle_providers(session, payload.subtitle_providers)
     await _set_onboarding_completed(session)
     session.add(
         HistoryEvent(
@@ -325,6 +342,7 @@ async def complete_onboarding(session: AsyncSession, payload: OnboardingComplete
                 "directories": updated_dirs,
                 "indexers_added": added_indexers,
                 "download_client_added": added_client,
+                "subtitle_providers": payload.subtitle_providers,
             },
         )
     )
@@ -335,4 +353,5 @@ async def complete_onboarding(session: AsyncSession, payload: OnboardingComplete
         "directories": updated_dirs,
         "indexers_added": added_indexers,
         "download_client_added": added_client,
+        "subtitle_providers": payload.subtitle_providers,
     }
