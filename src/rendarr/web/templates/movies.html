@@ -131,7 +131,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, confirm, formatBytes, esc, emptyState, refreshNavBadges, attachPlayerSubtitles, bindVideoErrorHandler, openPlayerModal } = window.Rentarr;
+  const { api, toast, showLoading, hideLoading, confirm, formatBytes, esc, emptyState, refreshNavBadges, attachPlayerSubtitles, bindVideoErrorHandler, openPlayerModal } = window.Rentarr;
   let allMovies = [];
   let viewMode = "grid";
   let movieTab = new URLSearchParams(window.location.search).get("tab") === "watch" ? "watch" : "all";
@@ -491,7 +491,11 @@
   document.getElementById("add-movie-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const saveBtn = document.getElementById("m-save-btn");
+    const orig = saveBtn.textContent;
+    const searchOnAdd = document.getElementById("m-search").checked;
     saveBtn.disabled = true;
+    saveBtn.textContent = "Adding...";
+    showLoading(searchOnAdd ? "Adding movie & searching indexers..." : "Adding movie to library...");
     try {
       const tmdbVal = document.getElementById("m-tmdb").value.trim();
       const imdbVal = document.getElementById("m-imdb").value.trim();
@@ -509,7 +513,7 @@
           genres: pickedMeta?.genres || [],
           runtime_minutes: pickedMeta?.runtime_minutes || null,
           monitored: document.getElementById("m-monitored").checked,
-          search_on_add: document.getElementById("m-search").checked,
+          search_on_add: searchOnAdd,
         }),
       });
       document.getElementById("add-movie-dialog").close();
@@ -521,7 +525,9 @@
     } catch (err) {
       toast(err.message, "error");
     } finally {
+      hideLoading();
       saveBtn.disabled = false;
+      saveBtn.textContent = orig;
     }
   });
 

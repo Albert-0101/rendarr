@@ -121,7 +121,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, confirm, esc, emptyState, refreshNavBadges, attachPlayerSubtitles, bindVideoErrorHandler, openPlayerModal } = window.Rentarr;
+  const { api, toast, showLoading, hideLoading, confirm, esc, emptyState, refreshNavBadges, attachPlayerSubtitles, bindVideoErrorHandler, openPlayerModal } = window.Rentarr;
   let allSeries = [];
   let viewMode = "grid";
   let seriesTab = new URLSearchParams(window.location.search).get("tab") === "watch" ? "watch" : "all";
@@ -468,7 +468,10 @@
   document.getElementById("add-series-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const saveBtn = document.getElementById("s-save-btn");
+    const orig = saveBtn.textContent;
     saveBtn.disabled = true;
+    saveBtn.textContent = "Adding...";
+    showLoading("Adding TV series to library...");
     try {
       const tmdbVal = document.getElementById("s-tmdb").value.trim();
       const imdbVal = document.getElementById("s-imdb").value.trim();
@@ -499,7 +502,9 @@
     } catch (err) {
       toast(err.message, "error");
     } finally {
+      hideLoading();
       saveBtn.disabled = false;
+      saveBtn.textContent = orig;
     }
   });
 

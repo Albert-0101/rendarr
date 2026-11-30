@@ -14,12 +14,26 @@ window.Rendarr = (() => {
     return el;
   };
 
+  const TOAST_ICONS = {
+    error: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
+    warn: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+    info: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`,
+    ok: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`,
+  };
+
   function toast(message, kind = "ok") {
+    const normalized =
+      kind === "warning" ? "warn" : kind === "success" ? "ok" : (TOAST_ICONS[kind] ? kind : "ok");
     const node = document.createElement("div");
-    node.className = `toast ${kind}`;
-    if (kind === "error") {
+    node.className = `toast ${normalized}`;
+    if (normalized === "error") {
       node.setAttribute("role", "alert");
     }
+
+    const iconSpan = document.createElement("span");
+    iconSpan.className = "toast-icon";
+    iconSpan.setAttribute("aria-hidden", "true");
+    iconSpan.innerHTML = TOAST_ICONS[normalized];
 
     const msgSpan = document.createElement("span");
     msgSpan.className = "toast-msg";
@@ -31,15 +45,34 @@ window.Rendarr = (() => {
     closeBtn.setAttribute("aria-label", "Dismiss notification");
     closeBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
 
-    const timer = setTimeout(() => node.remove(), kind === "error" ? 9000 : 4500);
+    const timer = setTimeout(() => node.remove(), normalized === "error" ? 9000 : 4500);
     closeBtn.addEventListener("click", () => {
       clearTimeout(timer);
       node.remove();
     });
 
+    node.appendChild(iconSpan);
     node.appendChild(msgSpan);
     node.appendChild(closeBtn);
     toastStack().appendChild(node);
+  }
+
+  let loadingDepth = 0;
+
+  function showLoading(message = "Loading...") {
+    loadingDepth += 1;
+    const overlay = document.getElementById("global-loading-overlay");
+    const label = document.getElementById("global-loading-label");
+    if (label) label.textContent = message;
+    if (overlay) overlay.hidden = false;
+  }
+
+  function hideLoading() {
+    loadingDepth = Math.max(0, loadingDepth - 1);
+    if (loadingDepth === 0) {
+      const overlay = document.getElementById("global-loading-overlay");
+      if (overlay) overlay.hidden = true;
+    }
   }
 
   async function api(path, options = {}) {
@@ -873,6 +906,8 @@ window.Rendarr = (() => {
   return {
     api,
     toast,
+    showLoading,
+    hideLoading,
     confirm,
     formatBytes,
     formatSpeed,

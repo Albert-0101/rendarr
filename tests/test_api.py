@@ -514,6 +514,14 @@ async def test_cancel_all_downloads_and_series_auto_search(app_client, monkeypat
     lib_page = await client.get("/library")
     assert lib_page.status_code == 200
     assert "data-auto-lib-series" in lib_page.text
+    assert "global-loading-overlay" in lib_page.text
+    assert "search_on_add" in lib_page.text
+    assert "search_now" not in lib_page.text
+
+    app_js = await client.get("/static/js/app.js")
+    assert app_js.status_code == 200
+    assert "TOAST_ICONS" in app_js.text
+    assert "showLoading" in app_js.text
 
     # Setup indexer and series with missing episode
     await client.post(

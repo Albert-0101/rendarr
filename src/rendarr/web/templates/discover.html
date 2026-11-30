@@ -36,7 +36,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, esc, starIcon, emptyState, refreshNavBadges } = window.Rentarr;
+  const { api, toast, showLoading, hideLoading, esc, starIcon, emptyState, refreshNavBadges } = window.Rentarr;
   let currentItems = [];
   let requestSeq = 0;
   let searchDebounce = null;
@@ -524,6 +524,7 @@
       const item = currentItems[idx];
       addBtn.disabled = true;
       addBtn.textContent = "Adding...";
+      showLoading(`Adding ${item.title} & searching for best release...`);
       try {
         if (item.media_type === "movie") {
           await api("/api/movies", {
@@ -570,6 +571,8 @@
         toast(err.message, "error");
         addBtn.disabled = false;
         addBtn.textContent = "Add";
+      } finally {
+        hideLoading();
       }
       return;
     }

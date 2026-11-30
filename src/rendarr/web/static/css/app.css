@@ -1658,6 +1658,13 @@ dialog.modal::backdrop {
   gap: 10px;
 }
 
+.toast-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  margin-top: 1px;
+}
+
 .toast-msg {
   flex: 1;
   min-width: 0;
@@ -1692,8 +1699,70 @@ dialog.modal::backdrop {
   color: var(--warn-text);
 }
 
+.toast.info {
+  border-color: var(--accent);
+}
+
+.toast.info .toast-icon {
+  color: var(--accent);
+}
+
 .toast.ok {
   border-color: var(--ok-border);
+}
+
+.toast.ok .toast-icon {
+  color: var(--ok-text);
+}
+
+/* Global loading screen & spinner */
+@keyframes rendarr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: rendarr-spin 0.7s linear infinite;
+}
+
+.spinner-lg {
+  width: 28px;
+  height: 28px;
+  border-width: 3px;
+}
+
+.loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 12, 16, 0.55);
+  backdrop-filter: blur(2px);
+}
+
+.loading-overlay[hidden] {
+  display: none;
+}
+
+.loading-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  font-size: 14px;
+  font-weight: 500;
 }
 
 /* Library Cards, Detail Hero, and Unified Player */

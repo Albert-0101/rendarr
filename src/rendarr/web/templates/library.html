@@ -143,7 +143,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, confirm, formatBytes, esc, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
+  const { api, toast, showLoading, hideLoading, confirm, formatBytes, esc, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
   let allMovies = [];
   let allSeries = [];
   let libTab = new URLSearchParams(window.location.search).get("tab") || "all";
@@ -495,6 +495,7 @@
     const btn = e.currentTarget;
     btn.disabled = true;
     btn.textContent = "Searching...";
+    showLoading("Searching indexers for all missing media...");
     try {
       const res = await api("/api/library/search-missing", { method: "POST" });
       if (!res.total_searched) {
@@ -508,6 +509,7 @@
     } catch (err) {
       toast(err.message, "error");
     } finally {
+      hideLoading();
       btn.disabled = false;
       btn.textContent = "Search All";
     }
@@ -517,6 +519,7 @@
     const btn = e.currentTarget;
     btn.disabled = true;
     btn.textContent = "Scanning...";
+    showLoading("Scanning disk & searching missing movies...");
     try {
       const res = await api("/api/system/tasks/library_scan/run", { method: "POST" });
       const r = res.result || {};
@@ -526,6 +529,7 @@
     } catch (err) {
       toast(err.message, "error");
     } finally {
+      hideLoading();
       btn.disabled = false;
       btn.textContent = "Scan Disk";
     }
@@ -599,7 +603,11 @@
   document.getElementById("lib-add-movie-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = document.getElementById("lm-save-btn");
+    const orig = btn.textContent;
+    const searchOnAdd = document.getElementById("lm-search-now").checked;
     btn.disabled = true;
+    btn.textContent = "Adding...";
+    showLoading(searchOnAdd ? "Adding movie & searching indexers..." : "Adding movie to library...");
     try {
       await api("/api/movies", {
         method: "POST",
@@ -609,25 +617,32 @@
           imdb_id: document.getElementById("lm-imdb").value.trim() || null,
           tmdb_id: document.getElementById("lm-tmdb").value ? Number(document.getElementById("lm-tmdb").value) : null,
           poster_url: pickedMovie?.poster_url || null,
-          overview: document.getElementById("lm-overview").value.trim() || null,
+          overview: document.getElementById("lm-overview").value.trim(),
           monitored: document.getElementById("lm-monitored").checked,
-          search_now: document.getElementById("lm-search-now").checked,
+          search_on_add: searchOnAdd,
         }),
       });
       document.getElementById("lib-add-movie-dialog").close();
       toast("Movie added");
+      refreshNavBadges();
       loadLibrary();
     } catch (err) {
       toast(err.message, "error");
     } finally {
+      hideLoading();
       btn.disabled = false;
+      btn.textContent = orig;
     }
   });
 
   document.getElementById("lib-add-series-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = document.getElementById("ls-save-btn");
+    const orig = btn.textContent;
+    const searchOnAdd = document.getElementById("ls-search-now").checked;
     btn.disabled = true;
+    btn.textContent = "Adding...";
+    showLoading(searchOnAdd ? "Adding TV show & searching indexers..." : "Adding TV show to library...");
     try {
       await api("/api/series", {
         method: "POST",
@@ -638,18 +653,21 @@
           imdb_id: document.getElementById("ls-imdb").value.trim() || null,
           tmdb_id: document.getElementById("ls-tmdb").value ? Number(document.getElementById("ls-tmdb").value) : null,
           poster_url: pickedSeries?.poster_url || null,
-          overview: document.getElementById("ls-overview").value.trim() || null,
+          overview: document.getElementById("ls-overview").value.trim(),
           monitored: document.getElementById("ls-monitored").checked,
-          search_now: document.getElementById("ls-search-now").checked,
+          search_on_add: searchOnAdd,
         }),
       });
       document.getElementById("lib-add-series-dialog").close();
       toast("TV Show added");
+      refreshNavBadges();
       loadLibrary();
     } catch (err) {
       toast(err.message, "error");
     } finally {
+      hideLoading();
       btn.disabled = false;
+      btn.textContent = orig;
     }
   });
 
@@ -673,19 +691,31 @@
     }
     const autoM = e.target.closest("[data-auto-lib-movie]");
     if (autoM) {
+      const btn = autoM;
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Searching...";
+      showLoading("Searching indexers for best release...");
       try {
-        const res = await api(`/api/movies/${autoM.dataset.autoLibMovie}/search`, { method: "POST" });
+        const res = await api(`/api/movies/${btn.dataset.autoLibMovie}/search`, { method: "POST" });
         toast(res.grabbed ? "Release grabbed" : "No matching release found", res.grabbed ? "success" : "info");
         loadLibrary();
       } catch (err) {
         toast(err.message, "error");
+      } finally {
+        hideLoading();
+        btn.disabled = false;
+        btn.textContent = orig;
       }
       return;
     }
     const autoS = e.target.closest("[data-auto-lib-series]");
     if (autoS) {
       const btn = autoS;
+      const orig = btn.textContent;
       btn.disabled = true;
+      btn.textContent = "Searching...";
+      showLoading("Searching indexers for best release...");
       try {
         const res = await api(`/api/series/${btn.dataset.autoLibSeries}/search`, { method: "POST" });
         toast(res.grabbed ? "Release grabbed" : "No matching release found", res.grabbed ? "success" : "info");
@@ -693,7 +723,9 @@
       } catch (err) {
         toast(err.message, "error");
       } finally {
+        hideLoading();
         btn.disabled = false;
+        btn.textContent = orig;
       }
       return;
     }
