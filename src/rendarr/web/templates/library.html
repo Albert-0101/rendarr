@@ -222,6 +222,7 @@
     const pct = s.episode_count ? Math.round((s.episode_file_count / s.episode_count) * 100) : 0;
     const playable = s.playable_count > 0;
     const live = s.live_download_count > 0;
+    const hasMissing = !s.episode_count || s.episode_file_count < s.episode_count;
     const metaLine = `${s.year || "Series"}${s.network ? ` · ${esc(s.network)}` : ""}`;
     return `
       <article class="media-tile jf-card poster-card">
@@ -248,6 +249,7 @@
           </div>
           <div class="poster-floating-actions">
             ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-open-lib-ws="${s.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
+            ${hasMissing ? `<button type="button" class="btn btn-secondary btn-sm" data-auto-lib-series="${s.id}">Search</button>` : ""}
             <a href="/series/${s.id}" class="btn ${playable ? 'btn-secondary' : 'btn-primary'} btn-sm">Episodes</a>
           </div>
         </div>
@@ -516,8 +518,10 @@
     btn.disabled = true;
     btn.textContent = "Scanning...";
     try {
-      const res = await api("/api/system/scan", { method: "POST" });
-      toast(`Scan complete: ${res.movies_matched || 0} movies, ${res.episodes_matched || 0} episodes matched`);
+      const res = await api("/api/system/tasks/library_scan/run", { method: "POST" });
+      const r = res.result || {};
+      const grabbedMsg = r.movies_grabbed ? `, ${r.movies_grabbed} missing movie(s) grabbed` : "";
+      toast(`Scan complete: ${r.movies_updated || 0} movie(s), ${r.episodes_updated || 0} episode(s) updated${grabbedMsg}`);
       loadLibrary();
     } catch (err) {
       toast(err.message, "error");
@@ -675,6 +679,21 @@
         loadLibrary();
       } catch (err) {
         toast(err.message, "error");
+      }
+      return;
+    }
+    const autoS = e.target.closest("[data-auto-lib-series]");
+    if (autoS) {
+      const btn = autoS;
+      btn.disabled = true;
+      try {
+        const res = await api(`/api/series/${btn.dataset.autoLibSeries}/search`, { method: "POST" });
+        toast(res.grabbed ? "Release grabbed" : "No matching release found", res.grabbed ? "success" : "info");
+        loadLibrary();
+      } catch (err) {
+        toast(err.message, "error");
+      } finally {
+        btn.disabled = false;
       }
       return;
     }

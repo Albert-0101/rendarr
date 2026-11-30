@@ -28,6 +28,7 @@ from rendarr.services.requests_service import (
     auto_search_and_grab_episode,
     auto_search_and_grab_movie,
     grab_release_to_client,
+    search_missing_movies,
 )
 from rendarr.services.settings_store import get_effective_settings
 from rendarr.services.subtitles import SubtitleService, list_missing_subtitles, record_downloaded_subtitle
@@ -337,10 +338,18 @@ class AutomationScheduler:
         return self._record("subtitle_sync", {"missing": len(missing), "downloaded": downloaded})
 
     async def run_library_scan(self) -> dict[str, Any]:
-        """Reconcile disk media files and sidecar subtitles with database."""
+        """Reconcile disk media files and sidecar subtitles with database, then search missing movies."""
         async with self.db.session_factory() as session:
             result = await scan_library(session)
-        return self._record("library_scan", result)
+            search_result = await search_missing_movies(session)
+        return self._record(
+            "library_scan",
+            {
+                **result,
+                "movies_searched": search_result["movies_searched"],
+                "movies_grabbed": search_result["movies_grabbed"],
+            },
+        )
 
 
 async def _mark_request_available(session, *, movie_id: int) -> None:

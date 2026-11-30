@@ -119,8 +119,12 @@ async def test_movies_series_indexers_requests_lifecycle(app_client):
     assert status_resp.json()["counts"]["series_total"] == 1
 
     scan_resp = await client.post("/api/system/tasks/library_scan/run")
-    assert scan_resp.status_code == 200
+    assert scan_resp.status_code == 200, scan_resp.text
     assert scan_resp.json()["ok"] is True
+
+    scan_alias_resp = await client.post("/api/system/scan")
+    assert scan_alias_resp.status_code == 200, scan_alias_resp.text
+    assert scan_alias_resp.json()["ok"] is True
 
 
 @pytest.mark.asyncio
@@ -402,3 +406,172 @@ async def test_search_all_missing_library(app_client, monkeypatch) -> None:
     assert resp2.json()["total_searched"] == 0
     assert resp2.json()["total_grabbed"] == 0
     assert m_missing["id"] is not None
+
+
+@pytest.mark.asyncio
+async def test_library_scan_automatically_searches_missing_movie_files(app_client, monkeypatch) -> None:
+    from rendarr.models import Movie
+    from rendarr.schemas import ReleaseResult
+    from rendarr.services.indexer import IndexerService
+
+    app, client, tmp_path = app_client
+
+    await client.post(
+        "/api/indexers",
+        json={
+            "name": "AutoScanIndexer",
+            "protocol": "torznab",
+            "base_url": "http://localhost:9117/api",
+            "api_key": "abc",
+            "enabled": True,
+            "enable_search": True,
+        },
+    )
+
+    searched_queries: list[str] = []
+
+    async def fake_search_all(self, indexers, *, query="", **kwargs):
+        searched_queries.append(query)
+        slug = query.replace(" ", ".")
+        return [
+            ReleaseResult(
+                indexer_id=indexers[0].id,
+                indexer_name=indexers[0].name,
+                protocol="torznab",
+                guid=f"guid-{query}",
+                title=f"{slug}.1080p.BluRay.x264-GRP",
+                download_url=f"magnet:?xt=urn:btih:{len(searched_queries):040x}",
+                info_hash=f"{len(searched_queries):040x}",
+                size_bytes=2_000_000_000,
+                seeders=25,
+                peers=30,
+                quality="Bluray-1080p",
+                accepted=True,
+                score=100,
+            )
+        ]
+
+    monkeypatch.setattr(IndexerService, "search_all", fake_search_all)
+
+    # Movie 1: had a file on disk, then the file went missing
+    m_deleted = (await client.post("/api/movies", json={"title": "Deleted File Movie", "year": 2020})).json()
+    deleted_path = tmp_path / "Deleted.File.Movie.2020.mkv"
+
+    # Movie 2: monitored movie with no file yet
+    await client.post("/api/movies", json={"title": "No File Movie", "year": 2021})
+
+    # Movie 3: unmonitored movie with no file (should not be searched)
+    await client.post("/api/movies", json={"title": "Unmonitored Movie", "year": 2022, "monitored": False})
+
+    # Movie 4: file exists on disk (should not be searched)
+    m_present = (await client.post("/api/movies", json={"title": "Present Movie", "year": 2023})).json()
+    present_path = tmp_path / "Present.Movie.2023.mkv"
+    present_path.write_bytes(b"movie-data")
+
+    async with app.state.db.session_factory() as session:
+        row_deleted = await session.get(Movie, m_deleted["id"])
+        row_deleted.has_file = True
+        row_deleted.file_path = str(deleted_path)  # does not exist on disk
+
+        row_present = await session.get(Movie, m_present["id"])
+        row_present.has_file = True
+        row_present.file_path = str(present_path)
+        await session.commit()
+
+    scan_resp = await client.post("/api/system/tasks/library_scan/run")
+    assert scan_resp.status_code == 200, scan_resp.text
+    result = scan_resp.json()["result"]
+    assert result["movies_updated"] == 1
+    assert result["movies_searched"] == 2
+    assert result["movies_grabbed"] == 2
+    assert searched_queries == ["Deleted File Movie 2020", "No File Movie 2021"]
+
+    # Verify deleted movie was marked has_file=False and both missing movies are in queue
+    m_deleted_after = (await client.get(f"/api/movies/{m_deleted['id']}")).json()
+    assert m_deleted_after["has_file"] is False
+    queue = (await client.get("/api/queue")).json()
+    assert len(queue) == 2
+
+    # Subsequent scan skips movies already in active download queue
+    scan_resp2 = await client.post("/api/system/tasks/library_scan/run")
+    assert scan_resp2.status_code == 200
+    assert scan_resp2.json()["result"]["movies_searched"] == 0
+    assert scan_resp2.json()["result"]["movies_grabbed"] == 0
+
+
+@pytest.mark.asyncio
+async def test_cancel_all_downloads_and_series_auto_search(app_client, monkeypatch) -> None:
+    from rendarr.schemas import ReleaseResult
+    from rendarr.services.indexer import IndexerService
+
+    _, client, _ = app_client
+
+    # Verify UI buttons exist on /downloads and /library
+    dl_page = await client.get("/downloads")
+    assert dl_page.status_code == 200
+    assert "btn-cancel-all" in dl_page.text
+
+    lib_page = await client.get("/library")
+    assert lib_page.status_code == 200
+    assert "data-auto-lib-series" in lib_page.text
+
+    # Setup indexer and series with missing episode
+    await client.post(
+        "/api/indexers",
+        json={
+            "name": "SeriesSearchIdx",
+            "protocol": "torznab",
+            "base_url": "http://localhost:9117/api",
+            "api_key": "abc",
+        },
+    )
+    sr = (
+        await client.post(
+            "/api/series",
+            json={
+                "title": "Fallout",
+                "year": 2024,
+                "episodes": [{"season_number": 1, "episode_number": 1, "title": "The End"}],
+            },
+        )
+    ).json()
+
+    async def fake_search_all(self, indexers, *, query="", **kwargs):
+        return [
+            ReleaseResult(
+                indexer_id=indexers[0].id,
+                indexer_name=indexers[0].name,
+                protocol="torznab",
+                guid=f"guid-{query}",
+                title=f"{query}.1080p.WEB-DL",
+                download_url="magnet:?xt=urn:btih:0000000000000000000000000000000000000001",
+                size_bytes=1_500_000_000,
+                seeders=40,
+                quality="1080p",
+                score=95,
+                accepted=True,
+            )
+        ]
+
+    monkeypatch.setattr(IndexerService, "search_all", fake_search_all)
+
+    # Auto-search series grabs best release for missing episode
+    s_search = await client.post(f"/api/series/{sr['id']}/search")
+    assert s_search.status_code == 200
+    assert s_search.json() == {"series_id": sr["id"], "grabbed": True}
+
+    # Add a second item to queue, then cancel all
+    await client.post(
+        "/api/indexers/grab",
+        json={
+            "title": "Extra.Release.1080p",
+            "download_url": "magnet:?xt=urn:btih:0000000000000000000000000000000000000002",
+            "media_type": "movie",
+        },
+    )
+    assert len((await client.get("/api/queue")).json()) == 2
+
+    cancel_resp = await client.delete("/api/queue")
+    assert cancel_resp.status_code == 200
+    assert cancel_resp.json()["deleted"] == 2
+    assert (await client.get("/api/queue")).json() == []

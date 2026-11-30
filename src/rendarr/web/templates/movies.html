@@ -476,7 +476,9 @@
     btn.textContent = "Scanning...";
     try {
       const res = await api("/api/system/tasks/library_scan/run", { method: "POST" });
-      toast(`Scan complete: ${res.result.movies_updated} movie(s) updated`);
+      const r = res.result || {};
+      const grabbedMsg = r.movies_grabbed ? `, ${r.movies_grabbed} missing movie(s) grabbed` : "";
+      toast(`Scan complete: ${r.movies_updated || 0} movie(s) updated${grabbedMsg}`);
       loadMovies();
     } catch (err) {
       toast(err.message, "error");

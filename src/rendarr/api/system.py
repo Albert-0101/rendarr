@@ -192,6 +192,15 @@ async def run_task(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@router.post("/scan")
+async def run_library_scan_alias(
+    scheduler: AutomationScheduler = Depends(get_scheduler),
+) -> dict[str, Any]:
+    """Alias for running the library disk scan task."""
+    result = await scheduler.trigger_job("library_scan")
+    return {"ok": True, "job_id": "library_scan", "result": result}
+
+
 # --- Quality Profiles ---
 
 

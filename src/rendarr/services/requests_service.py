@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -303,26 +304,14 @@ async def auto_search_and_grab_series(session: AsyncSession, series: Series, epi
     )
 
 
-async def search_all_missing(session: AsyncSession) -> dict[str, int]:
-    """Search indexers for all monitored missing movies and aired episodes."""
+async def search_missing_movies(session: AsyncSession) -> dict[str, int]:
+    """Search indexers for all monitored movies with missing files."""
     active_statuses = ("queued", "downloading", "paused", "completed")
     active_movie_ids = set(
         (
             await session.execute(
                 select(DownloadQueueItem.movie_id).where(
                     DownloadQueueItem.movie_id.is_not(None),
-                    DownloadQueueItem.status.in_(active_statuses),
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    active_episode_ids = set(
-        (
-            await session.execute(
-                select(DownloadQueueItem.episode_id).where(
-                    DownloadQueueItem.episode_id.is_not(None),
                     DownloadQueueItem.status.in_(active_statuses),
                 )
             )
@@ -345,6 +334,37 @@ async def search_all_missing(session: AsyncSession) -> dict[str, int]:
         if m.id not in active_movie_ids
     ]
 
+    movies_searched = 0
+    movies_grabbed = 0
+    for movie in missing_movies:
+        movies_searched += 1
+        if await auto_search_and_grab_movie(session, movie):
+            movies_grabbed += 1
+
+    return {
+        "movies_searched": movies_searched,
+        "movies_grabbed": movies_grabbed,
+    }
+
+
+async def search_all_missing(session: AsyncSession) -> dict[str, int]:
+    """Search indexers for all monitored missing movies and aired episodes."""
+    movie_result = await search_missing_movies(session)
+
+    active_statuses = ("queued", "downloading", "paused", "completed")
+    active_episode_ids = set(
+        (
+            await session.execute(
+                select(DownloadQueueItem.episode_id).where(
+                    DownloadQueueItem.episode_id.is_not(None),
+                    DownloadQueueItem.status.in_(active_statuses),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
     today = date.today()
     ep_rows = (
         await session.execute(
@@ -361,12 +381,8 @@ async def search_all_missing(session: AsyncSession) -> dict[str, int]:
     ).all()
     missing_episodes = [(ep, series) for ep, series in ep_rows if ep.id not in active_episode_ids]
 
-    movies_searched = 0
-    movies_grabbed = 0
-    for movie in missing_movies:
-        movies_searched += 1
-        if await auto_search_and_grab_movie(session, movie):
-            movies_grabbed += 1
+    movies_searched = movie_result["movies_searched"]
+    movies_grabbed = movie_result["movies_grabbed"]
 
     episodes_searched = 0
     episodes_grabbed = 0

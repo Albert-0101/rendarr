@@ -133,6 +133,42 @@ async def sync_queue(scheduler: AutomationScheduler = Depends(get_scheduler)) ->
     return await scheduler.run_download_sync()
 
 
+async def _remove_item_from_client(
+    session: AsyncSession,
+    item: DownloadQueueItem,
+    *,
+    remove_from_client: bool,
+    delete_files: bool,
+) -> None:
+    if item.download_client_id and item.external_id:
+        cfg = await session.get(DownloadClient, item.download_client_id)
+        if cfg and (remove_from_client or cfg.client_type == "builtin"):
+            try:
+                await get_download_client(cfg).remove_torrent(item.external_id, delete_files=delete_files)
+            except Exception:
+                pass
+
+
+@router.delete("/queue")
+async def clear_queue(
+    remove_from_client: bool = Query(default=True),
+    delete_files: bool = Query(default=False),
+    session: AsyncSession = Depends(get_db),
+) -> dict[str, int]:
+    """Cancel and remove all items from the download queue."""
+    items = list((await session.execute(select(DownloadQueueItem))).scalars().all())
+    for item in items:
+        await _remove_item_from_client(
+            session,
+            item,
+            remove_from_client=remove_from_client,
+            delete_files=delete_files,
+        )
+        await session.delete(item)
+    await session.commit()
+    return {"deleted": len(items)}
+
+
 @router.delete("/queue/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_queue_item(
     item_id: int,
@@ -143,12 +179,11 @@ async def delete_queue_item(
     item = await session.get(DownloadQueueItem, item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Queue item not found")
-    if item.download_client_id and item.external_id:
-        cfg = await session.get(DownloadClient, item.download_client_id)
-        if cfg and (remove_from_client or cfg.client_type == "builtin"):
-            try:
-                await get_download_client(cfg).remove_torrent(item.external_id, delete_files=delete_files)
-            except Exception:
-                pass
+    await _remove_item_from_client(
+        session,
+        item,
+        remove_from_client=remove_from_client,
+        delete_files=delete_files,
+    )
     await session.delete(item)
     await session.commit()

@@ -427,7 +427,8 @@
     try {
       const res = await api("/api/system/tasks/library_scan/run", { method: "POST" });
       const r = res.result || {};
-      toast(`Disk scan finished: ${r.movies_imported || 0} movie(s), ${r.episodes_imported || 0} episode(s) imported`);
+      const grabbedMsg = r.movies_grabbed ? `, ${r.movies_grabbed} missing movie(s) grabbed` : "";
+      toast(`Disk scan finished: ${r.movies_updated || 0} movie(s) updated, ${r.episodes_updated || 0} episode(s) updated${grabbedMsg}`);
       loadDashboard();
     } catch (err) {
       toast(err.message, "error");

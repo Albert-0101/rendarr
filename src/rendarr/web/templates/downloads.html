@@ -12,7 +12,10 @@
     <h2 class="section-title">Download Queue</h2>
     <p class="section-sub">Auto-syncs every 4s · playable items stream directly.</p>
   </div>
-  <button type="button" class="btn btn-secondary btn-sm" id="btn-sync-now">Sync Clients Now</button>
+  <div class="toolbar-actions">
+    <button type="button" class="btn btn-danger btn-sm" id="btn-cancel-all" disabled>Cancel All</button>
+    <button type="button" class="btn btn-secondary btn-sm" id="btn-sync-now">Sync Clients Now</button>
+  </div>
 </div>
 <div class="panel" id="queue-container" style="margin-bottom:24px">
   <div class="panel-pad"><div class="skeleton-row"></div></div>
@@ -310,6 +313,8 @@
       const playable = buildPlayableMap(watchRes);
       lastPlayable = playable;
       lastQueue = queue;
+      const cancelAllBtn = document.getElementById("btn-cancel-all");
+      if (cancelAllBtn) cancelAllBtn.disabled = queue.length === 0;
 
       const active = queue.filter(q => q.status === "queued" || q.status === "downloading" || q.status === "paused");
       const completed = queue.filter(q => q.status === "completed" || q.status === "imported");
@@ -393,6 +398,31 @@
     document.getElementById("add-dc-form").reset();
     syncDcFields();
     document.getElementById("add-dc-dialog").showModal();
+  });
+
+  document.getElementById("btn-cancel-all").addEventListener("click", async (e) => {
+    if (!lastQueue.length) return;
+    const btn = e.currentTarget;
+    const ok = await confirm({
+      title: "Cancel All Downloads",
+      message: `Cancel and remove all ${lastQueue.length} item(s) from the download queue?`,
+      confirmLabel: "Cancel All",
+    });
+    if (!ok) return;
+    btn.disabled = true;
+    const orig = btn.textContent;
+    btn.textContent = "Cancelling...";
+    try {
+      const res = await api("/api/queue", { method: "DELETE" });
+      lastQueue = [];
+      toast(`Cancelled ${res.deleted || 0} download(s)`);
+      await loadAll();
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      btn.textContent = orig;
+      btn.disabled = lastQueue.length === 0;
+    }
   });
 
   document.getElementById("btn-sync-now").addEventListener("click", async (e) => {

@@ -507,6 +507,19 @@ async def delete_series(series_id: int, session: AsyncSession = Depends(get_db))
     await session.commit()
 
 
+@router.post("/series/{series_id}/search")
+async def search_series_releases(series_id: int, session: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    series = (
+        await session.execute(
+            select(Series).options(selectinload(Series.episodes)).where(Series.id == series_id)
+        )
+    ).scalar_one_or_none()
+    if not series:
+        raise HTTPException(status_code=404, detail="Series not found")
+    grabbed = await auto_search_and_grab_series(session, series, list(series.episodes))
+    return {"series_id": series.id, "grabbed": grabbed}
+
+
 @router.patch("/episodes/{episode_id}", response_model=EpisodeOut)
 async def toggle_episode_monitored(
     episode_id: int,
