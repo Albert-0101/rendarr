@@ -396,7 +396,7 @@
         return true;
       });
       currentPage = nextPage;
-      hasMore = Boolean(data.has_more && raw.length > 0);
+      hasMore = Boolean(data.has_more && raw.length > 0 && nextPage < 50);
       if (fresh.length) {
         const startIdx = currentItems.length;
         currentItems.push(...fresh);

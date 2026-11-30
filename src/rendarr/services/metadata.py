@@ -312,15 +312,24 @@ class MetadataService:
         ]
         q_term = discover_queries[(page - 2) % len(discover_queries)]
         if kind == "movie":
-            return await self._safe_itunes_movie_search(q_term)
+            return await self._free_movies_page(q_term, page)
         if kind == "series":
             return await self._safe_tvmaze_discover(page=page)
 
         movies_res, series_res = await asyncio.gather(
-            self._safe_itunes_movie_search(q_term),
+            self._free_movies_page(q_term, page),
             self._safe_tvmaze_discover(page=page),
         )
         return _interleave_items(movies_res, series_res, limit=24)
+
+    async def _free_movies_page(self, q_term: str, page: int) -> list[dict[str, Any]]:
+        items = await self._safe_cinemeta_catalog("movie", page=page)
+        if items:
+            return items
+        items = await self._safe_cinemeta_catalog("movie", query=q_term)
+        if items:
+            return items
+        return await self._safe_itunes_movie_search(q_term)
 
     async def get_movie_details(
         self,
@@ -466,7 +475,9 @@ class MetadataService:
                 items.append(parsed)
         return _filter_by_media_type(items, kind)[:24]
 
-    async def _safe_cinemeta_catalog(self, catalog_kind: str, query: str = "") -> list[dict[str, Any]]:
+    async def _safe_cinemeta_catalog(
+        self, catalog_kind: str, query: str = "", page: int = 1
+    ) -> list[dict[str, Any]]:
         path = (
             f"{CINEMETA_BASE}/catalog/{catalog_kind}/top/search={quote(query)}.json"
             if query
@@ -479,7 +490,8 @@ class MetadataService:
                 metas = resp.json().get("metas") or []
         except httpx.HTTPError:
             return []
-        return [_cinemeta_row_to_dict(row, catalog_kind) for row in metas[:20]]
+        start = 0 if query else max(0, (page - 1) * 20)
+        return [_cinemeta_row_to_dict(row, catalog_kind) for row in metas[start : start + 20]]
 
     async def _safe_imdb_search(self, query: str, kind: str) -> list[dict[str, Any]]:
         suggest_items = await self._safe_imdb_suggest(query, kind)

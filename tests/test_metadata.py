@@ -349,3 +349,32 @@ async def test_tmdb_discover_and_search_respect_media_type(monkeypatch: pytest.M
     assert "/3/trending/all/week" in seen_paths
     assert "/3/search/multi" in seen_paths
     assert "/3/search/tv" in seen_paths
+
+
+@pytest.mark.asyncio
+async def test_discover_movies_pagination_without_tmdb_or_itunes(monkeypatch: pytest.MonkeyPatch):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "v3-cinemeta.strem.io" in str(request.url):
+            if "search=" in str(request.url):
+                return httpx.Response(
+                    200,
+                    json={"metas": [{"id": "tt999", "name": "Action Fallback", "year": "2024"}]},
+                )
+            metas = [{"id": f"tt{i:04d}", "name": f"Top Movie {i}", "year": "2024"} for i in range(1, 26)]
+            return httpx.Response(200, json={"metas": metas})
+        return httpx.Response(503, json={})
+
+    _patch_mock_transport(monkeypatch, handler)
+    svc = MetadataService(tmdb_api_key="")
+
+    p1 = await svc.discover(media_type="movie", page=1)
+    assert len(p1) == 20
+    assert p1[0]["title"] == "Top Movie 1"
+
+    p2 = await svc.discover(media_type="movie", page=2)
+    assert len(p2) == 5
+    assert p2[0]["title"] == "Top Movie 21"
+
+    p3 = await svc.discover(media_type="movie", page=3)
+    assert len(p3) == 1
+    assert p3[0]["title"] == "Action Fallback"
