@@ -25,6 +25,30 @@ rendarr --port 1337
 
 Open `http://localhost:1337` for the Web UI or `http://localhost:1337/docs` for the OpenAPI docs.
 
+## Building the Windows Desktop App
+
+The Windows desktop launcher (`Rendarr.exe`) and self-contained installer (`RendarrSetup.exe`) are built with `packaging/windows/build_installer.ps1`.
+
+### Prerequisites
+
+- Windows with .NET Framework 4.x (`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`)
+- A populated `.venv` directory at the repo root with runtime dependencies installed:
+  ```powershell
+  uv venv .venv
+  uv pip install -e .
+  ```
+
+### Build
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\windows\build_installer.ps1
+```
+
+Optionally pass `-OutDir <path>` to write artifacts elsewhere. By default, outputs are written to `dist/`:
+
+- `dist\Rendarr.exe` — desktop tray/window launcher
+- `dist\RendarrSetup.exe` — installer bundling `Rendarr.exe`, `src/`, `pyproject.toml`, and `.venv/`
+
 ## Running Tests
 
 ```bash
