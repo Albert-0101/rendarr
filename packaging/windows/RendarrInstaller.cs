@@ -230,7 +230,7 @@ namespace RendarrInstaller
                     if (key != null)
                     {
                         key.SetValue("DisplayName", "Rendarr");
-                        key.SetValue("DisplayVersion", "0.1.0");
+                        key.SetValue("DisplayVersion", "0.1.1");
                         key.SetValue("Publisher", "Rendarr");
                         key.SetValue("InstallLocation", installDir);
                         key.SetValue("UninstallString", "\"" + uninstallBat + "\"");
