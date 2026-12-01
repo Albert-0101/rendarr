@@ -347,21 +347,25 @@ async def test_nested_subfolders_and_season_pack_subtitles(tmp_path: Path):
     movie_dir = tmp_path / "Dune.2024"
     deep_sub = movie_dir / "Bonus" / "Spanish" / "forced"
     deep_sub.mkdir(parents=True)
-    m_video = movie_dir / "Dune.2024.mkv"
+    m_video = movie_dir / "Dune.2024.1080p.WEB-DL.mkv"
     m_video.write_bytes(b"MOVIE")
+    (movie_dir / "Dune.2024.en.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nHello\n", encoding="utf-8")
+    (movie_dir / "sample.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nSample\n", encoding="utf-8")
     (deep_sub / "track01.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nHola\n", encoding="utf-8")
 
     m_tracks = find_sidecar_subtitle_files(m_video, search_root=movie_dir)
-    assert len(m_tracks) == 1
-    assert m_tracks[0]["language"] == "es"
+    assert sorted(t["language"] for t in m_tracks) == ["en", "es"]
 
-    # 2. Multi-episode season-pack folder with per-episode subfolders under Subs/
+    # 2. Multi-episode season-pack folder with per-episode subfolders under Subs/ and same-folder subtitles
     pack_dir = tmp_path / "Severance.S01"
     ep1 = pack_dir / "Severance.S01E01.1080p.mkv"
     ep2 = pack_dir / "Severance.S01E02.1080p.mkv"
     pack_dir.mkdir(parents=True)
     ep1.write_bytes(b"EP1")
     ep2.write_bytes(b"EP2")
+    (pack_dir / "Severance.S01E01.de.srt").write_text(
+        "1\n00:00:01,000 --> 00:00:02,000\nHallo\n", encoding="utf-8"
+    )
 
     s1_dir = pack_dir / "Subs" / "Severance.S01E01"
     s2_dir = pack_dir / "Subs" / "Severance.S01E02"
@@ -371,7 +375,7 @@ async def test_nested_subfolders_and_season_pack_subtitles(tmp_path: Path):
     (s2_dir / "3_French.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nEp2\n", encoding="utf-8")
 
     ep1_tracks = find_sidecar_subtitle_files(ep1, search_root=pack_dir)
-    assert [t["language"] for t in ep1_tracks] == ["en"]
+    assert sorted(t["language"] for t in ep1_tracks) == ["de", "en"]
 
     ep2_tracks = find_sidecar_subtitle_files(ep2, search_root=pack_dir)
     assert [t["language"] for t in ep2_tracks] == ["fr"]

@@ -239,8 +239,12 @@ def _collect_subtitle_candidates(video_path: Path, search_root: Path | None = No
         for sibling in sorted(video_path.parent.iterdir()):
             if not sibling.is_file() or sibling.suffix.lower() not in SUBTITLE_EXTENSIONS:
                 continue
-            if sibling.stem.startswith(stem) or (
-                single_video_folder and _is_language_only_stem(sibling.stem)
+            if "sample" in sibling.stem.lower():
+                continue
+            if (
+                single_video_folder
+                or sibling.stem.startswith(stem)
+                or _episode_tag_matches(video_path, sibling, root) is True
             ):
                 _add(sibling)
 
