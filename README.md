@@ -49,6 +49,19 @@ Optionally pass `-OutDir <path>` to write artifacts elsewhere. By default, outpu
 - `dist\Rendarr.exe` — desktop tray/window launcher
 - `dist\RendarrSetup.exe` — installer bundling `Rendarr.exe`, `src/`, `pyproject.toml`, and `.venv/`
 
+## Mobile App (PWA)
+
+Rendarr includes an installable **Progressive Web App (PWA)** for Android and iOS—no separate mobile build or app store is required.
+
+1. Start Rendarr so it is reachable on your network:
+   ```bash
+   rendarr --host 0.0.0.0 --port 1337
+   ```
+   > **Note:** Full standalone PWA installation on non-`localhost` addresses requires HTTPS (for example via Caddy, Nginx, or Tailscale Serve). Over plain HTTP on a LAN, mobile browsers still allow adding a Home Screen shortcut.
+2. Open `http://<your-server-ip>:1337` (or your HTTPS URL) on your phone:
+   - **Android (Chrome / Edge):** Tap the browser menu (`⋮`) → **Install app** (or **Add to Home screen**).
+   - **iOS / iPadOS (Safari):** Tap the **Share** button → **Add to Home Screen**.
+
 ## Running Tests
 
 ```bash

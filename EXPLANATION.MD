@@ -287,6 +287,15 @@ Rendarr uses server-rendered **Jinja2 HTML templates** paired with vanilla CSS a
 - `/series/{series_id}` → `series_detail.html` (returns 404 if series doesn't exist)
 - `/watch` → `302` redirect to `/movies?tab=watch`
 - `/discover`, `/requests`, `/indexers`, `/downloads`, `/subtitles`, `/calendar`, `/settings` → their respective templates.
+- `/manifest.webmanifest` → serves the PWA web app manifest (`application/manifest+json`).
+- `/sw.js` → serves the root-scoped PWA service worker (`application/javascript` with `Service-Worker-Allowed: /`).
+
+### Mobile App (PWA) (`manifest.webmanifest`, `sw.js`, `static/icons/`)
+Rendarr is installable on Android and iOS as a Progressive Web App:
+- **`src/rendarr/web/static/manifest.webmanifest`**: Defines the standalone app metadata (`name`, `short_name`, `#0b0c0e` theme/background colors, `display: "standalone"`), icon entries, and quick-launch shortcuts (*Library*, *Discover*, *Downloads*, *Requests*).
+- **`src/rendarr/web/static/sw.js`**: Service worker (`rendarr-pwa-v1`) that pre-caches static shell assets (`/static/css/app.css?v=3`, `/static/js/app.js?v=3`, icons, and manifest), uses network-first with cache fallback for page navigations, and bypasses `/api/` and `/stream/` endpoints.
+- **`src/rendarr/web/static/icons/`**: Houses `icon.svg`, `icon-180.png` (iOS `apple-touch-icon`), `icon-192.png`, `icon-512.png`, and `icon-maskable-512.png`.
+- **`base.html`**: Declares PWA/iOS meta tags (`theme-color`, `apple-mobile-web-app-capable`, `apple-mobile-web-app-status-bar-style`), links `/manifest.webmanifest` and the icons, and registers `/sw.js` on load.
 
 ### `src/rendarr/web/static/css/app.css`
 Implements the **Projection Room & Archive Catalog** design system (~40 KB):
@@ -356,6 +365,7 @@ Run with `pytest` (configured in `pyproject.toml` with `asyncio_mode = "auto"`).
 | **`test_indexer.py`** | Torznab XML parsing, `IndexerService` test/search, browser `User-Agent` + mirror fallback, empty-message exception formatting, Knaben & Torrents-CSV protocols, skipping 0-peer releases, and `download_sync` retrying when a torrent stalls with no peers. |
 | **`test_metadata.py`** | Zero-key discovery & search (IMDb Suggest, Cinemeta, iTunes, TVMaze), episode/poster detail loading, fallback chains when providers fail, `/api/discover` filtering, TMDB search/discover, and free movie pagination. |
 | **`test_onboarding.py`** | `onboarding/skip` and `onboarding/complete` endpoints, `BuiltinTorrentClient` add/list/remove lifecycle, and mocked public indexers (YTS, EZTV, APIBay, 1337x HTML + anti-bot block, Nyaa, AnimeTosho, SubsPlease, SolidTorrents, Bitsearch, Internet Archive). |
+| **`test_pwa.py`** | Verifies `/manifest.webmanifest` JSON & headers, `/sw.js` (`Service-Worker-Allowed: /`), all PWA PNG/SVG icons, and manifest/service-worker markup in `/`. |
 | **`test_release_parser.py`** | Parsing movie titles, TV `S01E02` tags, season packs & multi-episode ranges, quality profile filtering, and 720p / ~1 GB target scoring. |
 | **`test_reset_and_subtitle_providers.py`** | Searching SubDL, Podnapisi, and SubDB; downloading zipped subtitles & rejecting untrusted hosts; SubDB hash download; and `POST /api/system/reset` (clearing DB while keeping disk files, rolling back on error, requiring `"RESET"`). |
 | **`test_torrent_engine.py`** | Bencode encode/decode round-trip & magnet parsing, `_TorrentDownloadJob` fetching metadata (`ut_metadata`) and verifying SHA-1 pieces from a mock local peer, auto-resuming after shutdown, and recovering verified pieces from disk without `.json` state. |
