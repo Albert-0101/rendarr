@@ -19,15 +19,33 @@ def _ensure_stdio() -> None:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
 
-def main() -> None:
-    _ensure_stdio()
-    parser = argparse.ArgumentParser(prog="rendarr", description="Run the Rendarr unified media stack.")
+def build_parser() -> argparse.ArgumentParser:
+    """Build the CLI argument parser for Rendarr."""
+    parser = argparse.ArgumentParser(
+        prog="rendarr",
+        description="Run the Rendarr unified media stack.",
+        add_help=False,
+    )
+    parser.add_argument(
+        "-h",
+        "--h",
+        "--help",
+        action="help",
+        default=argparse.SUPPRESS,
+        help="show this help message and exit",
+    )
     parser.add_argument("--host", default=settings.host, help=f"Bind host (default: {settings.host})")
     parser.add_argument(
         "--port", type=int, default=settings.port, help=f"Bind port (default: {settings.port})"
     )
     parser.add_argument("--reload", action="store_true", help="Enable auto-reload for development")
-    args = parser.parse_args()
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    _ensure_stdio()
+    parser = build_parser()
+    args = parser.parse_args(argv)
 
     uvicorn.run(
         "rendarr.app:create_app",
