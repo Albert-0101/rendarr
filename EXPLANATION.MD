@@ -102,7 +102,7 @@ rentarr/
 
 | File | Purpose & Details |
 | :--- | :--- |
-| **`README.md`** | Project overview, feature list, `uv` quick-start (`rendarr --port 1337`), Windows installer build commands, and `pytest` instructions. |
+| **`README.md`** | Project overview, feature list, `uv` quick-start (`rendarr --port 7979`), Windows installer build commands, and `pytest` instructions. |
 | **`pyproject.toml`** | Defines the Python package (`rendarr` v0.1.1, requires Python 3.11+) using `hatchling`. Lists runtime dependencies (`fastapi`, `uvicorn`, `sqlalchemy[asyncio]`, `aiosqlite`, `httpx`, `apscheduler`, `pydantic`, `pydantic-settings`, `jinja2`, `python-multipart`) and dev dependencies (`pytest`, `pytest-asyncio`, `ruff`). Registers the `rendarr` CLI command pointing to `rendarr.cli:main`, configures `pytest` (`asyncio_mode = "auto"`), and sets `ruff` linting rules (`E`, `F`, `I`, line length 110). |
 | **`.env.example`** | Example environment file showing `RENDARR_*` variables: `RENDARR_HOST`, `RENDARR_PORT` (7979), `RENDARR_DATA_DIR` (`./data`), optional API keys (`RENDARR_TMDB_API_KEY`, `RENDARR_OPENSUBTITLES_API_KEY`, `RENDARR_SUBDL_API_KEY`), `RENDARR_AUTO_APPROVE_REQUESTS`, and scheduler intervals. |
 | **`.gitignore`** | Excludes Python caches (`__pycache__/`, `*.pyc`), virtualenvs (`.venv/`), build outputs (`dist/`, `build/`), runtime `data/` and `*.db` files, `.env` secrets, logs, certificates, and `.exe`/`.zip` binaries. |

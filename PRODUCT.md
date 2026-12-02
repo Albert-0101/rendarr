@@ -20,7 +20,7 @@ Unlike traditional media dashboards that stop at torrent orchestration or media 
 
 ## Operating Context
 
-- Served over HTTP on a self-hosted server (`uvicorn` / `rentarr --port 1337`), accessed across desktop monitors and mobile viewports (`390x844` and up) in both dark-room and daylight viewing conditions.
+- Served over HTTP on a self-hosted server (`uvicorn` / `rentarr --port 7979`), accessed across desktop monitors and mobile viewports (`390x844` and up) in both dark-room and daylight viewing conditions.
 - Built on FastAPI + SQLAlchemy (SQLite) + APScheduler + Jinja2 server templates + vanilla CSS/JS (`/static/css/app.css`, `/static/js/app.js`) with zero external CDN asset dependencies.
 - Fast-evolving local repository (`pytest` suite covering API routes, importers, metadata, onboarding, release parsing, torrent engine, subtitles, and UI markers).
 

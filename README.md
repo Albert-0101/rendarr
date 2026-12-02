@@ -20,10 +20,10 @@ uv venv
 uv pip install -e ".[dev]"
 
 # Run the server
-rendarr --port 1337
+rendarr --port 7979
 ```
 
-Open `http://localhost:1337` for the Web UI or `http://localhost:1337/docs` for the OpenAPI docs.
+Open `http://localhost:7979` for the Web UI or `http://localhost:7979/docs` for the OpenAPI docs.
 
 ## Building the Windows Desktop App
 
@@ -55,10 +55,10 @@ Rendarr includes an installable **Progressive Web App (PWA)** for Android and iO
 
 1. Start Rendarr so it is reachable on your network:
    ```bash
-   rendarr --host 0.0.0.0 --port 1337
+   rendarr --host 0.0.0.0 --port 7979
    ```
    > **Note:** Full standalone PWA installation on non-`localhost` addresses requires HTTPS (for example via Caddy, Nginx, or Tailscale Serve). Over plain HTTP on a LAN, mobile browsers still allow adding a Home Screen shortcut.
-2. Open `http://<your-server-ip>:1337` (or your HTTPS URL) on your phone:
+2. Open `http://<your-server-ip>:7979` (or your HTTPS URL) on your phone:
    - **Android (Chrome / Edge):** Tap the browser menu (`⋮`) → **Install app** (or **Add to Home screen**).
    - **iOS / iPadOS (Safari):** Tap the **Share** button → **Add to Home Screen**.
 
