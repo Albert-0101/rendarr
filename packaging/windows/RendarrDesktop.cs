@@ -22,10 +22,17 @@ namespace RendarrDesktop
             bool createdNew;
             using (var mutex = new Mutex(true, "Local\\RendarrDesktopApp", out createdNew))
             {
-                string localData = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "Rendarr"
-                );
+                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                bool isPortable = Array.Exists(args, a => string.Equals(a, "--portable", StringComparison.OrdinalIgnoreCase))
+                    || File.Exists(Path.Combine(baseDir, "portable.txt"))
+                    || Directory.Exists(Path.Combine(baseDir, "data"));
+
+                string localData = isPortable
+                    ? baseDir
+                    : Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "Rendarr"
+                    );
                 Directory.CreateDirectory(localData);
                 string urlFile = Path.Combine(localData, "app.url");
 
@@ -42,7 +49,6 @@ namespace RendarrDesktop
                     return;
                 }
 
-                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
                 string pythonExe = ResolvePythonExecutable(baseDir);
                 if (pythonExe == null)
                 {

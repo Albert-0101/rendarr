@@ -24,6 +24,7 @@ $DesktopExeTemp = Join-Path $env:TEMP ("Rendarr-" + [Guid]::NewGuid().ToString("
 $SetupExeTemp = Join-Path $env:TEMP ("RendarrSetup-" + [Guid]::NewGuid().ToString("N") + ".exe")
 $DesktopExe = Join-Path $DistDir "Rendarr.exe"
 $SetupExe = Join-Path $DistDir "RendarrSetup.exe"
+$PortableZip = Join-Path $DistDir "Rendarr-Portable-win-x64.zip"
 $PayloadZip = Join-Path $env:TEMP ("rentarr-payload-" + [Guid]::NewGuid().ToString("N") + ".zip")
 
 try {
@@ -70,9 +71,22 @@ try {
     Copy-Item -Force $DesktopExeTemp $DesktopExe
     Copy-Item -Force $SetupExeTemp $SetupExe
 
+    Write-Host "Creating portable archive..."
+    Set-Content -Path (Join-Path $StageDir "portable.txt") -Value "Portable mode enabled. Data, logs, and webview profile are stored in this directory." -Encoding UTF8
+    if (Test-Path $PortableZip) {
+        Remove-Item -Force $PortableZip
+    }
+    [System.IO.Compression.ZipFile]::CreateFromDirectory(
+        $StageDir,
+        $PortableZip,
+        [System.IO.Compression.CompressionLevel]::Optimal,
+        $false
+    )
+
     Write-Host "Built:"
     Write-Host " - $DesktopExe"
     Write-Host " - $SetupExe"
+    Write-Host " - $PortableZip"
 }
 finally {
     if (Test-Path $StageDir) { Remove-Item -Recurse -Force $StageDir -ErrorAction SilentlyContinue }
