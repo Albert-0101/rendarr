@@ -18,7 +18,7 @@ class Settings(BaseSettings):
 
     app_name: str = "Rendarr"
     host: str = "0.0.0.0"
-    port: int = 7878
+    port: int = 7979
     data_dir: Path = Field(default=Path("./data"))
     database_url: str | None = None
 

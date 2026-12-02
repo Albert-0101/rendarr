@@ -12,6 +12,6 @@ COPY src ./src
 RUN pip install --no-cache-dir .
 
 VOLUME ["/data"]
-EXPOSE 7878
+EXPOSE 7979
 
-CMD ["rendarr", "--host", "0.0.0.0", "--port", "7878"]
+CMD ["rendarr", "--host", "0.0.0.0", "--port", "7979"]

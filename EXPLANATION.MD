@@ -104,10 +104,10 @@ rentarr/
 | :--- | :--- |
 | **`README.md`** | Project overview, feature list, `uv` quick-start (`rendarr --port 1337`), Windows installer build commands, and `pytest` instructions. |
 | **`pyproject.toml`** | Defines the Python package (`rendarr` v0.1.1, requires Python 3.11+) using `hatchling`. Lists runtime dependencies (`fastapi`, `uvicorn`, `sqlalchemy[asyncio]`, `aiosqlite`, `httpx`, `apscheduler`, `pydantic`, `pydantic-settings`, `jinja2`, `python-multipart`) and dev dependencies (`pytest`, `pytest-asyncio`, `ruff`). Registers the `rendarr` CLI command pointing to `rendarr.cli:main`, configures `pytest` (`asyncio_mode = "auto"`), and sets `ruff` linting rules (`E`, `F`, `I`, line length 110). |
-| **`.env.example`** | Example environment file showing `RENDARR_*` variables: `RENDARR_HOST`, `RENDARR_PORT` (7878), `RENDARR_DATA_DIR` (`./data`), optional API keys (`RENDARR_TMDB_API_KEY`, `RENDARR_OPENSUBTITLES_API_KEY`, `RENDARR_SUBDL_API_KEY`), `RENDARR_AUTO_APPROVE_REQUESTS`, and scheduler intervals. |
+| **`.env.example`** | Example environment file showing `RENDARR_*` variables: `RENDARR_HOST`, `RENDARR_PORT` (7979), `RENDARR_DATA_DIR` (`./data`), optional API keys (`RENDARR_TMDB_API_KEY`, `RENDARR_OPENSUBTITLES_API_KEY`, `RENDARR_SUBDL_API_KEY`), `RENDARR_AUTO_APPROVE_REQUESTS`, and scheduler intervals. |
 | **`.gitignore`** | Excludes Python caches (`__pycache__/`, `*.pyc`), virtualenvs (`.venv/`), build outputs (`dist/`, `build/`), runtime `data/` and `*.db` files, `.env` secrets, logs, certificates, and `.exe`/`.zip` binaries. |
-| **`Dockerfile`** | Builds a container from `python:3.12-slim`, sets `RENDARR_DATA_DIR=/data`, installs the package via `pip install --no-cache-dir .`, exposes port `7878`, declares `/data` as a volume, and runs `rendarr --host 0.0.0.0 --port 7878`. |
-| **`docker-compose.yml`** | Runs the `rendarr` container, maps port `7878:7878`, mounts `./data:/data` for persistent storage, and sets environment variables (`RENDARR_DATA_DIR`, `RENDARR_AUTO_APPROVE_REQUESTS`). |
+| **`Dockerfile`** | Builds a container from `python:3.12-slim`, sets `RENDARR_DATA_DIR=/data`, installs the package via `pip install --no-cache-dir .`, exposes port `7979`, declares `/data` as a volume, and runs `rendarr --host 0.0.0.0 --port 7979`. |
+| **`docker-compose.yml`** | Runs the `rendarr` container, maps port `7979:7979`, mounts `./data:/data` for persistent storage, and sets environment variables (`RENDARR_DATA_DIR`, `RENDARR_AUTO_APPROVE_REQUESTS`). |
 | **`PRODUCT.md`** | Documents the product vision ("Projection Room & Archive Catalog"), solo self-hoster target user, live-watch priority, and accessibility goals (WCAG 2.1 AA, 390px+ mobile support). |
 | **`DESIGN.md`** | Documents the visual design system: **Cinema Dark** (`#0b0c0e`) and **Archival Paper** (`#f6f4ef`) themes, Cinema Vermilion (`#c92c25`) for primary actions, Live Mint/Teal (`#2dd4bf`) for active streams, typography, spacing, and component tokens. |
 
@@ -128,7 +128,7 @@ The command-line launcher:
 
 ### `src/rendarr/config.py`
 Uses `pydantic-settings` (`BaseSettings`) to load configuration from environment variables prefixed with `RENDARR_` or a `.env` file:
-- Server settings: `host` (`0.0.0.0`), `port` (`7878`), `data_dir` (`./data`), `database_url` (optional override).
+- Server settings: `host` (`0.0.0.0`), `port` (`7979`), `data_dir` (`./data`), `database_url` (optional override).
 - Integration keys: `tmdb_api_key`, `opensubtitles_api_key`, `subdl_api_key`, `auto_approve_requests` (`True`).
 - Scheduler intervals: `rss_sync_minutes` (`15`), `download_sync_seconds` (`30`), `subtitle_sync_minutes` (`30`), `library_scan_minutes` (`60`), `enable_scheduler` (`True`).
 - **`resolved_database_url()`**: Creates `data_dir` if missing and returns `sqlite+aiosqlite:///.../rendarr.db` unless `database_url` was explicitly provided.
@@ -335,7 +335,7 @@ Shared client-side runtime (`window.Rendarr`, also aliased as `window.Rentarr`):
 
 Rendarr can be packaged as a standalone Windows desktop app and installer using only built-in .NET Framework 4.x (`csc.exe`):
 - **`packaging/windows/build_installer.ps1`**: PowerShell build script that compiles `RendarrDesktop.cs` into `Rendarr.exe`, stages `Rendarr.exe`, `pyproject.toml`, `src/`, and `.venv/` into a zip (`rentarr-payload.zip`), embeds that zip as a resource inside `RendarrInstaller.cs`, and compiles `RendarrSetup.exe` into `dist/`.
-- **`packaging/windows/RendarrDesktop.cs`**: C# WinForms launcher (`Rendarr.exe`). Uses a `Mutex` to ensure single-instance behavior, finds an available port (preferring `7878`), sets `RENDARR_DATA_DIR` to `%LocalAppData%\Rendarr\data`, starts `pythonw.exe -m rendarr` hidden, shows a splash screen while polling `/health`, and opens the UI in Edge/Chrome `--app` mode (falling back to a WinForms `WebBrowser` or system tray icon).
+- **`packaging/windows/RendarrDesktop.cs`**: C# WinForms launcher (`Rendarr.exe`). Uses a `Mutex` to ensure single-instance behavior, finds an available port (preferring `7979`), sets `RENDARR_DATA_DIR` to `%LocalAppData%\Rendarr\data`, starts `pythonw.exe -m rendarr` hidden, shows a splash screen while polling `/health`, and opens the UI in Edge/Chrome `--app` mode (falling back to a WinForms `WebBrowser` or system tray icon).
 - **`packaging/windows/RendarrInstaller.cs`**: C# WinForms installer (`RendarrSetup.exe`). Supports GUI and silent (`/S`, `/D=...`, `/uninstall`, `/nolaunch`, `/noshortcuts`) modes, extracts `rentarr-payload.zip` to `%LocalAppData%\Programs\Rendarr`, creates Desktop/Start Menu `.lnk` shortcuts, and registers an `Uninstall.bat` + Windows Registry uninstall entry.
 - **`dist/`**: Holds the compiled Windows binaries (`Rendarr.exe`, `RendarrSetup.exe`, and legacy-named `Rentarr.exe`, `RentarrSetup.exe`) plus `.gitkeep`.
 

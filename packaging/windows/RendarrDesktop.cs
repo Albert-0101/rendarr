@@ -55,7 +55,7 @@ namespace RendarrDesktop
                     return;
                 }
 
-                int port = FindAvailablePort(7878);
+                int port = FindAvailablePort(7979);
                 string appUrl = string.Format("http://127.0.0.1:{0}", port);
                 File.WriteAllText(urlFile, appUrl);
 

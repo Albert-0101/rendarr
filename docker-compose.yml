@@ -3,7 +3,7 @@ services:
     build: .
     container_name: rendarr
     ports:
-      - "7878:7878"
+      - "7979:7979"
     volumes:
       - ./data:/data
     environment:
