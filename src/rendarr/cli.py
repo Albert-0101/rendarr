@@ -9,6 +9,7 @@ import sys
 import uvicorn
 
 from rendarr.config import settings
+from rendarr.services.qr import get_lan_ipv4_addresses
 
 
 def _ensure_stdio() -> None:
@@ -46,6 +47,11 @@ def main(argv: list[str] | None = None) -> None:
     _ensure_stdio()
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.host in ("0.0.0.0", "::"):
+        lan_ips = get_lan_ipv4_addresses()
+        if lan_ips:
+            print(f"Android / Mobile URL: http://{lan_ips[0]}:{args.port}", flush=True)
 
     uvicorn.run(
         "rendarr.app:create_app",

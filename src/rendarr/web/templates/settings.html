@@ -80,6 +80,33 @@
     </div>
 
     <div class="section-head">
+      <h2 class="section-title">Install on Android &amp; Mobile</h2>
+      <button type="button" class="btn btn-primary btn-sm" id="st-mobile-install-btn" hidden>Install App</button>
+    </div>
+    <div class="panel panel-pad" id="st-mobile-card" style="margin-bottom:20px">
+      <div class="mobile-install-status" id="st-mobile-installed" hidden style="margin-bottom:12px">
+        <span class="badge badge-ok">Installed</span>
+        <span class="muted">Running in standalone app mode on this device.</span>
+      </div>
+      <div class="mobile-qr-card">
+        <div class="mobile-qr-frame" id="st-mobile-qr" aria-label="QR code to open Rendarr on Android">
+          <div class="skeleton-row" style="width:120px;height:120px"></div>
+        </div>
+        <div class="mobile-qr-meta">
+          <div style="font-weight:600;font-size:13.5px">Scan with your Android camera</div>
+          <div class="muted" style="font-size:12.5px">Make sure your phone is on the same Wi-Fi, scan the QR code, then tap <strong>Install App</strong> (or Chrome <strong>&#8942;</strong> &rarr; <strong>Add to Home screen</strong>).</div>
+          <div class="input-with-action" style="margin-top:8px">
+            <input class="input mono" id="st-mobile-url" readonly value="">
+            <button type="button" class="btn btn-secondary btn-sm" id="st-mobile-copy-btn">Copy</button>
+          </div>
+          <div class="field-hint" id="st-mobile-localhost-warn" hidden style="color:var(--warn-text);margin-top:6px">
+            Server is listening on localhost only. Start with <code>rendarr --host 0.0.0.0</code> to reach it from Android.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-head">
       <h2 class="section-title">Root Folders</h2>
       <button type="button" class="btn btn-secondary btn-sm" id="btn-add-rf">+ Add Root Folder</button>
     </div>
@@ -191,7 +218,40 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, confirm, formatBytes, esc, applyTheme, applyAdvancedMode, emptyState } = window.Rentarr;
+  const { api, toast, confirm, formatBytes, esc, applyTheme, applyAdvancedMode, emptyState, copyText, getMobileAccessInfo, triggerPwaInstall, isStandalonePwa } = window.Rentarr;
+
+  async function initSettingsMobileCard() {
+    const qrEl = document.getElementById("st-mobile-qr");
+    const urlEl = document.getElementById("st-mobile-url");
+    const copyBtn = document.getElementById("st-mobile-copy-btn");
+    const warnEl = document.getElementById("st-mobile-localhost-warn");
+    const installBtn = document.getElementById("st-mobile-install-btn");
+    const installedEl = document.getElementById("st-mobile-installed");
+
+    const syncBtn = (detail) => {
+      const standalone = detail ? detail.standalone : isStandalonePwa();
+      if (installedEl) installedEl.hidden = !standalone;
+      if (installBtn) installBtn.hidden = standalone || !(detail && detail.canPrompt);
+    };
+
+    window.addEventListener("rendarr:pwa-state", (e) => syncBtn(e.detail));
+    syncBtn(null);
+
+    if (installBtn) {
+      installBtn.addEventListener("click", () => triggerPwaInstall());
+    }
+    if (copyBtn) {
+      copyBtn.addEventListener("click", () => {
+        copyText(urlEl?.value || window.location.origin, "Mobile URL");
+      });
+    }
+
+    const info = await getMobileAccessInfo();
+    if (qrEl && info.qr_svg) qrEl.innerHTML = info.qr_svg;
+    if (urlEl) urlEl.value = info.recommended_url || window.location.origin;
+    if (warnEl) warnEl.hidden = !info.localhost_only;
+  }
+  initSettingsMobileCard();
 
   const advToggle = document.getElementById("st-advanced-mode");
   if (advToggle) {

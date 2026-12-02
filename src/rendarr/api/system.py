@@ -7,7 +7,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,6 +41,7 @@ from rendarr.schemas import (
     SubtitleProfileOut,
 )
 from rendarr.services.onboarding import complete_onboarding, get_onboarding_status, skip_onboarding
+from rendarr.services.qr import get_mobile_access_info
 from rendarr.services.reset import reset_application
 from rendarr.services.scheduler import AutomationScheduler
 from rendarr.services.settings_store import get_effective_settings, upsert_settings
@@ -325,3 +326,19 @@ async def delete_root_folder(folder_id: int, session: AsyncSession = Depends(get
         raise HTTPException(status_code=404, detail="Root folder not found")
     await session.delete(rf)
     await session.commit()
+
+
+@router.get("/mobile-access")
+async def mobile_access(request: Request) -> dict[str, Any]:
+    """Return LAN URLs and a QR code SVG for opening/installing Rendarr on Android."""
+    scheme = request.headers.get("x-forwarded-proto") or request.url.scheme or "http"
+    forwarded_host = request.headers.get("x-forwarded-host")
+    raw_host = (forwarded_host or request.url.hostname or "").split(",")[0].strip()
+    req_host = raw_host.split(":")[0] if ":" in raw_host and not raw_host.startswith("[") else raw_host
+    port = request.url.port or settings.port
+    return get_mobile_access_info(
+        port=port,
+        scheme=scheme,
+        request_host=req_host or None,
+        bind_host=settings.host,
+    )

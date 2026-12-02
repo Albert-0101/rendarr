@@ -53,14 +53,15 @@ Optionally pass `-OutDir <path>` to write artifacts elsewhere. By default, outpu
 
 Rendarr includes an installable **Progressive Web App (PWA)** for Android and iOS—no separate mobile build or app store is required.
 
-1. Start Rendarr so it is reachable on your network:
+1. Start Rendarr (`0.0.0.0:7979` is enabled by default so devices on your Wi-Fi can connect):
    ```bash
-   rendarr --host 0.0.0.0 --port 7979
+   rendarr
    ```
-   > **Note:** Full standalone PWA installation on non-`localhost` addresses requires HTTPS (for example via Caddy, Nginx, or Tailscale Serve). Over plain HTTP on a LAN, mobile browsers still allow adding a Home Screen shortcut.
-2. Open `http://<your-server-ip>:7979` (or your HTTPS URL) on your phone:
-   - **Android (Chrome / Edge):** Tap the browser menu (`⋮`) → **Install app** (or **Add to Home screen**).
-   - **iOS / iPadOS (Safari):** Tap the **Share** button → **Add to Home Screen**.
+   Rendarr prints the Android / Mobile URL on startup.
+2. **Easiest way on Android:** Open **Settings → Install on Android & Mobile** on your computer and scan the **QR code** with your Android camera (or open `http://<your-server-ip>:7979`).
+3. Tap **Install App** on the Android banner (or in Chrome / Edge tap `⋮` → **Add to Home screen** / **Install app**).
+   > **Note:** Full standalone PWA installation on non-`localhost` addresses requires HTTPS (for example via Caddy, Nginx, or Tailscale Serve). Over plain HTTP on a LAN, Android Chrome still creates a fast Home Screen shortcut.
+4. **iOS / iPadOS (Safari):** Tap the **Share** button → **Add to Home Screen**.
 
 ## Running Tests
 

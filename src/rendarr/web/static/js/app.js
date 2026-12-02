@@ -592,7 +592,189 @@ window.Rendarr = (() => {
     }
 
     refreshNavBadges();
+    initMobileInstall();
     initOnboarding();
+  }
+
+  let deferredInstallPrompt = null;
+  let cachedMobileAccess = null;
+
+  function isStandalonePwa() {
+    return Boolean(
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true
+    );
+  }
+
+  function isAndroidBrowser() {
+    return /Android/i.test(navigator.userAgent || "");
+  }
+
+  async function copyText(text, label = "Link") {
+    if (!text) return false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const tmp = document.createElement("textarea");
+        tmp.value = text;
+        tmp.style.position = "fixed";
+        tmp.style.opacity = "0";
+        document.body.appendChild(tmp);
+        tmp.select();
+        document.execCommand("copy");
+        tmp.remove();
+      }
+      toast(`${label} copied to clipboard`);
+      return true;
+    } catch {
+      toast(`Could not copy ${label.toLowerCase()}`, "warn");
+      return false;
+    }
+  }
+
+  async function getMobileAccessInfo() {
+    if (cachedMobileAccess) return cachedMobileAccess;
+    try {
+      cachedMobileAccess = await api("/api/system/mobile-access");
+    } catch {
+      cachedMobileAccess = {
+        recommended_url: window.location.origin,
+        lan_urls: [window.location.origin],
+        qr_svg: "",
+        localhost_only: false,
+      };
+    }
+    return cachedMobileAccess;
+  }
+
+  function syncMobileInstallUi() {
+    const standalone = isStandalonePwa();
+    const android = isAndroidBrowser();
+    let dismissed = false;
+    try {
+      dismissed = localStorage.getItem("rendarr-install-dismissed") === "1";
+    } catch {}
+
+    const sidebarBtn = document.getElementById("sidebar-install-btn");
+    if (sidebarBtn) {
+      sidebarBtn.hidden = standalone;
+      sidebarBtn.textContent = android ? "Install on Android" : "Install on Phone";
+    }
+
+    const banner = document.getElementById("android-install-banner");
+    const cta = document.getElementById("android-install-cta");
+    const sub = document.getElementById("android-install-sub");
+    if (banner) {
+      banner.hidden = standalone || dismissed || (!android && !deferredInstallPrompt);
+    }
+    if (cta && sub) {
+      if (deferredInstallPrompt) {
+        cta.textContent = "Install App";
+        sub.textContent = "Tap Install App for full-screen playback and home screen launch.";
+      } else {
+        cta.textContent = "How to Install";
+        sub.textContent = "Add Rendarr to your Android home screen in 2 quick taps.";
+      }
+    }
+
+    const installedWrap = document.getElementById("mid-installed-wrap");
+    const nativeWrap = document.getElementById("mid-native-install-wrap");
+    if (installedWrap) installedWrap.hidden = !standalone;
+    if (nativeWrap) nativeWrap.hidden = standalone || !deferredInstallPrompt;
+
+    window.dispatchEvent(new CustomEvent("rendarr:pwa-state", {
+      detail: { standalone, android, canPrompt: Boolean(deferredInstallPrompt) },
+    }));
+  }
+
+  async function triggerPwaInstall() {
+    if (!deferredInstallPrompt) {
+      await openMobileInstallDialog();
+      return false;
+    }
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    syncMobileInstallUi();
+    try {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      if (choice && choice.outcome === "accepted") {
+        toast("Installing Rendarr app...");
+        const dlg = document.getElementById("mobile-install-dialog");
+        if (dlg?.open) dlg.close();
+        return true;
+      }
+    } catch {
+      // Fallback to manual instructions if browser rejects prompt
+    }
+    syncMobileInstallUi();
+    return false;
+  }
+
+  async function openMobileInstallDialog() {
+    const dlg = document.getElementById("mobile-install-dialog");
+    if (!dlg || typeof dlg.showModal !== "function") return;
+    syncMobileInstallUi();
+    if (!dlg.open) dlg.showModal();
+
+    const info = await getMobileAccessInfo();
+    const qrFrame = document.getElementById("mid-qr-svg");
+    const urlInput = document.getElementById("mid-lan-url");
+    const localhostWarn = document.getElementById("mid-localhost-warn");
+    if (qrFrame && info.qr_svg) qrFrame.innerHTML = info.qr_svg;
+    if (urlInput) urlInput.value = info.recommended_url || window.location.origin;
+    if (localhostWarn) localhostWarn.hidden = !info.localhost_only;
+  }
+
+  function initMobileInstall() {
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      syncMobileInstallUi();
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      toast("Rendarr installed on your device");
+      syncMobileInstallUi();
+    });
+
+    const sidebarBtn = document.getElementById("sidebar-install-btn");
+    if (sidebarBtn) {
+      sidebarBtn.addEventListener("click", () => openMobileInstallDialog());
+    }
+
+    const ctaBtn = document.getElementById("android-install-cta");
+    if (ctaBtn) {
+      ctaBtn.addEventListener("click", () => triggerPwaInstall());
+    }
+
+    const dismissBtn = document.getElementById("android-install-dismiss");
+    if (dismissBtn) {
+      dismissBtn.addEventListener("click", () => {
+        try {
+          localStorage.setItem("rendarr-install-dismissed", "1");
+        } catch {}
+        const banner = document.getElementById("android-install-banner");
+        if (banner) banner.hidden = true;
+      });
+    }
+
+    const nativeBtn = document.getElementById("mid-native-install-btn");
+    if (nativeBtn) {
+      nativeBtn.addEventListener("click", () => triggerPwaInstall());
+    }
+
+    const copyBtn = document.getElementById("mid-copy-url-btn");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", () => {
+        const val = document.getElementById("mid-lan-url")?.value || window.location.origin;
+        copyText(val, "Mobile URL");
+      });
+    }
+
+    syncMobileInstallUi();
   }
 
   async function attachPlayerSubtitles({
@@ -925,6 +1107,12 @@ window.Rendarr = (() => {
     openPlayerModal,
     closePlayerModal,
     isInteractionActive,
+    copyText,
+    getMobileAccessInfo,
+    openMobileInstallDialog,
+    triggerPwaInstall,
+    isStandalonePwa,
+    isAndroidBrowser,
   };
 })();
 window.Rentarr = window.Rendarr;
