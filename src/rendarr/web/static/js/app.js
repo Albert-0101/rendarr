@@ -363,10 +363,12 @@ window.Rendarr = (() => {
 
     const syncItems = () => {
       const items = Array.from(groupEl.querySelectorAll("button"));
-      items.forEach((btn) => {
+      const hasActive = items.some((b) => b.classList.contains("active"));
+      items.forEach((btn, idx) => {
         btn.setAttribute("role", itemRole);
         const isActive = btn.classList.contains("active");
         btn.setAttribute(stateAttr, isActive ? "true" : "false");
+        btn.setAttribute("tabindex", (isActive || (!hasActive && idx === 0)) ? "0" : "-1");
       });
     };
     syncItems();

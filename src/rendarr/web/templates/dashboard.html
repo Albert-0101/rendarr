@@ -192,13 +192,15 @@
 
       const c = status.counts;
 
-      document.getElementById("metrics-strip").innerHTML = `
-        <a href="/movies" class="ledger-cell">
+      const metricsEl = document.getElementById("metrics-strip");
+      if (metricsEl && !window.Rentarr.isInteractionActive(metricsEl)) {
+        metricsEl.innerHTML = `
+        <a href="/library?tab=movies" class="ledger-cell">
           <div class="ledger-top"><span class="ledger-label">Movies</span></div>
           <div class="ledger-value tabular">${c.movies_with_files} / ${c.movies_total}</div>
           <div class="ledger-sub">Ready on disk</div>
         </a>
-        <a href="/series" class="ledger-cell">
+        <a href="/library?tab=series" class="ledger-cell">
           <div class="ledger-top"><span class="ledger-label">TV Episodes</span></div>
           <div class="ledger-value tabular">${c.episodes_with_files} / ${c.episodes_total}</div>
           <div class="ledger-sub">${c.series_total} tracked series</div>
@@ -217,6 +219,7 @@
           <div class="ledger-sub">${c.requests_pending > 0 ? `${c.requests_pending} pending request(s)` : "Synced on playback"}</div>
         </a>
       `;
+      }
 
       // Ready & Live Watch reel (direct playback for movies, series detail link for shows)
       const readyMovies = (watchRes.movies || []).slice(0, 4).map(m => ({

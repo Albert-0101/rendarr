@@ -85,14 +85,14 @@
         <span class="muted">Running in standalone app mode on this device.</span>
       </div>
       <div class="mobile-qr-card">
-        <div class="mobile-qr-frame" id="st-mobile-qr" aria-label="QR code to open Rendarr on Android">
+        <div class="mobile-qr-frame" id="st-mobile-qr" role="img" aria-label="QR code to open Rendarr on Android">
           <div class="skeleton-row" style="width:120px;height:120px"></div>
         </div>
         <div class="mobile-qr-meta">
           <div style="font-weight:600;font-size:13.5px">Scan with your Android camera</div>
           <div class="muted" style="font-size:12.5px">Make sure your phone is on the same Wi-Fi, scan the QR code, then tap <strong>Install App</strong> (or Chrome <strong>&#8942;</strong> &rarr; <strong>Add to Home screen</strong>).</div>
           <div class="input-with-action" style="margin-top:8px">
-            <input class="input mono" id="st-mobile-url" readonly value="">
+            <input class="input mono" id="st-mobile-url" readonly value="" aria-label="Mobile access URL">
             <button type="button" class="btn btn-secondary btn-sm" id="st-mobile-copy-btn">Copy</button>
           </div>
           <div class="field-hint" id="st-mobile-localhost-warn" hidden style="color:var(--warn-text);margin-top:6px">

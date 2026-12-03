@@ -241,14 +241,14 @@
 
       <div class="mobile-install-grid">
         <div class="mobile-qr-card" id="mid-qr-wrap">
-          <div class="mobile-qr-frame" id="mid-qr-svg" aria-label="QR code to open Rendarr on Android">
+          <div class="mobile-qr-frame" id="mid-qr-svg" role="img" aria-label="QR code to open Rendarr on Android">
             <div class="skeleton-row" style="width:120px;height:120px"></div>
           </div>
           <div class="mobile-qr-meta">
             <div style="font-weight:600;font-size:13.5px">1. Scan on Android</div>
             <div class="muted" style="font-size:12.5px">Point your phone camera at the QR code on the same Wi-Fi, or copy the link:</div>
             <div class="input-with-action" style="margin-top:6px">
-              <input class="input mono" id="mid-lan-url" readonly value="">
+              <input class="input mono" id="mid-lan-url" readonly value="" aria-label="Mobile access URL">
               <button type="button" class="btn btn-secondary btn-sm" id="mid-copy-url-btn">Copy</button>
             </div>
             <div class="field-hint" id="mid-localhost-warn" hidden style="color:var(--warn-text);margin-top:4px">

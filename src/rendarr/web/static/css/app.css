@@ -1713,7 +1713,9 @@ dialog.modal::backdrop {
   color: inherit;
   opacity: 0.8;
   cursor: pointer;
-  padding: 2px;
+  padding: 5px;
+  min-width: 24px;
+  min-height: 24px;
   display: grid;
   place-items: center;
   border-radius: 3px;

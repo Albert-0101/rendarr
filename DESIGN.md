@@ -19,7 +19,7 @@ colors:
 typography:
   display:
     fontFamily: "\"Segoe UI Variable\", \"SF Pro Text\", system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
-    fontSize: "22px"
+    fontSize: "24px"
     fontWeight: 700
     lineHeight: 1.2
     letterSpacing: "-0.025em"
@@ -31,7 +31,7 @@ typography:
     letterSpacing: "-0.01em"
   body:
     fontFamily: "\"Segoe UI Variable\", \"SF Pro Text\", system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
-    fontSize: "14px"
+    fontSize: "15px"
     fontWeight: 400
     lineHeight: 1.5
   mono:
@@ -54,7 +54,7 @@ components:
     textColor: "#ffffff"
     rounded: "{rounded.sm}"
     padding: "0 14px"
-    height: "36px"
+    height: "40px"
   button-primary-hover:
     backgroundColor: "#ad221c"
   button-secondary:
@@ -62,7 +62,7 @@ components:
     textColor: "{colors.archival-ink}"
     rounded: "{rounded.sm}"
     padding: "0 14px"
-    height: "36px"
+    height: "40px"
   button-live:
     backgroundColor: "rgba(45, 212, 191, 0.14)"
     textColor: "#5eead4"
@@ -120,14 +120,14 @@ All colors target WCAG 2.1 AA (`>= 4.5:1` body/link text, `>= 5.0:1` button labe
 **Character:** Workhorse native UI sans paired with monospace purely for technical data (paths, IMDb/TMDB IDs, release names, naming templates, and `/` key hints). Only integer font weights (`400`, `500`, `600`, `700`) are used.
 
 ### Hierarchy
-- **Page Heading** (`700`, `22px`, `1.2`, `-0.025em`): Single sticky topbar title; never preceded by an eyebrow/kicker.
+- **Page Heading** (`700`, `24px`, `1.2`, `-0.025em`): Single sticky topbar title; never preceded by an eyebrow/kicker.
 - **Section Title** (`600`, `15px`, `1.3`, `-0.01em`): Above panels and grids.
-- **Body / Table Cell** (`400`, `14px`, `1.5`): Max `65–75ch` on narrative overviews.
+- **Body / Table Cell** (`400`, `15px`, `1.5`): Max `65–75ch` on narrative overviews.
 - **Metadata / Ledger Label** (`500`, `12px–12.5px`, `tabular-nums`): Media years, episode codes, file sizes, queue speeds.
 
 ## Layout
 
-Two-column app shell (`236px` sticky rail + `1fr` `minmax(0, 1fr)` content stage capped at `1380px`, `24px` padding). `.panel-grid` uses `minmax(0, 1.28fr) minmax(0, 1fr)` with `min-width: 0` on all grid children so wide tables scroll inside `.table-wrap` without overflowing viewports down to `390px`. At `<= 920px`, the rail switches to a focus-trapped off-canvas drawer (`main-area.inert = true`), inputs scale to `16px` / `42px`, `.status-ledger` folds cleanly to `2x2`, and `.kbd-hint` hides.
+Two-column app shell (`256px` sticky rail + `1fr` `minmax(0, 1fr)` content stage capped at `1440px`, `24px` padding). `.panel-grid` uses `minmax(0, 1.28fr) minmax(0, 1fr)` with `min-width: 0` on all grid children so wide tables scroll inside `.table-wrap` without overflowing viewports down to `390px`. At `<= 920px`, the rail switches to a focus-trapped off-canvas drawer (`main-area.inert = true`), inputs scale to `16px` / `42px`, `.status-ledger` folds cleanly to `2x2`, and `.kbd-hint` hides.
 
 ## Elevation & Depth
 
@@ -145,7 +145,7 @@ Sharp architectural framing (`4px` controls/badges/tabs, `6px` panels/poster til
 ## Components
 
 ### Buttons
-- **Shape:** `4px` (`--radius-sm`), `36px` standard height (`30px` `.btn-sm`), `40px+` inside touch card action rows.
+- **Shape:** `4px` (`--radius-sm`), `40px` standard height (`30px` `.btn-sm`), `40px+` inside touch card action rows.
 - **Primary:** `--accent` background (`#c92c25` dark / `#b42318` light) with crisp `#ffffff` ink; hover darkens (`#ad221c` / `#911b12`).
 - **Live (`btn-live`):** `--live-soft` fill, `--live-border` stroke, `--live-text` label; used strictly for `Watch Live`.
 - **Secondary / Ghost / Danger:** `--bg-elevated` + `--border-strong` for secondary controls; semantic danger fill/border for destructive confirms.
