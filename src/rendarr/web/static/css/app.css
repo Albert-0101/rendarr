@@ -1379,6 +1379,38 @@ td.btn-row > :last-child {
   flex-wrap: wrap;
 }
 
+.player-status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+
+.player-status-banner[hidden] {
+  display: none;
+}
+
+.player-status-banner.error {
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.player-status-banner.buffering {
+  border-color: var(--live-border);
+  color: var(--live-text);
+}
+
+.player-status-text {
+  flex: 1;
+  min-width: 0;
+}
+
 .player-sub-select {
   width: auto;
   min-width: 150px;

@@ -535,10 +535,32 @@ window.Rendarr = (() => {
     }
   }
 
+  let lastPlayerOpts = null;
+
+  function setPlayerStatus(text = "", { kind = "", showRetry = false } = {}) {
+    const banner = document.getElementById("sp-status-banner");
+    const textEl = document.getElementById("sp-status-text");
+    const retryBtn = document.getElementById("sp-retry-btn");
+    if (!banner || !textEl) return;
+    if (!text) {
+      banner.hidden = true;
+      banner.className = "player-status-banner";
+      textEl.textContent = "";
+      if (retryBtn) retryBtn.hidden = true;
+      return;
+    }
+    banner.className = `player-status-banner${kind ? ` ${kind}` : ""}`;
+    textEl.textContent = text;
+    if (retryBtn) retryBtn.hidden = !showRetry;
+    banner.hidden = false;
+  }
+
   function closePlayerModal() {
     const dlg = document.getElementById("shared-player-dialog");
     const video = document.getElementById("sp-video");
     if (!dlg || !video) return;
+    lastPlayerOpts = null;
+    setPlayerStatus("");
     video.pause();
     video.removeAttribute("src");
     video.querySelectorAll("track").forEach(tr => tr.remove());
@@ -550,9 +572,53 @@ window.Rendarr = (() => {
     const dlg = document.getElementById("shared-player-dialog");
     const video = document.getElementById("sp-video");
     if (!dlg || !video) return;
+    lastPlayerOpts = { url, title, subtitle, mediaType, mediaId };
+    setPlayerStatus("");
     document.getElementById("sp-title").textContent = title || "Now Playing";
     const subEl = document.getElementById("sp-subtitle");
     if (subEl) subEl.textContent = subtitle || "";
+
+    if (video.dataset.spPolishBound !== "1") {
+      video.dataset.spPolishBound = "1";
+      video.addEventListener("waiting", () => {
+        if (!video.getAttribute("src")) return;
+        setPlayerStatus("Buffering stream...", { kind: "buffering" });
+      });
+      video.addEventListener("canplay", () => setPlayerStatus(""));
+      video.addEventListener("playing", () => setPlayerStatus(""));
+      video.addEventListener("error", () => {
+        if (!video.getAttribute("src")) return;
+        const isLive = Boolean(lastPlayerOpts?.subtitle && /live|download/i.test(lastPlayerOpts.subtitle));
+        const msg = isLive
+          ? "Stream not ready yet — active torrent downloads need a few sequential pieces before playback starts."
+          : "Failed to load media stream. Verify the file exists on disk or retry.";
+        setPlayerStatus(msg, { kind: "error", showRetry: true });
+      });
+      const retryBtn = document.getElementById("sp-retry-btn");
+      if (retryBtn) {
+        retryBtn.addEventListener("click", () => {
+          if (!lastPlayerOpts?.url) return;
+          setPlayerStatus("Retrying stream...", { kind: "buffering" });
+          const sep = lastPlayerOpts.url.includes("?") ? "&" : "?";
+          video.src = `${lastPlayerOpts.url}${sep}_t=${Date.now()}`;
+          video.load();
+          video.play().catch(() => {});
+        });
+      }
+      dlg.addEventListener("keydown", (e) => {
+        if (!dlg.open) return;
+        if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+        if (e.key === "[" || e.key === "]") {
+          const shift = e.key === "[" ? "-500" : "500";
+          const btn = document.querySelector(`#sp-sub-sync [data-sub-shift="${shift}"]`);
+          if (btn) {
+            e.preventDefault();
+            btn.click();
+          }
+        }
+      });
+    }
+
     video.src = url;
     if (mediaType && mediaId) {
       attachPlayerSubtitles({
@@ -949,9 +1015,9 @@ window.Rendarr = (() => {
       syncBoxEl.hidden = false;
       const secLabel = offsetMs === 0 ? "0.0s" : `${offsetMs > 0 ? "+" : ""}${(offsetMs / 1000).toFixed(1)}s`;
       syncBoxEl.innerHTML = `
-        <button type="button" class="btn btn-ghost btn-sm" data-sub-shift="-500" title="Shift subtitles 0.5s earlier">-0.5s</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-sub-shift="-500" title="Shift subtitles 0.5s earlier ([)">-0.5s</button>
         <span class="dim tabular" style="font-size:12px;min-width:36px;text-align:center">${secLabel}</span>
-        <button type="button" class="btn btn-ghost btn-sm" data-sub-shift="500" title="Shift subtitles 0.5s later">+0.5s</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-sub-shift="500" title="Shift subtitles 0.5s later (])">+0.5s</button>
         ${offsetMs !== 0 ? `<button type="button" class="btn btn-secondary btn-sm" data-sub-save>Save Sync</button>` : ""}
       `;
     };

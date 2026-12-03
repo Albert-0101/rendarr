@@ -191,6 +191,10 @@
       </div>
     </div>
     <div class="modal-body" style="padding:12px">
+      <div class="player-status-banner" id="sp-status-banner" role="status" aria-live="polite" hidden>
+        <span class="player-status-text" id="sp-status-text"></span>
+        <button type="button" class="btn btn-secondary btn-sm" id="sp-retry-btn" hidden>Retry Stream</button>
+      </div>
       <div class="jf-player-shell" style="margin-bottom:0">
         <video id="sp-video" controls playsinline crossorigin="anonymous"></video>
       </div>

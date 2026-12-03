@@ -64,6 +64,17 @@
       return;
     }
 
+    const langNames = typeof Intl !== "undefined" && Intl.DisplayNames
+      ? new Intl.DisplayNames(["en"], { type: "language" })
+      : null;
+    const formatLang = (code) => {
+      try {
+        return (langNames && langNames.of(code)) || code.toUpperCase();
+      } catch {
+        return code.toUpperCase();
+      }
+    };
+
     el.innerHTML = `<div class="table-wrap"><table>
       <thead><tr><th>Title</th><th>Type</th><th>Found</th><th>Missing</th><th>Action</th></tr></thead>
       <tbody>
@@ -74,7 +85,7 @@
             <td>${(r.found_languages || []).map(l => `<span class="badge badge-ok">${esc(l)}</span>`).join(" ") || '<span class="dim">None</span>'}</td>
             <td>${r.missing_languages.map(l => `<span class="badge badge-warn">${esc(l)}</span>`).join(" ")}</td>
             <td class="btn-row">
-              ${r.missing_languages.map(l => `<button type="button" class="btn btn-primary btn-sm" data-dl-sub data-type="${r.media_type}" data-id="${r.media_id}" data-lang="${esc(l)}">Fetch ${esc(l)}</button>`).join("")}
+              ${r.missing_languages.map(l => `<button type="button" class="btn btn-primary btn-sm" data-dl-sub data-type="${r.media_type}" data-id="${r.media_id}" data-lang="${esc(l)}">Fetch ${esc(formatLang(l))}</button>`).join("")}
             </td>
           </tr>
         `).join("")}
