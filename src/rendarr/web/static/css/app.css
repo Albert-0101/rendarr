@@ -1438,6 +1438,42 @@ td.btn-row > :last-child {
   white-space: nowrap;
 }
 
+.toolbar-more {
+  position: relative;
+}
+
+.toolbar-more > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.toolbar-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.toolbar-more-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 35;
+  min-width: 220px;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.toolbar-more-menu .select,
+.toolbar-more-menu .btn,
+.toolbar-more-menu .jf-tabs {
+  width: 100%;
+}
+
 /* Empty & Skeleton States */
 .empty-state {
   padding: 40px 24px;

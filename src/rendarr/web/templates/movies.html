@@ -7,25 +7,30 @@
       <button type="button" class="jf-tab" data-movie-tab="watch" id="tab-movies-watch">Live Watch</button>
     </div>
     <input class="input" id="movie-filter" type="search" aria-label="Filter movies" placeholder="Filter movies..." style="width:210px">
-    <select class="select" id="movie-status-filter" aria-label="Filter by status" style="width:170px">
-      <option value="all">All Statuses</option>
-      <option value="playable">Playable (Ready &amp; Live)</option>
-      <option value="available">Available on Disk</option>
-      <option value="missing">Missing File</option>
-    </select>
-    <select class="select" id="movie-sort" aria-label="Sort movies" style="width:155px">
-      <option value="title">Sort: Title A–Z</option>
-      <option value="year_desc">Sort: Newest Year</option>
-      <option value="recent">Sort: Recently Added</option>
-      <option value="size_desc">Sort: Largest File</option>
-    </select>
-    <div class="jf-tabs" role="tablist" aria-label="View mode">
-      <button type="button" class="jf-tab active" data-view-mode="grid">Cards</button>
-      <button type="button" class="jf-tab" data-view-mode="table">Table</button>
-    </div>
   </div>
   <div class="btn-row">
-    <button type="button" class="btn btn-secondary" id="btn-scan-lib">Scan Disk</button>
+    <details class="toolbar-more">
+      <summary class="btn btn-secondary btn-sm">Filters &amp; View</summary>
+      <div class="toolbar-more-menu">
+        <select class="select" id="movie-status-filter" aria-label="Filter by status">
+          <option value="all">All Statuses</option>
+          <option value="playable">Playable (Ready &amp; Live)</option>
+          <option value="available">Available on Disk</option>
+          <option value="missing">Missing File</option>
+        </select>
+        <select class="select" id="movie-sort" aria-label="Sort movies">
+          <option value="title">Sort: Title A–Z</option>
+          <option value="year_desc">Sort: Newest Year</option>
+          <option value="recent">Sort: Recently Added</option>
+          <option value="size_desc">Sort: Largest File</option>
+        </select>
+        <div class="jf-tabs" role="tablist" aria-label="View mode">
+          <button type="button" class="jf-tab active" data-view-mode="grid">Cards</button>
+          <button type="button" class="jf-tab" data-view-mode="table">Table</button>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-scan-lib">Scan Disk</button>
+      </div>
+    </details>
     <button type="button" class="btn btn-primary" id="btn-open-add-movie">+ Add Movie</button>
   </div>
 </div>

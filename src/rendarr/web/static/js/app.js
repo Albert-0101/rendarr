@@ -302,7 +302,7 @@ window.Rendarr = (() => {
     `;
   }
 
-  const THEMES = ["dark", "light", "midnight", "nord", "dracula", "forest"];
+  const THEMES = ["dark", "light"];
 
   function applyTheme(theme) {
     const next = THEMES.includes(theme) ? theme : "dark";
@@ -316,6 +316,12 @@ window.Rendarr = (() => {
       sun.hidden = next === "light";
       moon.hidden = next !== "light";
     }
+    const toggleBtn = document.getElementById("theme-toggle-btn");
+    if (toggleBtn) {
+      const nextLabel = next === "light" ? "Switch to Cinema Dark theme" : "Switch to Archival Paper theme";
+      toggleBtn.setAttribute("aria-label", nextLabel);
+      toggleBtn.setAttribute("title", nextLabel);
+    }
     window.dispatchEvent(new CustomEvent("rentarr:theme-change", { detail: { theme: next } }));
   }
 
@@ -326,15 +332,24 @@ window.Rendarr = (() => {
     const btn = document.getElementById("theme-toggle-btn");
     if (btn) {
       btn.addEventListener("click", () => {
-        const idx = THEMES.indexOf(document.documentElement.dataset.theme || "dark");
-        const next = THEMES[(idx + 1) % THEMES.length];
-        applyTheme(next);
+        const active = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+        applyTheme(active === "light" ? "dark" : "light");
       });
     }
     document.addEventListener("click", (e) => {
       const themeBtn = e.target.closest("[data-set-theme]");
       if (themeBtn) {
         applyTheme(themeBtn.dataset.setTheme);
+      }
+      document.querySelectorAll("details.toolbar-more[open]").forEach((d) => {
+        if (!d.contains(e.target)) d.open = false;
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        document.querySelectorAll("details.toolbar-more[open]").forEach((d) => {
+          d.open = false;
+        });
       }
     });
   }

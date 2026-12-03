@@ -91,7 +91,7 @@
             <thead><tr><th>Type</th><th>Title</th><th>Details</th><th>Status</th></tr></thead>
             <tbody>
               ${items.map(ev => {
-                const href = ev.media_type === "episode" && ev.series_id ? `/series/${ev.series_id}` : `/movies?q=${encodeURIComponent(ev.title || "")}`;
+                const href = ev.media_type === "episode" && ev.series_id ? `/series/${ev.series_id}` : `/library?tab=movies&q=${encodeURIComponent(ev.title || "")}`;
                 return `
                   <tr>
                     <td><span class="badge badge-neutral">${ev.media_type === "movie" ? "Movie" : "Episode"}</span></td>

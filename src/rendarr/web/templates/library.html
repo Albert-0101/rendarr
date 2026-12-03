@@ -9,15 +9,19 @@
       <button type="button" class="jf-tab" data-lib-tab="watch" id="tab-lib-watch">Live Watch</button>
     </div>
     <input class="input" id="lib-filter" type="search" placeholder="Filter library..." aria-label="Filter library" style="width:160px;min-width:110px;flex:0 1 160px">
-    <select class="select" id="lib-sort" aria-label="Sort library" style="width:145px">
-      <option value="title">Sort: Title (A-Z)</option>
-      <option value="recent">Sort: Recently Added</option>
-      <option value="year">Sort: Release Year</option>
-    </select>
-  </div>
   <div class="toolbar-right">
-    <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-search-all" title="Search all missing TV shows and movies">Search All</button>
-    <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-scan">Scan Disk</button>
+    <details class="toolbar-more">
+      <summary class="btn btn-secondary btn-sm">More</summary>
+      <div class="toolbar-more-menu">
+        <select class="select" id="lib-sort" aria-label="Sort library">
+          <option value="title">Sort: Title (A-Z)</option>
+          <option value="recent">Sort: Recently Added</option>
+          <option value="year">Sort: Release Year</option>
+        </select>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-search-all" title="Search all missing TV shows and movies">Search All</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-scan">Scan Disk</button>
+      </div>
+    </details>
     <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-add-series">+ Add TV Show</button>
     <button type="button" class="btn btn-primary btn-sm" id="btn-lib-add-movie">+ Add Movie</button>
   </div>
@@ -146,7 +150,10 @@
   const { api, toast, withBusyButton, confirm, formatBytes, esc, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
   let allMovies = [];
   let allSeries = [];
-  let libTab = new URLSearchParams(window.location.search).get("tab") || "all";
+  const libParams = new URLSearchParams(window.location.search);
+  let libTab = libParams.get("tab") || "all";
+  const initialLibQuery = libParams.get("q") || "";
+  if (initialLibQuery) document.getElementById("lib-filter").value = initialLibQuery;
   let pickedMovie = null;
   let pickedSeries = null;
 
