@@ -176,7 +176,7 @@
 <script>
 (() => {
   const {
-    api, toast, showLoading, hideLoading, confirm, formatBytes, formatSpeed, formatEta, esc,
+    api, toast, withBusyButton, confirm, formatBytes, formatSpeed, formatEta, esc,
     statusBadge, emptyState, refreshNavBadges, openPlayerModal, isInteractionActive,
   } = window.Rentarr;
 
@@ -409,22 +409,17 @@
       confirmLabel: "Cancel All",
     });
     if (!ok) return;
-    btn.disabled = true;
-    const orig = btn.textContent;
-    btn.textContent = "Cancelling...";
-    showLoading("Cancelling downloads...");
-    try {
-      const res = await api("/api/queue", { method: "DELETE" });
-      lastQueue = [];
-      toast(`Cancelled ${res.deleted || 0} download(s)`);
-      await loadAll();
-    } catch (err) {
-      toast(err.message, "error");
-    } finally {
-      hideLoading();
-      btn.textContent = orig;
-      btn.disabled = lastQueue.length === 0;
-    }
+    await withBusyButton(btn, "Cancelling...", async ({ signal }) => {
+      try {
+        const res = await api("/api/queue", { method: "DELETE", signal });
+        lastQueue = [];
+        toast(`Cancelled ${res.deleted || 0} download(s)`);
+        await loadAll();
+      } catch (err) {
+        if (err.name !== "AbortError") toast(err.message, "error");
+      }
+      return { keepDisabled: lastQueue.length === 0 };
+    });
   });
 
   document.getElementById("btn-sync-now").addEventListener("click", async (e) => {

@@ -1732,6 +1732,26 @@ dialog.modal::backdrop {
   animation: rendarr-spin 0.7s linear infinite;
 }
 
+.spinner-sm {
+  width: 13px;
+  height: 13px;
+  border-width: 2px;
+  flex-shrink: 0;
+}
+
+.btn-primary .spinner-sm,
+.btn-danger .spinner-sm {
+  border-color: rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+}
+
+.btn[aria-busy="true"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
 .spinner-lg {
   width: 28px;
   height: 28px;

@@ -64,7 +64,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, showLoading, hideLoading, confirm, relativeTime, esc, statusBadge, emptyState, refreshNavBadges } = window.Rentarr;
+  const { api, toast, withBusyButton, confirm, relativeTime, esc, statusBadge, emptyState, refreshNavBadges } = window.Rentarr;
   let allReqs = [];
   let statusFilter = "all";
 
@@ -163,59 +163,50 @@
   document.getElementById("new-req-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = document.getElementById("r-submit-btn");
-    const orig = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = "Submitting...";
-    showLoading("Submitting request...");
-    try {
-      const y = document.getElementById("r-year").value.trim();
-      const res = await api("/api/requests", {
-        method: "POST",
-        body: JSON.stringify({
-          media_type: document.getElementById("r-type").value,
-          title: document.getElementById("r-title").value.trim(),
-          year: y ? Number(y) : null,
-          requested_by: document.getElementById("r-by").value.trim() || "household",
-          notes: document.getElementById("r-notes").value.trim(),
-        }),
-      });
-      document.getElementById("new-req-dialog").close();
-      e.target.reset();
-      document.getElementById("r-by").value = "household";
-      toast(`Request created (${res.status})`);
-      refreshNavBadges();
-      loadRequests();
-    } catch (err) {
-      toast(err.message, "error");
-    } finally {
-      hideLoading();
-      btn.disabled = false;
-      btn.textContent = orig;
-    }
+    await withBusyButton(btn, "Submitting...", async ({ signal }) => {
+      try {
+        const y = document.getElementById("r-year").value.trim();
+        const res = await api("/api/requests", {
+          method: "POST",
+          signal,
+          body: JSON.stringify({
+            media_type: document.getElementById("r-type").value,
+            title: document.getElementById("r-title").value.trim(),
+            year: y ? Number(y) : null,
+            requested_by: document.getElementById("r-by").value.trim() || "household",
+            notes: document.getElementById("r-notes").value.trim(),
+          }),
+        });
+        document.getElementById("new-req-dialog").close();
+        e.target.reset();
+        document.getElementById("r-by").value = "household";
+        toast(`Request created (${res.status})`);
+        refreshNavBadges();
+        loadRequests();
+      } catch (err) {
+        if (err.name !== "AbortError") toast(err.message, "error");
+      }
+    });
   });
 
   document.addEventListener("click", async (e) => {
     const act = e.target.closest("[data-req-act]");
     if (act) {
-      const orig = act.textContent;
-      act.disabled = true;
-      act.textContent = act.dataset.reqAct === "approve" ? "Approving..." : "Declining...";
-      showLoading(act.dataset.reqAct === "approve" ? "Approving request & searching..." : "Declining request...");
-      try {
-        await api(`/api/requests/${act.dataset.id}/action`, {
-          method: "POST",
-          body: JSON.stringify({ action: act.dataset.reqAct }),
-        });
-        toast(`Request ${act.dataset.reqAct}d`);
-        refreshNavBadges();
-        loadRequests();
-      } catch (err) {
-        toast(err.message, "error");
-        act.disabled = false;
-        act.textContent = orig;
-      } finally {
-        hideLoading();
-      }
+      const actionName = act.dataset.reqAct;
+      await withBusyButton(act, actionName === "approve" ? "Approving..." : "Declining...", async ({ signal }) => {
+        try {
+          await api(`/api/requests/${act.dataset.id}/action`, {
+            method: "POST",
+            signal,
+            body: JSON.stringify({ action: actionName }),
+          });
+          toast(`Request ${actionName}d`);
+          refreshNavBadges();
+          loadRequests();
+        } catch (err) {
+          if (err.name !== "AbortError") toast(err.message, "error");
+        }
+      });
       return;
     }
     const del = e.target.closest("[data-req-del]");

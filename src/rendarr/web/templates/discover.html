@@ -36,7 +36,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, showLoading, hideLoading, esc, starIcon, emptyState, refreshNavBadges } = window.Rentarr;
+  const { api, toast, withBusyButton, esc, starIcon, emptyState, refreshNavBadges } = window.Rentarr;
   let currentItems = [];
   let requestSeq = 0;
   let searchDebounce = null;
@@ -522,58 +522,55 @@
       e.stopPropagation();
       const idx = Number(addBtn.dataset.addIdx);
       const item = currentItems[idx];
-      addBtn.disabled = true;
-      addBtn.textContent = "Adding...";
-      showLoading(`Adding ${item.title} & searching for best release...`);
-      try {
-        if (item.media_type === "movie") {
-          await api("/api/movies", {
-            method: "POST",
-            body: JSON.stringify({
-              tmdb_id: item.tmdb_id,
-              imdb_id: item.imdb_id,
-              title: item.title,
-              year: item.year,
-              overview: item.overview || "",
-              poster_url: item.poster_url,
-              backdrop_url: item.backdrop_url,
-              genres: item.genres || [],
-              search_on_add: true,
-            }),
-          });
-          toast(`Added ${item.title} to Movies & searched for best release`);
-        } else {
-          await api("/api/series", {
-            method: "POST",
-            body: JSON.stringify({
-              tmdb_id: item.tmdb_id,
-              tvdb_id: item.tvdb_id,
-              imdb_id: item.imdb_id,
-              title: item.title,
-              year: item.year,
-              overview: item.overview || "",
-              network: item.network,
-              poster_url: item.poster_url,
-              backdrop_url: item.backdrop_url,
-              genres: item.genres || [],
-              search_on_add: true,
-            }),
-          });
-          toast(`Added ${item.title} to TV Series & searched for best release`);
+      await withBusyButton(addBtn, "Adding...", async ({ signal }) => {
+        try {
+          if (item.media_type === "movie") {
+            await api("/api/movies", {
+              method: "POST",
+              signal,
+              body: JSON.stringify({
+                tmdb_id: item.tmdb_id,
+                imdb_id: item.imdb_id,
+                title: item.title,
+                year: item.year,
+                overview: item.overview || "",
+                poster_url: item.poster_url,
+                backdrop_url: item.backdrop_url,
+                genres: item.genres || [],
+                search_on_add: true,
+              }),
+            });
+            toast(`Added ${item.title} to Movies & searched for best release`);
+          } else {
+            await api("/api/series", {
+              method: "POST",
+              signal,
+              body: JSON.stringify({
+                tmdb_id: item.tmdb_id,
+                tvdb_id: item.tvdb_id,
+                imdb_id: item.imdb_id,
+                title: item.title,
+                year: item.year,
+                overview: item.overview || "",
+                network: item.network,
+                poster_url: item.poster_url,
+                backdrop_url: item.backdrop_url,
+                genres: item.genres || [],
+                search_on_add: true,
+              }),
+            });
+            toast(`Added ${item.title} to TV Series & searched for best release`);
+          }
+          await refreshKnownState();
+          refreshNavBadges();
+          renderGrid(currentItems, lastMeta.source, lastMeta.tmdb_configured);
+          if (document.getElementById("discover-detail-dialog").open) {
+            renderDetailModal(currentItems[idx], idx, false);
+          }
+        } catch (err) {
+          if (err.name !== "AbortError") toast(err.message, "error");
         }
-        await refreshKnownState();
-        refreshNavBadges();
-        renderGrid(currentItems, lastMeta.source, lastMeta.tmdb_configured);
-        if (document.getElementById("discover-detail-dialog").open) {
-          renderDetailModal(currentItems[idx], idx, false);
-        }
-      } catch (err) {
-        toast(err.message, "error");
-        addBtn.disabled = false;
-        addBtn.textContent = "Add";
-      } finally {
-        hideLoading();
-      }
+      });
       return;
     }
 

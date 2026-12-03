@@ -172,6 +172,7 @@
     <div class="loading-card">
       <span class="spinner spinner-lg" aria-hidden="true"></span>
       <span class="loading-label" id="global-loading-label">Loading...</span>
+      <button type="button" class="btn btn-ghost btn-sm" id="global-loading-cancel" hidden>Cancel</button>
     </div>
   </div>
 
@@ -204,6 +205,10 @@
     </div>
     <div class="modal-body">
       <p class="muted" id="confirm-message" style="margin:0"></p>
+      <div class="field" id="confirm-type-wrap" style="margin-top:12px;margin-bottom:0" hidden>
+        <label for="confirm-type-input" id="confirm-type-label">Type RESET to confirm</label>
+        <input class="input mono" id="confirm-type-input" autocomplete="off" spellcheck="false" />
+      </div>
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-secondary" id="confirm-cancel-btn">Cancel</button>

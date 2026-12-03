@@ -58,12 +58,26 @@ window.Rendarr = (() => {
   }
 
   let loadingDepth = 0;
+  let activeLoadingCancel = null;
 
-  function showLoading(message = "Loading...") {
+  function showLoading(message = "Loading...", { onCancel = null } = {}) {
     loadingDepth += 1;
     const overlay = document.getElementById("global-loading-overlay");
     const label = document.getElementById("global-loading-label");
+    const cancelBtn = document.getElementById("global-loading-cancel");
     if (label) label.textContent = message;
+    activeLoadingCancel = typeof onCancel === "function" ? onCancel : null;
+    if (cancelBtn) {
+      cancelBtn.hidden = !activeLoadingCancel;
+      cancelBtn.onclick = activeLoadingCancel
+        ? () => {
+            const cb = activeLoadingCancel;
+            loadingDepth = 0;
+            hideLoading();
+            cb();
+          }
+        : null;
+    }
     if (overlay) overlay.hidden = false;
   }
 
@@ -71,7 +85,34 @@ window.Rendarr = (() => {
     loadingDepth = Math.max(0, loadingDepth - 1);
     if (loadingDepth === 0) {
       const overlay = document.getElementById("global-loading-overlay");
+      const cancelBtn = document.getElementById("global-loading-cancel");
+      activeLoadingCancel = null;
+      if (cancelBtn) {
+        cancelBtn.hidden = true;
+        cancelBtn.onclick = null;
+      }
       if (overlay) overlay.hidden = true;
+    }
+  }
+
+  async function withBusyButton(btn, busyLabel, taskFn) {
+    if (!btn || btn.dataset.busy === "1") return null;
+    const origHtml = btn.innerHTML;
+    const controller = new AbortController();
+    btn.dataset.busy = "1";
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    btn.innerHTML = `<span class="spinner spinner-sm" aria-hidden="true"></span><span>${esc(busyLabel)}</span>`;
+    let keepDisabled = false;
+    try {
+      const res = await taskFn({ signal: controller.signal, abort: () => controller.abort() });
+      if (res && res.keepDisabled) keepDisabled = true;
+      return res;
+    } finally {
+      btn.dataset.busy = "0";
+      btn.removeAttribute("aria-busy");
+      btn.innerHTML = origHtml;
+      btn.disabled = keepDisabled;
     }
   }
 
@@ -101,11 +142,16 @@ window.Rendarr = (() => {
     message = "Are you sure you want to continue?",
     confirmLabel = "Delete",
     danger = true,
+    requireText = "",
   } = {}) {
     return new Promise((resolve) => {
       const dlg = document.getElementById("confirm-dialog");
       if (!dlg || typeof dlg.showModal !== "function") {
-        resolve(window.confirm(message));
+        if (requireText) {
+          resolve(window.prompt(`${message}\n\nType ${requireText} to confirm:`) === requireText);
+        } else {
+          resolve(window.confirm(message));
+        }
         return;
       }
       const titleEl = document.getElementById("confirm-title");
@@ -113,17 +159,46 @@ window.Rendarr = (() => {
       const okBtn = document.getElementById("confirm-ok-btn");
       const cancelBtn = document.getElementById("confirm-cancel-btn");
       const closeBtn = document.getElementById("confirm-close-btn");
+      const typeWrap = document.getElementById("confirm-type-wrap");
+      const typeLabel = document.getElementById("confirm-type-label");
+      const typeInput = document.getElementById("confirm-type-input");
 
       titleEl.textContent = title;
       msgEl.textContent = message;
       okBtn.textContent = confirmLabel;
       okBtn.className = `btn ${danger ? "btn-danger" : "btn-primary"}`;
 
+      const syncConfirmGate = () => {
+        if (!requireText) {
+          okBtn.disabled = false;
+          return;
+        }
+        okBtn.disabled = (typeInput?.value || "").trim() !== requireText;
+      };
+
+      if (typeWrap && typeInput && typeLabel) {
+        if (requireText) {
+          typeLabel.textContent = `Type ${requireText} to confirm`;
+          typeInput.value = "";
+          typeInput.placeholder = requireText;
+          typeWrap.hidden = false;
+          typeInput.addEventListener("input", syncConfirmGate);
+        } else {
+          typeWrap.hidden = true;
+          typeInput.value = "";
+        }
+      }
+      syncConfirmGate();
+
       const cleanup = (result) => {
         okBtn.removeEventListener("click", onOk);
         cancelBtn.removeEventListener("click", onCancel);
         closeBtn.removeEventListener("click", onCancel);
         dlg.removeEventListener("cancel", onDialogCancel);
+        if (typeInput) typeInput.removeEventListener("input", syncConfirmGate);
+        if (typeWrap) typeWrap.hidden = true;
+        if (typeInput) typeInput.value = "";
+        okBtn.disabled = false;
         if (dlg.open) dlg.close();
         resolve(result);
       };
@@ -1090,6 +1165,7 @@ window.Rendarr = (() => {
     toast,
     showLoading,
     hideLoading,
+    withBusyButton,
     confirm,
     formatBytes,
     formatSpeed,

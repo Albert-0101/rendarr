@@ -121,7 +121,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, showLoading, hideLoading, confirm, esc, emptyState, refreshNavBadges, attachPlayerSubtitles, bindVideoErrorHandler, openPlayerModal } = window.Rentarr;
+  const { api, toast, withBusyButton, confirm, esc, emptyState, refreshNavBadges, attachPlayerSubtitles, bindVideoErrorHandler, openPlayerModal } = window.Rentarr;
   let allSeries = [];
   let viewMode = "grid";
   let seriesTab = new URLSearchParams(window.location.search).get("tab") === "watch" ? "watch" : "all";
@@ -468,44 +468,39 @@
   document.getElementById("add-series-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const saveBtn = document.getElementById("s-save-btn");
-    const orig = saveBtn.textContent;
-    saveBtn.disabled = true;
-    saveBtn.textContent = "Adding...";
-    showLoading("Adding TV series to library...");
-    try {
-      const tmdbVal = document.getElementById("s-tmdb").value.trim();
-      const imdbVal = document.getElementById("s-imdb").value.trim();
-      const yearVal = document.getElementById("s-year").value.trim();
-      await api("/api/series", {
-        method: "POST",
-        body: JSON.stringify({
-          title: document.getElementById("s-title").value.trim(),
-          year: yearVal ? Number(yearVal) : null,
-          tmdb_id: tmdbVal ? Number(tmdbVal) : null,
-          tvdb_id: pickedSeries?.tvdb_id || null,
-          imdb_id: imdbVal || null,
-          network: document.getElementById("s-network").value.trim() || null,
-          overview: document.getElementById("s-overview").value.trim(),
-          poster_url: pickedSeries?.poster_url || null,
-          backdrop_url: pickedSeries?.backdrop_url || null,
-          genres: pickedSeries?.genres || [],
-          monitored: document.getElementById("s-monitored").checked,
-          season_folder: document.getElementById("s-season-folder").checked,
-        }),
-      });
-      document.getElementById("add-series-dialog").close();
-      e.target.reset();
-      pickedSeries = null;
-      toast("Series added to library");
-      refreshNavBadges();
-      loadSeries();
-    } catch (err) {
-      toast(err.message, "error");
-    } finally {
-      hideLoading();
-      saveBtn.disabled = false;
-      saveBtn.textContent = orig;
-    }
+    await withBusyButton(saveBtn, "Adding...", async ({ signal }) => {
+      try {
+        const tmdbVal = document.getElementById("s-tmdb").value.trim();
+        const imdbVal = document.getElementById("s-imdb").value.trim();
+        const yearVal = document.getElementById("s-year").value.trim();
+        await api("/api/series", {
+          method: "POST",
+          signal,
+          body: JSON.stringify({
+            title: document.getElementById("s-title").value.trim(),
+            year: yearVal ? Number(yearVal) : null,
+            tmdb_id: tmdbVal ? Number(tmdbVal) : null,
+            tvdb_id: pickedSeries?.tvdb_id || null,
+            imdb_id: imdbVal || null,
+            network: document.getElementById("s-network").value.trim() || null,
+            overview: document.getElementById("s-overview").value.trim(),
+            poster_url: pickedSeries?.poster_url || null,
+            backdrop_url: pickedSeries?.backdrop_url || null,
+            genres: pickedSeries?.genres || [],
+            monitored: document.getElementById("s-monitored").checked,
+            season_folder: document.getElementById("s-season-folder").checked,
+          }),
+        });
+        document.getElementById("add-series-dialog").close();
+        e.target.reset();
+        pickedSeries = null;
+        toast("Series added to library");
+        refreshNavBadges();
+        loadSeries();
+      } catch (err) {
+        if (err.name !== "AbortError") toast(err.message, "error");
+      }
+    });
   });
 
   document.addEventListener("DOMContentLoaded", () => {
