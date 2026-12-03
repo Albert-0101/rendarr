@@ -131,13 +131,14 @@ namespace RendarrInstaller
 
                 if (progressCallback != null) progressCallback(85, "Creating shortcuts and uninstaller...");
                 string exePath = Path.Combine(installDir, "Rendarr.exe");
+                string iconLocation = exePath + ",0";
                 if (desktopShortcut)
                 {
                     string desktopLnk = Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                         "Rendarr.lnk"
                     );
-                    CreateShortcut(desktopLnk, exePath, installDir, "Rendarr Media Automation Desktop");
+                    CreateShortcut(desktopLnk, exePath, installDir, "Rendarr Media Automation Desktop", iconLocation);
                 }
                 if (startMenuShortcut)
                 {
@@ -150,7 +151,8 @@ namespace RendarrInstaller
                         Path.Combine(startMenuDir, "Rendarr.lnk"),
                         exePath,
                         installDir,
-                        "Rendarr Media Automation Desktop"
+                        "Rendarr Media Automation Desktop",
+                        iconLocation
                     );
                 }
 
@@ -175,7 +177,7 @@ namespace RendarrInstaller
             }
         }
 
-        private static void CreateShortcut(string shortcutPath, string targetPath, string workingDir, string description)
+        private static void CreateShortcut(string shortcutPath, string targetPath, string workingDir, string description, string iconLocation)
         {
             try
             {
@@ -193,6 +195,10 @@ namespace RendarrInstaller
                 scType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { targetPath });
                 scType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { workingDir });
                 scType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { description });
+                if (!string.IsNullOrEmpty(iconLocation))
+                {
+                    scType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { iconLocation });
+                }
                 scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
             }
             catch { }
@@ -232,6 +238,7 @@ namespace RendarrInstaller
                         key.SetValue("DisplayName", "Rendarr");
                         key.SetValue("DisplayVersion", "0.1.1");
                         key.SetValue("Publisher", "Rendarr");
+                        key.SetValue("DisplayIcon", Path.Combine(installDir, "Rendarr.exe") + ",0");
                         key.SetValue("InstallLocation", installDir);
                         key.SetValue("UninstallString", "\"" + uninstallBat + "\"");
                         key.SetValue("NoModify", 1, RegistryValueKind.DWord);
@@ -276,7 +283,11 @@ namespace RendarrInstaller
 
         public InstallerForm(string defaultDir)
         {
+            Icon appIcon = null;
+            try { appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+
             Text = "Rendarr Setup";
+            if (appIcon != null) Icon = appIcon;
             Size = new Size(520, 360);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -284,17 +295,26 @@ namespace RendarrInstaller
             BackColor = Color.FromArgb(20, 24, 33);
             ForeColor = Color.White;
 
+            PictureBox logoBox = new PictureBox();
+            logoBox.Location = new Point(22, 18);
+            logoBox.Size = new Size(44, 44);
+            logoBox.SizeMode = PictureBoxSizeMode.Zoom;
+            if (appIcon != null)
+            {
+                logoBox.Image = appIcon.ToBitmap();
+            }
+
             Label title = new Label();
             title.Text = "Install Rendarr Desktop";
             title.Font = new Font("Segoe UI", 14f, FontStyle.Bold);
-            title.Location = new Point(22, 18);
+            title.Location = new Point(76, 16);
             title.AutoSize = true;
 
             Label sub = new Label();
             sub.Text = "Unified *arr desktop app with IMDb metadata, built-in torrent engine, and indexers.";
             sub.ForeColor = Color.FromArgb(175, 184, 200);
-            sub.Location = new Point(22, 48);
-            sub.Size = new Size(460, 22);
+            sub.Location = new Point(76, 44);
+            sub.Size = new Size(406, 30);
 
             Label dirLbl = new Label();
             dirLbl.Text = "Installation Folder:";
@@ -371,7 +391,7 @@ namespace RendarrInstaller
 
             Controls.AddRange(new Control[]
             {
-                title, sub, dirLbl, _dirBox, browseBtn,
+                logoBox, title, sub, dirLbl, _dirBox, browseBtn,
                 _chkDesktop, _chkStartMenu, _chkLaunch,
                 _statusLabel, _progress, _installBtn, _cancelBtn
             });

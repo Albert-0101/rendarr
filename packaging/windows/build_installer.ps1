@@ -10,9 +10,14 @@ $StageDir = Join-Path $env:TEMP ("rentarr-stage-" + [Guid]::NewGuid().ToString("
 $Csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $CompressDll = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\System.IO.Compression.dll"
 $CompressFsDll = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\System.IO.Compression.FileSystem.dll"
+$IconPath = Join-Path $PSScriptRoot "rendarr.ico"
 
 if (-not (Test-Path $Csc)) {
     throw "csc.exe not found at $Csc"
+}
+
+if (-not (Test-Path $IconPath)) {
+    & (Join-Path $PSScriptRoot "generate_icon.ps1") -OutIco $IconPath
 }
 
 if (-not (Test-Path $DistDir)) {
@@ -29,7 +34,7 @@ $PayloadZip = Join-Path $env:TEMP ("rentarr-payload-" + [Guid]::NewGuid().ToStri
 
 try {
     Write-Host "Compiling Rendarr.exe..."
-    & $Csc /nologo /optimize+ /target:winexe /out:$DesktopExeTemp `
+    & $Csc /nologo /optimize+ /target:winexe /win32icon:$IconPath /out:$DesktopExeTemp `
         /reference:System.dll `
         /reference:System.Drawing.dll `
         /reference:System.Windows.Forms.dll `
@@ -38,6 +43,7 @@ try {
 
     Write-Host "Staging application payload..."
     Copy-Item $DesktopExeTemp (Join-Path $StageDir "Rendarr.exe")
+    Copy-Item $IconPath (Join-Path $StageDir "rendarr.ico")
     Copy-Item (Join-Path $Root "pyproject.toml") (Join-Path $StageDir "pyproject.toml")
 
     & robocopy (Join-Path $Root "src") (Join-Path $StageDir "src") /E /R:2 /W:1 /XD __pycache__ /XF *.pyc | Out-Null
@@ -58,7 +64,7 @@ try {
     )
 
     Write-Host "Compiling RendarrSetup.exe..."
-    & $Csc /nologo /optimize+ /target:winexe /out:$SetupExeTemp `
+    & $Csc /nologo /optimize+ /target:winexe /win32icon:$IconPath /out:$SetupExeTemp `
         /resource:"$PayloadZip,rentarr-payload.zip" `
         /reference:System.dll `
         /reference:System.Drawing.dll `

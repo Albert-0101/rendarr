@@ -188,6 +188,7 @@ namespace RendarrDesktop
         {
             Form splash = new Form();
             splash.Text = "Rendarr";
+            splash.Icon = GetAppIcon();
             splash.FormBorderStyle = FormBorderStyle.FixedDialog;
             splash.StartPosition = FormStartPosition.CenterScreen;
             splash.ControlBox = false;
@@ -274,6 +275,7 @@ namespace RendarrDesktop
             // Embedded WinForms WebBrowser fallback if Edge/Chrome are unavailable
             Form host = new Form();
             host.Text = "Rendarr";
+            host.Icon = GetAppIcon();
             host.Size = new Size(1280, 820);
             host.StartPosition = FormStartPosition.CenterScreen;
             WebBrowser wb = new WebBrowser();
@@ -290,7 +292,7 @@ namespace RendarrDesktop
             using (var menu = new ContextMenuStrip())
             using (var tray = new NotifyIcon())
             {
-                tray.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
+                tray.Icon = GetAppIcon();
                 tray.Text = "Rendarr Desktop";
                 tray.Visible = true;
 
@@ -323,6 +325,25 @@ namespace RendarrDesktop
                 }
             }
             return null;
+        }
+
+        private static Icon GetAppIcon()
+        {
+            try
+            {
+                Icon exeIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                if (exeIcon != null) return exeIcon;
+            }
+            catch { }
+
+            try
+            {
+                string icoPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "rendarr.ico");
+                if (File.Exists(icoPath)) return new Icon(icoPath);
+            }
+            catch { }
+
+            return SystemIcons.Application;
         }
     }
 }
