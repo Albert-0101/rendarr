@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-import json
 
 from rendarr.models import AppSetting, DownloadClient, HistoryEvent, Indexer, RootFolder
 from rendarr.schemas import OnboardingCompleteIn

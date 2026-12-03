@@ -140,8 +140,8 @@ async def test_torrent_download_job_fetches_metadata_and_verifies_pieces(
 async def test_builtin_manager_auto_resumes_after_close_and_skips_completed_pieces(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    from rendarr.services.download_client import BuiltinTorrentClient
     from rendarr.models import DownloadClient
+    from rendarr.services.download_client import BuiltinTorrentClient
     from rendarr.services.torrent_engine import BuiltinTorrentManager
 
     file_bytes = b"AUTO-RESUME-TEST-PAYLOAD-0123456" * 1024  # 32 KB -> 2 pieces of 16 KB

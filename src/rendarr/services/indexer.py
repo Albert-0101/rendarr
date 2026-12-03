@@ -17,7 +17,6 @@ from rendarr.schemas import ReleaseResult
 from rendarr.services.release_parser import parse_release_title, score_release
 from rendarr.services.torrent_engine import DEFAULT_TRACKERS
 
-
 DEFAULT_HTTP_HEADERS: dict[str, str] = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "

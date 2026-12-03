@@ -279,6 +279,7 @@ async def test_auto_search_skips_zero_peer_and_falls_back_on_grab_error(
     app_client, monkeypatch: pytest.MonkeyPatch
 ):
     from sqlalchemy import select
+
     from rendarr.models import DownloadClient, DownloadQueueItem, Movie
     from rendarr.schemas import ReleaseResult
     from rendarr.services import requests_service
@@ -352,7 +353,11 @@ async def test_auto_search_skips_zero_peer_and_falls_back_on_grab_error(
         ok = await requests_service.auto_search_and_grab_movie(session, movie)
         assert ok is True
 
-        items = list((await session.execute(select(DownloadQueueItem).order_by(DownloadQueueItem.id))).scalars().all())
+        items = list(
+            (await session.execute(select(DownloadQueueItem).order_by(DownloadQueueItem.id)))
+            .scalars()
+            .all()
+        )
         assert [i.title for i in items] == [
             "Inception.2010.720p.BrokenMagnet",
             "Inception.2010.720p.Working",
@@ -366,9 +371,11 @@ async def test_download_sync_retries_next_best_release_when_no_peers(
     app_client, monkeypatch: pytest.MonkeyPatch
 ):
     from sqlalchemy import select
+
     from rendarr.models import DownloadClient, DownloadQueueItem, Movie
     from rendarr.schemas import ReleaseResult
-    from rendarr.services import requests_service, scheduler as sched_mod
+    from rendarr.services import requests_service
+    from rendarr.services import scheduler as sched_mod
     from rendarr.services.download_client import RemoteTorrent
 
     app, _, _ = app_client
@@ -459,7 +466,11 @@ async def test_download_sync_retries_next_best_release_when_no_peers(
     assert deleted == ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
 
     async with app.state.db.session_factory() as session:
-        items = list((await session.execute(select(DownloadQueueItem).order_by(DownloadQueueItem.id))).scalars().all())
+        items = list(
+            (await session.execute(select(DownloadQueueItem).order_by(DownloadQueueItem.id)))
+            .scalars()
+            .all()
+        )
         assert len(items) == 2
         assert items[0].status == "failed"
         assert items[1].title == "Inception.2010.720p.Healthy"

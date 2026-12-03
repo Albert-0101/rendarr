@@ -135,9 +135,9 @@ async def test_transmission_client_session_handshake(monkeypatch: pytest.MonkeyP
 
 @pytest.mark.asyncio
 async def test_queue_detail_endpoint_and_modal_markup(app_client, monkeypatch: pytest.MonkeyPatch):
+    from rendarr.api import downloads as downloads_api
     from rendarr.models import DownloadQueueItem
     from rendarr.services.download_client import RemoteTorrent
-    from rendarr.api import downloads as downloads_api
 
     app, client, _ = app_client
 

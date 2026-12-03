@@ -150,7 +150,11 @@ class QBittorrentClient:
                         if row.get("availability") is not None
                         else None
                     ),
-                    downloaded_bytes=int(row.get("downloaded") or 0) if row.get("downloaded") is not None else None,
+                    downloaded_bytes=(
+                        int(row.get("downloaded") or 0)
+                        if row.get("downloaded") is not None
+                        else None
+                    ),
                 )
             )
         return items
@@ -274,8 +278,16 @@ class TransmissionClient:
                     download_speed=int(t.get("rateDownload") or 0),
                     save_path=save_path,
                     category=labels[0] if labels else "",
-                    seeders=int(t.get("peersSendingToUs") or 0) if t.get("peersSendingToUs") is not None else None,
-                    leechers=int(t.get("peersGettingFromUs") or 0) if t.get("peersGettingFromUs") is not None else None,
+                    seeders=(
+                        int(t.get("peersSendingToUs") or 0)
+                        if t.get("peersSendingToUs") is not None
+                        else None
+                    ),
+                    leechers=(
+                        int(t.get("peersGettingFromUs") or 0)
+                        if t.get("peersGettingFromUs") is not None
+                        else None
+                    ),
                     availability=avail_pct,
                 )
             )

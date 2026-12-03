@@ -508,7 +508,12 @@ def _write_piece_to_disk(base_dir: Path, meta: TorrentMetadata, piece_idx: int, 
     return root_path
 
 
-def _read_piece_from_disk(base_dir: Path, meta: TorrentMetadata, piece_idx: int, piece_len: int) -> bytes | None:
+def _read_piece_from_disk(
+    base_dir: Path,
+    meta: TorrentMetadata,
+    piece_idx: int,
+    piece_len: int,
+) -> bytes | None:
     """Read a piece from disk if all overlapping file slices exist and cover its byte range."""
     buf = bytearray(piece_len)
     covered = 0
@@ -695,7 +700,11 @@ class _TorrentDownloadJob:
             "download_speed": self.speed_bytes,
             "eta_seconds": eta,
             "seeders": self.active_peers if self.status == "downloading" else 0,
-            "leechers": max(0, self.discovered_peers - self.active_peers) if self.status == "downloading" else 0,
+            "leechers": (
+                max(0, self.discovered_peers - self.active_peers)
+                if self.status == "downloading"
+                else 0
+            ),
             "availability": availability,
             "pieces_completed": completed_count,
             "pieces_total": total_pieces,
@@ -1017,7 +1026,9 @@ class _TorrentDownloadJob:
                     await asyncio.sleep(10.0)
                     continue
 
-                self.error_message = None if self.meta else f"Connecting to {len(peers)} peer(s) for metadata..."
+                self.error_message = (
+                    None if self.meta else f"Connecting to {len(peers)} peer(s) for metadata..."
+                )
                 self._emit(force=True)
 
                 async def _tracked_peer(addr: tuple[str, int]) -> None:

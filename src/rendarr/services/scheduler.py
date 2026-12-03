@@ -272,7 +272,10 @@ class AutomationScheduler:
                     else DownloadQueueItem.episode_id == target_id
                 )
                 existing = list((await session.execute(stmt)).scalars().all())
-                has_active = any(item.status in {"queued", "downloading", "completed", "imported"} for item in existing)
+                has_active = any(
+                    item.status in {"queued", "downloading", "completed", "imported"}
+                    for item in existing
+                )
                 failed_count = sum(1 for item in existing if item.status == "failed")
                 if has_active or failed_count >= 5:
                     continue
@@ -284,7 +287,12 @@ class AutomationScheduler:
                 else:
                     ep = await session.get(Episode, target_id)
                     series = await session.get(Series, ep.series_id) if ep else None
-                    if ep and series and not ep.has_file and await auto_search_and_grab_episode(session, series, ep):
+                    if (
+                        ep
+                        and series
+                        and not ep.has_file
+                        and await auto_search_and_grab_episode(session, series, ep)
+                    ):
                         retried += 1
         return self._record("download_sync", {"synced": synced, "imported": imported, "retried": retried})
 

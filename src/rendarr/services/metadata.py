@@ -674,8 +674,14 @@ class MetadataService:
 
             if kind == "all":
                 m_resp, t_resp = await asyncio.gather(
-                    client.get(f"{TMDB_BASE}/movie/popular", params={"api_key": self.tmdb_api_key, "page": page}),
-                    client.get(f"{TMDB_BASE}/tv/popular", params={"api_key": self.tmdb_api_key, "page": page}),
+                    client.get(
+                        f"{TMDB_BASE}/movie/popular",
+                        params={"api_key": self.tmdb_api_key, "page": page},
+                    ),
+                    client.get(
+                        f"{TMDB_BASE}/tv/popular",
+                        params={"api_key": self.tmdb_api_key, "page": page},
+                    ),
                 )
                 m_resp.raise_for_status()
                 t_resp.raise_for_status()

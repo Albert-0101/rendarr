@@ -137,13 +137,18 @@ async def test_live_download_playability_in_movies_and_series_endpoints(app_clie
     )
 
     from sqlalchemy import select
+
     from rendarr.models import DownloadQueueItem
 
     app = app_client[0]
     async with app.state.db.session_factory() as session:
-        qm = (await session.execute(select(DownloadQueueItem).where(DownloadQueueItem.movie_id == movie_id))).scalar_one()
+        qm = (
+            await session.execute(select(DownloadQueueItem).where(DownloadQueueItem.movie_id == movie_id))
+        ).scalar_one()
         qm.save_path = str(live_movie)
-        qe = (await session.execute(select(DownloadQueueItem).where(DownloadQueueItem.episode_id == ep_id))).scalar_one()
+        qe = (
+            await session.execute(select(DownloadQueueItem).where(DownloadQueueItem.episode_id == ep_id))
+        ).scalar_one()
         qe.save_path = str(live_ep)
         await session.commit()
 
@@ -171,7 +176,16 @@ async def test_ui_jellyfin_cards_clickable_metadata_and_live_watch_moved_into_mo
     _, client, _ = app_client
 
     for route, expected in [
-        ("/movies", ["jf-card", "data-open-movie", "movie-detail-dialog", "data-movie-tab=\"watch\"", "movie-watch-video"]),
+        (
+            "/movies",
+            [
+                "jf-card",
+                "data-open-movie",
+                "movie-detail-dialog",
+                "data-movie-tab=\"watch\"",
+                "movie-watch-video",
+            ],
+        ),
         ("/series", ["jf-card", "data-series-href", "data-series-tab=\"watch\"", "series-watch-video"]),
         ("/discover", ["jf-card", "data-detail-idx", "discover-detail-dialog"]),
     ]:

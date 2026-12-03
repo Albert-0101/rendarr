@@ -370,7 +370,12 @@ async def test_search_all_missing_library(app_client, monkeypatch) -> None:
                 "title": "Test Show",
                 "year": 2024,
                 "episodes": [
-                    {"season_number": 1, "episode_number": 1, "title": "Aired Missing", "air_date": yesterday},
+                    {
+                        "season_number": 1,
+                        "episode_number": 1,
+                        "title": "Aired Missing",
+                        "air_date": yesterday,
+                    },
                     {"season_number": 1, "episode_number": 2, "title": "Unaired", "air_date": tomorrow},
                     {"season_number": 1, "episode_number": 3, "title": "Unmonitored", "monitored": False},
                     {"season_number": 1, "episode_number": 4, "title": "Already Ready"},
