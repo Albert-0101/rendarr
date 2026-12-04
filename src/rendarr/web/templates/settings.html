@@ -39,6 +39,31 @@
         <span class="field-hint">Tokens: <code>{series}</code>, <code>{season:02d}</code>, <code>{episode:02d}</code>, <code>{title}</code> · <span id="st-sfmt-preview"></span></span>
       </div>
       <div class="field">
+        <label>Online Subtitle Providers</label>
+        <div class="chip-group" style="margin-top:4px">
+          <label class="checkbox-row"><input type="checkbox" id="st-sub-opensubtitles"> OpenSubtitles</label>
+          <label class="checkbox-row"><input type="checkbox" id="st-sub-subdl"> SubDL</label>
+          <label class="checkbox-row"><input type="checkbox" id="st-sub-podnapisi"> Podnapisi</label>
+        </div>
+        <span class="field-hint">Choose which online providers Rendarr searches for missing subtitles.</span>
+      </div>
+      <div class="field">
+        <label for="st-default-sub-lang">Default Player Subtitle Language</label>
+        <select class="select" id="st-default-sub-lang">
+          <option value="">Auto (First available track)</option>
+          <option value="en">English (en)</option>
+          <option value="es">Spanish (es)</option>
+          <option value="fr">French (fr)</option>
+          <option value="de">German (de)</option>
+          <option value="pt">Portuguese (pt)</option>
+          <option value="it">Italian (it)</option>
+          <option value="ja">Japanese (ja)</option>
+          <option value="ko">Korean (ko)</option>
+          <option value="zh">Chinese (zh)</option>
+          <option value="ar">Arabic (ar)</option>
+        </select>
+      </div>
+      <div class="field">
         <label class="checkbox-row">
           <input type="checkbox" id="st-auto-approve">
           Auto-approve new media requests immediately
@@ -73,6 +98,17 @@
           <span><strong>Advanced Mode</strong> — Show power-user &amp; technical controls (naming tokens, quality/subtitle profiles, hashes, paths, API docs)</span>
         </label>
       </div>
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <span class="muted" style="font-size:12.5px">Need to update storage folders, release sources, or downloader defaults?</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-rerun-onboarding">Re-run Setup Wizard</button>
+      </div>
+    </div>
+
+    <div class="section-head">
+      <h2 class="section-title">Automation Schedule</h2>
+    </div>
+    <div class="panel" id="st-schedule-list" style="margin-bottom:20px">
+      <div class="panel-pad"><div class="skeleton-row"></div></div>
     </div>
 
     <div class="section-head">
@@ -236,7 +272,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, confirm, formatBytes, esc, applyTheme, applyAdvancedMode, emptyState, copyText, getMobileAccessInfo, triggerPwaInstall, isStandalonePwa } = window.Rentarr;
+  const { api, toast, confirm, formatBytes, relativeTime, esc, applyTheme, applyAdvancedMode, emptyState, copyText, getMobileAccessInfo, triggerPwaInstall, isStandalonePwa, openOnboardingWizard } = window.Rentarr;
 
   async function initSettingsMobileCard() {
     const qrEl = document.getElementById("st-mobile-qr");
@@ -270,6 +306,32 @@
     if (warnEl) warnEl.hidden = !info.localhost_only;
   }
   initSettingsMobileCard();
+
+  const rerunBtn = document.getElementById("btn-rerun-onboarding");
+  if (rerunBtn && typeof openOnboardingWizard === "function") {
+    rerunBtn.addEventListener("click", () => openOnboardingWizard());
+  }
+
+  const defaultSubLangEl = document.getElementById("st-default-sub-lang");
+  if (defaultSubLangEl) {
+    try {
+      defaultSubLangEl.value = localStorage.getItem("rentarr-sub-lang") || "";
+    } catch {
+      defaultSubLangEl.value = "";
+    }
+    defaultSubLangEl.addEventListener("change", () => {
+      try {
+        if (defaultSubLangEl.value) {
+          localStorage.setItem("rentarr-sub-lang", defaultSubLangEl.value);
+        } else {
+          localStorage.removeItem("rentarr-sub-lang");
+        }
+        toast("Default player subtitle language updated");
+      } catch {
+        // ignore storage errors
+      }
+    });
+  }
 
   const advToggle = document.getElementById("st-advanced-mode");
   if (advToggle) {
@@ -351,11 +413,12 @@
 
   async function loadSettings() {
     try {
-      const [cfg, qps, sps, rfs] = await Promise.all([
+      const [cfg, qps, sps, rfs, status] = await Promise.all([
         api("/api/system/settings"),
         api("/api/system/quality-profiles"),
         api("/api/system/subtitle-profiles"),
         api("/api/system/root-folders"),
+        api("/api/system/status").catch(() => null),
       ]);
 
       document.getElementById("st-tmdb").value = cfg.tmdb_api_key || "";
@@ -365,6 +428,23 @@
       document.getElementById("st-sfmt").value = cfg.series_naming_format || "";
       updateNamingPreviews();
       document.getElementById("st-auto-approve").checked = Boolean(cfg.auto_approve_requests);
+      const activeSubProviders = Array.isArray(cfg.subtitle_providers)
+        ? cfg.subtitle_providers
+        : ["opensubtitles", "subdl", "podnapisi"];
+      ["opensubtitles", "subdl", "podnapisi"].forEach((p) => {
+        const cb = document.getElementById(`st-sub-${p}`);
+        if (cb) cb.checked = activeSubProviders.includes(p);
+      });
+
+      const schedEl = document.getElementById("st-schedule-list");
+      if (schedEl) {
+        const tasks = (status && Array.isArray(status.tasks)) ? status.tasks : [];
+        schedEl.innerHTML = tasks.length
+          ? `<div class="table-wrap"><table><thead><tr><th>Job</th><th>Schedule</th><th>Next Run</th></tr></thead><tbody>${
+              tasks.map(t => `<tr><td><strong>${esc(t.name || t.id)}</strong></td><td class="muted">${esc(t.trigger || "Scheduled")}</td><td class="tabular muted">${t.next_run_time ? relativeTime(t.next_run_time) : "Paused"}</td></tr>`).join("")
+            }</tbody></table></div>`
+          : emptyState({ title: "Scheduler inactive", description: "Background automation jobs are currently disabled." });
+      }
 
       renderQualityProfiles(qps);
 
@@ -400,6 +480,9 @@
           movie_naming_format: document.getElementById("st-mfmt").value.trim(),
           series_naming_format: document.getElementById("st-sfmt").value.trim(),
           auto_approve_requests: document.getElementById("st-auto-approve").checked,
+          subtitle_providers: ["opensubtitles", "subdl", "podnapisi"].filter(
+            p => document.getElementById(`st-sub-${p}`)?.checked
+          ),
         }),
       });
       toast("Settings saved");

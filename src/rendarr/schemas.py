@@ -423,6 +423,7 @@ class SettingsUpdate(BaseModel):
     auto_approve_requests: bool | None = None
     movie_naming_format: str | None = None
     series_naming_format: str | None = None
+    subtitle_providers: list[str] | None = None
 
 
 class ResetApplicationIn(BaseModel):

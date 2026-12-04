@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +26,15 @@ async def get_effective_settings(session: AsyncSession) -> dict[str, object]:
         if auto_approve_raw is not None
         else settings.auto_approve_requests
     )
+    sub_providers_raw = rows.get("subtitle_providers")
+    sub_providers = ["opensubtitles", "subdl", "podnapisi"]
+    if sub_providers_raw:
+        try:
+            parsed = json.loads(sub_providers_raw)
+            if isinstance(parsed, list):
+                sub_providers = [str(p) for p in parsed]
+        except ValueError:
+            pass
     return {
         "tmdb_api_key": rows.get("tmdb_api_key", settings.tmdb_api_key),
         "opensubtitles_api_key": rows.get("opensubtitles_api_key", settings.opensubtitles_api_key),
@@ -31,6 +42,7 @@ async def get_effective_settings(session: AsyncSession) -> dict[str, object]:
         "auto_approve_requests": auto_approve,
         "movie_naming_format": rows.get("movie_naming_format", DEFAULT_MOVIE_FORMAT),
         "series_naming_format": rows.get("series_naming_format", DEFAULT_SERIES_FORMAT),
+        "subtitle_providers": sub_providers,
     }
 
 
@@ -39,7 +51,12 @@ async def upsert_settings(session: AsyncSession, updates: dict[str, object]) -> 
     for key, value in updates.items():
         if value is None:
             continue
-        str_val = str(value).lower() if isinstance(value, bool) else str(value)
+        if isinstance(value, list):
+            str_val = json.dumps([str(item) for item in value])
+        elif isinstance(value, bool):
+            str_val = str(value).lower()
+        else:
+            str_val = str(value)
         existing = await session.get(AppSetting, key)
         if existing:
             existing.value = str_val

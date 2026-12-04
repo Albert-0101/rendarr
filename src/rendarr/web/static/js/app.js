@@ -431,15 +431,24 @@ window.Rendarr = (() => {
     }
   }
 
-  async function initOnboarding() {
+  let setObStepFn = null;
+
+  async function initOnboarding(forceOpen = false) {
     const dlg = document.getElementById("onboarding-dialog");
     if (!dlg || typeof dlg.showModal !== "function") return;
     try {
       const state = await api("/api/system/onboarding");
-      if (!state.needs_onboarding) return;
+      if (!forceOpen && !state.needs_onboarding) return;
 
       document.getElementById("ob-movie-dir").value = state.movie_directory || "";
       document.getElementById("ob-series-dir").value = state.series_directory || "";
+
+      if (dlg.dataset.wired === "1") {
+        if (setObStepFn) setObStepFn(1);
+        dlg.showModal();
+        return;
+      }
+      dlg.dataset.wired = "1";
 
       const step1El = document.getElementById("ob-step-1");
       const step2El = document.getElementById("ob-step-2");
@@ -450,7 +459,7 @@ window.Rendarr = (() => {
       const skipBtn = document.getElementById("ob-skip-btn");
       const obSaveBtn = document.getElementById("ob-save-btn");
 
-      const setObStep = (step) => {
+      setObStepFn = (step) => {
         const isStep2 = step === 2;
         if (step1El) step1El.hidden = isStep2;
         if (step2El) step2El.hidden = !isStep2;
@@ -466,9 +475,9 @@ window.Rendarr = (() => {
         }
       };
 
-      setObStep(1);
-      if (nextBtn) nextBtn.addEventListener("click", () => setObStep(2));
-      if (backBtn) backBtn.addEventListener("click", () => setObStep(1));
+      setObStepFn(1);
+      if (nextBtn) nextBtn.addEventListener("click", () => setObStepFn(2));
+      if (backBtn) backBtn.addEventListener("click", () => setObStepFn(1));
 
       const dcType = document.getElementById("ob-dc-type");
       const extBox = document.getElementById("ob-dc-external");
@@ -1340,6 +1349,7 @@ window.Rendarr = (() => {
     copyText,
     getMobileAccessInfo,
     openMobileInstallDialog,
+    openOnboardingWizard: () => initOnboarding(true),
     triggerPwaInstall,
     isStandalonePwa,
     isAndroidBrowser,
