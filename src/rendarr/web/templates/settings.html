@@ -157,9 +157,42 @@
     <div class="section-head">
       <h2 class="section-title">Danger Zone</h2>
     </div>
-    <div class="panel panel-pad">
-      <p class="field-hint">Restore default settings and profiles, and clear credentials, integrations, library, requests, history, and queue. Files already on disk are preserved.</p>
-      <button type="button" class="btn btn-danger" id="btn-full-reset">Reset Application</button>
+    <div class="panel danger-zone-list">
+      <div class="danger-zone-row">
+        <div class="danger-zone-meta">
+          <div class="danger-zone-title">Clear Download Queue</div>
+          <div class="danger-zone-desc">Cancel and remove all active and queued downloads without touching your library or settings.</div>
+        </div>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-dz-clear-queue">Clear Queue</button>
+      </div>
+      <div class="danger-zone-row">
+        <div class="danger-zone-meta">
+          <div class="danger-zone-title">Clear Activity History</div>
+          <div class="danger-zone-desc">Delete the Recent Activity log without affecting library items, queue, or settings.</div>
+        </div>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-dz-clear-history">Clear History</button>
+      </div>
+      <div class="danger-zone-row">
+        <div class="danger-zone-meta">
+          <div class="danger-zone-title">Clear Library Database</div>
+          <div class="danger-zone-desc">Remove all tracked Movies, TV Series, Episodes, and Requests. Media files on disk are preserved.</div>
+        </div>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-dz-clear-library">Clear Library</button>
+      </div>
+      <div class="danger-zone-row">
+        <div class="danger-zone-meta">
+          <div class="danger-zone-title">Reset Application</div>
+          <div class="danger-zone-desc">Restore default settings and profiles, and clear credentials, integrations, library, requests, history, and queue. Files on disk are preserved.</div>
+        </div>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-full-reset">Reset Application</button>
+      </div>
+      <div class="danger-zone-row">
+        <div class="danger-zone-meta">
+          <div class="danger-zone-title">Reset Browser Preferences</div>
+          <div class="danger-zone-desc">Clear local UI preferences (theme, player subtitle language, Advanced Mode, and PWA prompt) on this device only.</div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-dz-reset-browser">Reset Browser</button>
+      </div>
     </div>
   </div>
 </div>
@@ -272,7 +305,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, confirm, formatBytes, relativeTime, esc, applyTheme, applyAdvancedMode, emptyState, copyText, getMobileAccessInfo, triggerPwaInstall, isStandalonePwa, openOnboardingWizard } = window.Rentarr;
+  const { api, toast, withBusyButton, confirm, formatBytes, relativeTime, esc, applyTheme, applyAdvancedMode, refreshNavBadges, emptyState, copyText, getMobileAccessInfo, triggerPwaInstall, isStandalonePwa, openOnboardingWizard } = window.Rentarr;
 
   async function initSettingsMobileCard() {
     const qrEl = document.getElementById("st-mobile-qr");
@@ -519,6 +552,62 @@
   document.getElementById("st-mfmt").addEventListener("input", updateNamingPreviews);
   document.getElementById("st-sfmt").addEventListener("input", updateNamingPreviews);
 
+  document.getElementById("btn-dz-clear-queue").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const ok = await confirm({
+      title: "Clear Download Queue",
+      message: "Cancel and remove all items from the download queue? Existing library files on disk are not deleted.",
+      confirmLabel: "Clear Queue",
+    });
+    if (!ok) return;
+    withBusyButton(btn, "Clearing...", async () => {
+      try {
+        const res = await api("/api/queue", { method: "DELETE" });
+        refreshNavBadges();
+        toast(`Cleared ${res?.deleted ?? 0} queue item(s).`);
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+  });
+
+  document.getElementById("btn-dz-clear-history").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const ok = await confirm({
+      title: "Clear Activity History",
+      message: "Delete all Recent Activity log entries? Your library, queue, and settings will not be changed.",
+      confirmLabel: "Clear History",
+    });
+    if (!ok) return;
+    withBusyButton(btn, "Clearing...", async () => {
+      try {
+        const res = await api("/api/system/history", { method: "DELETE" });
+        toast(`Cleared ${res?.deleted ?? 0} history event(s).`);
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+  });
+
+  document.getElementById("btn-dz-clear-library").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const ok = await confirm({
+      title: "Clear Library Database",
+      message: "Remove all tracked Movies, TV Series, Episodes, and Requests from Rendarr? Media files on disk will NOT be deleted.",
+      confirmLabel: "Clear Library",
+    });
+    if (!ok) return;
+    withBusyButton(btn, "Clearing...", async () => {
+      try {
+        await api("/api/system/library", { method: "DELETE" });
+        refreshNavBadges();
+        toast("Library database cleared; files on disk were preserved.");
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+  });
+
   document.getElementById("btn-full-reset").addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     const ok = await confirm({
@@ -528,27 +617,52 @@
       requireText: "RESET",
     });
     if (!ok) return;
-    btn.disabled = true;
-    try {
-      await api("/api/system/reset", {
-        method: "POST",
-        body: JSON.stringify({ confirmation: "RESET" }),
-      });
+    withBusyButton(btn, "Resetting...", async () => {
       try {
-        localStorage.removeItem("rentarr-theme");
-        localStorage.removeItem("rentarr-sub-lang");
+        await api("/api/system/reset", {
+          method: "POST",
+          body: JSON.stringify({ confirmation: "RESET" }),
+        });
+        try {
+          localStorage.removeItem("rentarr-theme");
+          localStorage.removeItem("rentarr-sub-lang");
+        } catch (err) {
+          toast(`App data reset, but browser preferences could not be reset: ${err.message}`, "error");
+          return;
+        }
+        applyTheme("dark");
+        await loadSettings();
+        refreshNavBadges();
+        toast("Application reset; files on disk were preserved.");
       } catch (err) {
-        toast(`App data reset, but browser preferences could not be reset: ${err.message}`, "error");
-        return;
+        toast(err.message, "error");
       }
-      applyTheme("dark");
-      await loadSettings();
-      toast("Application reset; files on disk were preserved.");
-    } catch (err) {
-      toast(err.message, "error");
-    } finally {
-      btn.disabled = false;
-    }
+    });
+  });
+
+  document.getElementById("btn-dz-reset-browser").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const ok = await confirm({
+      title: "Reset Browser Preferences",
+      message: "Clear local UI preferences (theme, default subtitle language, Advanced Mode, and PWA prompt) on this browser? Server data is untouched.",
+      confirmLabel: "Reset Browser",
+      danger: false,
+    });
+    if (!ok) return;
+    withBusyButton(btn, "Resetting...", async () => {
+      try {
+        ["rentarr-theme", "rentarr-sub-lang", "rendarr-advanced", "rendarr-install-dismissed"].forEach((k) => {
+          localStorage.removeItem(k);
+        });
+        applyTheme("dark");
+        applyAdvancedMode(false);
+        if (advToggle) advToggle.checked = false;
+        if (defaultSubLangEl) defaultSubLangEl.value = "";
+        toast("Browser preferences reset.");
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
   });
 
   function syncChipGroup(containerId, hiddenInputId, attrName, defaultValues) {

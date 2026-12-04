@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rendarr import __version__
@@ -170,6 +170,26 @@ async def reset_system(
     return {
         "ok": True,
         "message": "Application settings and data were reset. Files on disk were preserved.",
+    }
+
+
+@router.delete("/history")
+async def clear_history(session: AsyncSession = Depends(get_db)) -> dict[str, int]:
+    """Delete all activity history events."""
+    result = await session.execute(delete(HistoryEvent))
+    await session.commit()
+    return {"deleted": int(result.rowcount or 0)}
+
+
+@router.delete("/library")
+async def clear_library(session: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """Remove all tracked movies, series, episodes, and requests without deleting disk files."""
+    for model in (MediaRequest, Episode, Movie, Series):
+        await session.execute(delete(model))
+    await session.commit()
+    return {
+        "ok": True,
+        "message": "Library database cleared. Files on disk were preserved.",
     }
 
 

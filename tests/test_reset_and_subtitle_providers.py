@@ -250,3 +250,44 @@ async def test_full_reset_requires_explicit_confirmation(app_client):
     _, client, _ = app_client
     response = await client.post("/api/system/reset", json={"confirmation": "NO"})
     assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_danger_zone_granular_endpoints_and_ui(app_client):
+    app, client, _ = app_client
+    async with app.state.db.session_factory() as session:
+        movie = Movie(title="Arrival")
+        series = Series(title="Severance")
+        session.add_all([movie, series])
+        await session.flush()
+        session.add_all(
+            [
+                Episode(series_id=series.id, season_number=1, episode_number=1),
+                MediaRequest(media_type="movie", title="Arrival", movie_id=movie.id),
+                HistoryEvent(event_type="grab", title="Arrival"),
+            ]
+        )
+        await session.commit()
+
+    hist_resp = await client.delete("/api/system/history")
+    assert hist_resp.status_code == 200
+    assert hist_resp.json()["deleted"] == 1
+    assert (await client.get("/api/system/history")).json() == []
+
+    lib_resp = await client.delete("/api/system/library")
+    assert lib_resp.status_code == 200
+    assert lib_resp.json()["ok"] is True
+    assert (await client.get("/api/movies")).json() == []
+    assert (await client.get("/api/series")).json() == []
+
+    page = await client.get("/settings")
+    assert page.status_code == 200
+    html = page.text
+    order = [
+        html.index('id="btn-dz-clear-queue"'),
+        html.index('id="btn-dz-clear-history"'),
+        html.index('id="btn-dz-clear-library"'),
+        html.index('id="btn-full-reset"'),
+        html.index('id="btn-dz-reset-browser"'),
+    ]
+    assert order == sorted(order)
