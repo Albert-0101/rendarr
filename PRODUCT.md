@@ -20,7 +20,7 @@ Unlike traditional media dashboards that stop at torrent orchestration or media 
 
 ## Operating Context
 
-- Served over HTTP on a self-hosted server (`uvicorn` / `rentarr --port 7979`), accessed across desktop monitors and mobile viewports (`390x844` and up) in both dark-room and daylight viewing conditions.
+- Served over HTTP on a self-hosted server (`uvicorn` / `rendarr --port 7979`), accessed across desktop monitors and mobile viewports (`390x844` and up) in both dark-room and daylight viewing conditions.
 - Built on FastAPI + SQLAlchemy (SQLite) + APScheduler + Jinja2 server templates + vanilla CSS/JS (`/static/css/app.css`, `/static/js/app.js`) with zero external CDN asset dependencies.
 - Fast-evolving local repository (`pytest` suite covering API routes, importers, metadata, onboarding, release parsing, torrent engine, subtitles, and UI markers).
 
@@ -32,8 +32,8 @@ Unlike traditional media dashboards that stop at torrent orchestration or media 
 
 ## Evidence on Hand
 
-- Working FastAPI application and templates under `src/rentarr/web/`.
-- Prior `/impeccable critique` (`main`, commit `3b4b087`) documented current friction: generic media-dashboard category tropes, light-mode contrast failures (`--accent` & `--text-dim`), `/settings` `390x844` grid overflow (`698px`), polling `innerHTML` focus resets, missing `role="tab"`/`role="radio"` ARIA states, dead `watch.html`, and buried `Watch Live` entry points.
+- Working FastAPI application, templates, and static assets under `src/rendarr/web/`.
+- Incumbent design system documented in `DESIGN.md` and `.impeccable/design.json`, with review screenshots under `.impeccable/review/` and an active `pytest` suite under `tests/`.
 
 ## Product Principles
 
