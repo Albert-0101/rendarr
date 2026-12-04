@@ -1807,6 +1807,76 @@ dialog.modal::backdrop {
   }
 }
 
+.qp-list-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.qp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border);
+  cursor: grab;
+  transition: background-color 120ms ease;
+}
+
+.qp-row:last-child {
+  border-bottom: none;
+}
+
+.qp-row:hover {
+  background: var(--bg-rail);
+}
+
+.qp-row-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.qp-row-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+
+.qp-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.qp-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.qp-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 560px) {
+  .qp-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .qp-row-actions {
+    justify-content: flex-end;
+  }
+}
+
 /* Toast notifications */
 .toast-stack {
   position: fixed;
