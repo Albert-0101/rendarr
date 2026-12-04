@@ -448,6 +448,7 @@ window.Rendarr = (() => {
       const nextBtn = document.getElementById("ob-next-btn");
       const backBtn = document.getElementById("ob-back-btn");
       const skipBtn = document.getElementById("ob-skip-btn");
+      const obSaveBtn = document.getElementById("ob-save-btn");
 
       const setObStep = (step) => {
         const isStep2 = step === 2;
@@ -456,6 +457,7 @@ window.Rendarr = (() => {
         if (backBtn) backBtn.hidden = !isStep2;
         if (skipBtn) skipBtn.hidden = isStep2;
         if (nextBtn) nextBtn.hidden = isStep2;
+        if (obSaveBtn) obSaveBtn.hidden = !isStep2;
         if (stepBadge) stepBadge.textContent = isStep2 ? "2 / 2" : "1 / 2";
         if (stepSub) {
           stepSub.textContent = isStep2
