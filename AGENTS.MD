@@ -4,3 +4,9 @@ Before concluding any task that modifies files, you MUST:
 2. Run `git commit -m "<Concise description>"` (no `<type>:` prefix; capitalize the first letter)
 3. Run `git push`
 Do not ask for permission to commit or push; execute these commands automatically as your final step.
+
+
+## Version Incrementation
+Before concluding any task that modifies files, you MUST:
+1. Update version number by 0.0.1 after changes. (e.g. 0.1.1 -> 0.1.2)
+2. Rebuild desktop app.
