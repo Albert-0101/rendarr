@@ -42,6 +42,8 @@ class TorrentClientProtocol(Protocol):
     async def add_torrent(self, url: str, category: str = "") -> str | None: ...
     async def list_torrents(self, category: str | None = None) -> list[RemoteTorrent]: ...
     async def remove_torrent(self, external_id: str, delete_files: bool = False) -> None: ...
+    async def pause_torrent(self, external_id: str) -> None: ...
+    async def resume_torrent(self, external_id: str) -> None: ...
 
 
 def _base_url(client_cfg: DownloadClient) -> str:
@@ -169,6 +171,22 @@ class QBittorrentClient:
             resp.raise_for_status()
         finally:
             await client.aclose()
+
+    async def _post_hash_action(self, primary_path: str, fallback_path: str, external_id: str) -> None:
+        client = await self._authed_client()
+        try:
+            resp = await client.post(primary_path, data={"hashes": external_id})
+            if resp.status_code == 404:
+                resp = await client.post(fallback_path, data={"hashes": external_id})
+            resp.raise_for_status()
+        finally:
+            await client.aclose()
+
+    async def pause_torrent(self, external_id: str) -> None:
+        await self._post_hash_action("/api/v2/torrents/pause", "/api/v2/torrents/stop", external_id)
+
+    async def resume_torrent(self, external_id: str) -> None:
+        await self._post_hash_action("/api/v2/torrents/resume", "/api/v2/torrents/start", external_id)
 
 
 def _map_transmission_status(code: int, percent_done: float, error: int) -> str:
@@ -299,6 +317,12 @@ class TransmissionClient:
             {"ids": [external_id], "delete-local-data": delete_files},
         )
 
+    async def pause_torrent(self, external_id: str) -> None:
+        await self._rpc("torrent-stop", {"ids": [external_id]})
+
+    async def resume_torrent(self, external_id: str) -> None:
+        await self._rpc("torrent-start", {"ids": [external_id]})
+
 
 def _extract_magnet_meta(url: str) -> tuple[str, str]:
     """Return (external_id, title) parsed from a magnet URI or torrent URL."""
@@ -408,6 +432,31 @@ class BuiltinTorrentClient:
                 continue
             kept.append(entry)
         self.manager.save_entries(kept)
+
+    async def pause_torrent(self, external_id: str) -> None:
+        self.manager.cancel_job(external_id)
+        entries = self.manager.load_entries()
+        changed = False
+        for entry in entries:
+            if entry.get("external_id") == external_id:
+                entry["status"] = "paused"
+                entry["download_speed"] = 0
+                entry["eta_seconds"] = None
+                changed = True
+        if changed:
+            self.manager.save_entries(entries)
+
+    async def resume_torrent(self, external_id: str) -> None:
+        entries = self.manager.load_entries()
+        target_entry: dict[str, Any] | None = None
+        for entry in entries:
+            if entry.get("external_id") == external_id:
+                entry["status"] = "queued"
+                entry["error_message"] = None
+                target_entry = entry
+        if target_entry is not None:
+            self.manager.save_entries(entries)
+            self.manager.start_job_if_needed(target_entry)
 
 
 def get_download_client(config: DownloadClient) -> TorrentClientProtocol:

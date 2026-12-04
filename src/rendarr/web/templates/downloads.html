@@ -176,7 +176,7 @@
 <script>
 (() => {
   const {
-    api, toast, withBusyButton, confirm, formatBytes, formatSpeed, formatEta, esc,
+    api, toast, renderErrorBanner, withBusyButton, confirm, formatBytes, formatSpeed, formatEta, esc,
     statusBadge, emptyState, refreshNavBadges, openPlayerModal, isInteractionActive,
   } = window.Rentarr;
 
@@ -245,6 +245,19 @@
     const nextIds = queue.map(q => q.id);
     const sameOrder = existingIds.length === nextIds.length && existingIds.every((id, i) => id === nextIds[i]);
 
+    const buildQueueActionsHtml = (q, stream) => {
+      const isPaused = q.status === "paused";
+      const canPause = q.status === "queued" || q.status === "downloading";
+      const toggleBtn = isPaused
+        ? `<button type="button" class="btn btn-secondary btn-sm" data-resume-q="${q.id}">Resume</button>`
+        : (canPause ? `<button type="button" class="btn btn-secondary btn-sm" data-pause-q="${q.id}">Pause</button>` : "");
+      return `
+        ${stream ? `<button type="button" class="btn btn-live btn-sm" data-q-stream='${esc(JSON.stringify(stream))}'>Watch Live</button>` : ""}
+        ${toggleBtn}
+        <button type="button" class="btn btn-danger btn-sm" data-del-q="${q.id}" data-q-title="${esc(q.title)}">Remove</button>
+      `;
+    };
+
     if (sameOrder) {
       queue.forEach((q) => {
         const row = qEl.querySelector(`tr[data-queue-id="${q.id}"]`);
@@ -254,6 +267,7 @@
         const pct = row.querySelector("[data-q-pct]");
         const speed = row.querySelector("[data-q-speed]");
         const eta = row.querySelector("[data-q-eta]");
+        const actionsCell = row.querySelector("[data-q-actions]");
         if (stCell) stCell.innerHTML = statusBadge(q.status);
         if (bar) {
           bar.style.width = `${q.progress}%`;
@@ -262,6 +276,12 @@
         if (pct) pct.textContent = `${q.progress}%`;
         if (speed) speed.textContent = formatSpeed(q.download_speed);
         if (eta) eta.textContent = formatEta(q.eta_seconds);
+        if (actionsCell && !isInteractionActive(actionsCell)) {
+          const stream = q.movie_id
+            ? playable.movieMap.get(q.movie_id)
+            : (q.episode_id ? playable.episodeMap.get(q.episode_id) : null);
+          actionsCell.innerHTML = buildQueueActionsHtml(q, stream);
+        }
       });
       return;
     }
@@ -290,9 +310,8 @@
               <td class="tabular muted col-hide-mobile" data-q-speed>${formatSpeed(q.download_speed)}</td>
               <td class="tabular muted col-hide-mobile" data-q-eta>${formatEta(q.eta_seconds)}</td>
               <td class="tabular muted col-hide-mobile">${formatBytes(q.size_bytes)}</td>
-              <td class="btn-row">
-                ${stream ? `<button type="button" class="btn btn-live btn-sm" data-q-stream='${esc(JSON.stringify(stream))}'>Watch Live</button>` : ""}
-                <button type="button" class="btn btn-danger btn-sm" data-del-q="${q.id}" data-q-title="${esc(q.title)}">Remove</button>
+              <td class="btn-row" data-q-actions>
+                ${buildQueueActionsHtml(q, stream)}
               </td>
             </tr>
           `;
@@ -597,17 +616,44 @@
 
     const testDc = e.target.closest("[data-test-dc]");
     if (testDc) {
-      testDc.disabled = true;
-      testDc.textContent = "Testing...";
-      try {
-        const res = await api(`/api/download-clients/${testDc.dataset.testDc}/test`, { method: "POST" });
-        toast(`Connected (${res.client_type} v${res.version})`);
-      } catch (err) {
-        toast(err.message, "error");
-      } finally {
-        testDc.disabled = false;
-        testDc.textContent = "Test";
-      }
+      withBusyButton(testDc, "Testing...", async () => {
+        try {
+          const res = await api(`/api/download-clients/${testDc.dataset.testDc}/test`, { method: "POST" });
+          toast(`Connected (${res.client_type} v${res.version})`);
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
+      return;
+    }
+
+    const pauseBtn = e.target.closest("[data-pause-q]");
+    if (pauseBtn) {
+      withBusyButton(pauseBtn, "Pausing...", async () => {
+        try {
+          await api(`/api/queue/${pauseBtn.dataset.pauseQ}/pause`, { method: "POST" });
+          toast("Download paused");
+          loadAll();
+        } catch (err) {
+          toast(err.message, "error");
+          renderErrorBanner(document.getElementById("queue-container"), err.message);
+        }
+      });
+      return;
+    }
+
+    const resumeBtn = e.target.closest("[data-resume-q]");
+    if (resumeBtn) {
+      withBusyButton(resumeBtn, "Resuming...", async () => {
+        try {
+          await api(`/api/queue/${resumeBtn.dataset.resumeQ}/resume`, { method: "POST" });
+          toast("Download resumed");
+          loadAll();
+        } catch (err) {
+          toast(err.message, "error");
+          renderErrorBanner(document.getElementById("queue-container"), err.message);
+        }
+      });
       return;
     }
 

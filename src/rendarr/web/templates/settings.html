@@ -176,8 +176,14 @@
         </div>
       </div>
       <div class="field" style="margin-bottom:0">
-        <label for="qp-allowed">Allowed Qualities (comma-separated)</label>
-        <input class="input" id="qp-allowed" value="2160p,1080p,720p">
+        <label id="qp-allowed-label">Allowed Qualities</label>
+        <input type="hidden" id="qp-allowed" value="2160p,1080p,720p">
+        <div class="chip-group" id="qp-allowed-chips" role="group" aria-labelledby="qp-allowed-label">
+          <button type="button" class="chip-toggle is-active" data-qp-chip="2160p" aria-pressed="true">2160p (4K)</button>
+          <button type="button" class="chip-toggle is-active" data-qp-chip="1080p" aria-pressed="true">1080p (HD)</button>
+          <button type="button" class="chip-toggle is-active" data-qp-chip="720p" aria-pressed="true">720p</button>
+          <button type="button" class="chip-toggle" data-qp-chip="480p" aria-pressed="false">480p</button>
+        </div>
       </div>
     </div>
     <div class="modal-footer">
@@ -199,8 +205,24 @@
         <input class="input" id="sp-name" required placeholder="English + French">
       </div>
       <div class="field" style="margin-bottom:0">
-        <label for="sp-langs">ISO-639-1 Language Codes (comma-separated)</label>
-        <input class="input" id="sp-langs" value="en,fr">
+        <label id="sp-langs-label">Subtitle Languages</label>
+        <input type="hidden" id="sp-langs" value="en,fr">
+        <div class="chip-group" id="sp-lang-chips" role="group" aria-labelledby="sp-langs-label">
+          <button type="button" class="chip-toggle is-active" data-sp-chip="en" aria-pressed="true">English (en)</button>
+          <button type="button" class="chip-toggle is-active" data-sp-chip="fr" aria-pressed="true">French (fr)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="es" aria-pressed="false">Spanish (es)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="de" aria-pressed="false">German (de)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="pt" aria-pressed="false">Portuguese (pt)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="it" aria-pressed="false">Italian (it)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="ja" aria-pressed="false">Japanese (ja)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="ko" aria-pressed="false">Korean (ko)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="zh" aria-pressed="false">Chinese (zh)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="ar" aria-pressed="false">Arabic (ar)</button>
+        </div>
+        <div class="toolbar-left" style="margin-top:8px">
+          <input class="input" id="sp-custom-code" placeholder="Other ISO-639-1 code (e.g. nl)" style="max-width:220px" maxlength="8">
+          <button type="button" class="btn btn-secondary btn-sm" id="sp-add-custom-btn">Add Language</button>
+        </div>
       </div>
     </div>
     <div class="modal-footer">
@@ -446,16 +468,77 @@
     }
   });
 
+  function syncChipGroup(containerId, hiddenInputId, attrName, defaultValues) {
+    const box = document.getElementById(containerId);
+    const hidden = document.getElementById(hiddenInputId);
+    if (!box || !hidden) return { reset: () => {} };
+    const syncValue = () => {
+      const active = Array.from(box.querySelectorAll(`[${attrName}][aria-pressed="true"]`))
+        .map(btn => btn.getAttribute(attrName));
+      hidden.value = active.join(",");
+    };
+    box.addEventListener("click", (e) => {
+      const btn = e.target.closest(`[${attrName}]`);
+      if (!btn) return;
+      const next = btn.getAttribute("aria-pressed") !== "true";
+      btn.setAttribute("aria-pressed", String(next));
+      btn.classList.toggle("is-active", next);
+      syncValue();
+    });
+    return {
+      reset: () => {
+        box.querySelectorAll(`[${attrName}]`).forEach(btn => {
+          const val = btn.getAttribute(attrName);
+          const active = defaultValues.includes(val);
+          btn.setAttribute("aria-pressed", String(active));
+          btn.classList.toggle("is-active", active);
+        });
+        syncValue();
+      },
+      syncValue,
+    };
+  }
+
+  const qpChips = syncChipGroup("qp-allowed-chips", "qp-allowed", "data-qp-chip", ["2160p", "1080p", "720p"]);
+  const spChips = syncChipGroup("sp-lang-chips", "sp-langs", "data-sp-chip", ["en", "fr"]);
+
+  const spAddCustomBtn = document.getElementById("sp-add-custom-btn");
+  const spCustomInput = document.getElementById("sp-custom-code");
+  if (spAddCustomBtn && spCustomInput) {
+    spAddCustomBtn.addEventListener("click", () => {
+      const code = spCustomInput.value.trim().toLowerCase().replace(/[^a-z-]/g, "");
+      if (!code) return;
+      const box = document.getElementById("sp-lang-chips");
+      let existing = box.querySelector(`[data-sp-chip="${CSS.escape(code)}"]`);
+      if (!existing) {
+        existing = document.createElement("button");
+        existing.type = "button";
+        existing.className = "chip-toggle is-active";
+        existing.setAttribute("data-sp-chip", code);
+        existing.setAttribute("aria-pressed", "true");
+        existing.textContent = code.toUpperCase();
+        box.appendChild(existing);
+      } else {
+        existing.setAttribute("aria-pressed", "true");
+        existing.classList.add("is-active");
+      }
+      spCustomInput.value = "";
+      spChips.syncValue();
+    });
+  }
+
   document.getElementById("btn-add-rf").addEventListener("click", () => {
     document.getElementById("rf-form").reset();
     document.getElementById("rf-dialog").showModal();
   });
   document.getElementById("btn-add-qp").addEventListener("click", () => {
     document.getElementById("qp-form").reset();
+    qpChips.reset();
     document.getElementById("qp-dialog").showModal();
   });
   document.getElementById("btn-add-sp").addEventListener("click", () => {
     document.getElementById("sp-form").reset();
+    spChips.reset();
     document.getElementById("sp-dialog").showModal();
   });
 

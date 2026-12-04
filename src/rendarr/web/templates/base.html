@@ -285,129 +285,136 @@
       <div class="modal-header">
         <div>
           <h2 class="modal-title" id="onboarding-title">Welcome to Rendarr</h2>
-          <div class="modal-sub">Set where media is stored, searched, and downloaded — or launch immediately with defaults.</div>
+          <div class="modal-sub" id="ob-step-sub">Step 1 of 2 — Choose where your media lives, or launch immediately with defaults.</div>
         </div>
+        <span class="badge badge-neutral tabular" id="ob-step-badge">1 / 2</span>
       </div>
       <div class="modal-body">
-        <div class="ob-banner">
-          <strong>Quick Start:</strong> Choose <strong>Skip &amp; Use Defaults</strong> below to enable 10 public release sources and the built-in torrent downloader immediately.
-        </div>
+        <div id="ob-step-1">
+          <div class="ob-banner">
+            <strong>Quick Start:</strong> Choose <strong>Skip &amp; Use Defaults</strong> to enable built-in public release sources and the zero-config torrent downloader immediately.
+          </div>
 
-        <div class="ob-section">
-          <h3 class="ob-section-title">Media Storage Folders</h3>
-          <div class="form-grid-2">
-            <div class="field" style="margin-bottom:0">
-              <label for="ob-movie-dir">Movies Folder</label>
-              <input class="input mono" id="ob-movie-dir" placeholder="D:\Media\Movies or /media/movies">
-            </div>
-            <div class="field" style="margin-bottom:0">
-              <label for="ob-series-dir">TV Series Folder</label>
-              <input class="input mono" id="ob-series-dir" placeholder="D:\Media\TV or /media/tv">
+          <div class="ob-section" style="margin-bottom:0">
+            <h3 class="ob-section-title">Media Storage Folders</h3>
+            <div class="form-grid-2">
+              <div class="field" style="margin-bottom:0">
+                <label for="ob-movie-dir">Movies Folder</label>
+                <input class="input mono" id="ob-movie-dir" placeholder="D:\Media\Movies or /media/movies">
+              </div>
+              <div class="field" style="margin-bottom:0">
+                <label for="ob-series-dir">TV Series Folder</label>
+                <input class="input mono" id="ob-series-dir" placeholder="D:\Media\TV or /media/tv">
+              </div>
             </div>
           </div>
         </div>
 
-        <div class="ob-section">
-          <h3 class="ob-section-title">Release Search Indexers</h3>
-          <div class="field">
-            <label class="checkbox-row">
-              <input type="checkbox" id="ob-add-default-indexers" checked>
-              Enable 7 built-in public indexers (YTS, EZTV, APIBay, Knaben, Torrents-CSV, Bitsearch, SubsPlease)
-            </label>
+        <div id="ob-step-2" hidden>
+          <div class="ob-section">
+            <h3 class="ob-section-title">Release Search Sources</h3>
+            <div class="field">
+              <label class="checkbox-row">
+                <input type="checkbox" id="ob-add-default-indexers" checked>
+                Enable 7 built-in public release sources (YTS, EZTV, APIBay, Knaben, Torrents-CSV, Bitsearch, SubsPlease)
+              </label>
+            </div>
+            <details>
+              <summary class="muted" style="cursor:pointer;font-size:12.5px;font-weight:600">Add a custom indexer (optional)</summary>
+              <div style="margin-top:10px">
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="ob-ix-name">Custom Indexer Name</label>
+                    <input class="input" id="ob-ix-name" placeholder="e.g. Custom Torznab">
+                  </div>
+                  <div class="field">
+                    <label for="ob-ix-proto">Protocol</label>
+                    <select class="select" id="ob-ix-proto">
+                      <option value="torznab">Torznab</option>
+                      <option value="newznab">Newznab</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-grid-2">
+                  <div class="field" style="margin-bottom:0">
+                    <label for="ob-ix-url">Base URL</label>
+                    <input class="input mono" id="ob-ix-url" placeholder="http://localhost:9696/1/api">
+                  </div>
+                  <div class="field" style="margin-bottom:0">
+                    <label for="ob-ix-key">API Key</label>
+                    <input class="input" id="ob-ix-key" placeholder="Optional">
+                  </div>
+                </div>
+              </div>
+            </details>
           </div>
-          <details>
-            <summary class="muted" style="cursor:pointer;font-size:12.5px;font-weight:600">Add a custom Torznab indexer (optional)</summary>
-            <div style="margin-top:10px">
+
+          <div class="ob-section">
+            <h3 class="ob-section-title">Subtitle Providers</h3>
+            <p class="muted" style="font-size:12.5px;margin:0 0 10px">Select which online subtitle sources to search when fetching subtitles.</p>
+            <div class="field" style="margin-bottom:4px">
+              <label class="checkbox-row">
+                <input type="checkbox" id="ob-sub-opensubtitles" checked>
+                <span><strong>OpenSubtitles</strong> — largest subtitle database, requires a free API key in Settings</span>
+              </label>
+            </div>
+            <div class="field" style="margin-bottom:4px">
+              <label class="checkbox-row">
+                <input type="checkbox" id="ob-sub-subdl" checked>
+                <span><strong>SubDL</strong> — fast multi-language search, optional API key for higher limits</span>
+              </label>
+            </div>
+            <div class="field" style="margin-bottom:0">
+              <label class="checkbox-row">
+                <input type="checkbox" id="ob-sub-podnapisi" checked>
+                <span><strong>Podnapisi</strong> — European &amp; multilingual subtitle library, no key required</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="ob-section" style="margin-bottom:0">
+            <h3 class="ob-section-title">Torrent Downloader</h3>
+            <div class="field" style="margin-bottom:8px">
+              <label for="ob-dc-type">Downloader Engine</label>
+              <select class="select" id="ob-dc-type">
+                <option value="builtin" selected>Built-in Torrent Downloader (Recommended, zero-config)</option>
+                <option value="qbittorrent">qBittorrent (External WebUI)</option>
+                <option value="transmission">Transmission (External RPC)</option>
+              </select>
+            </div>
+            <div id="ob-dc-external" hidden>
               <div class="form-grid-2">
                 <div class="field">
-                  <label for="ob-ix-name">Custom Indexer Name</label>
-                  <input class="input" id="ob-ix-name" placeholder="e.g. Custom Torznab">
+                  <label for="ob-dc-name">Client Name</label>
+                  <input class="input" id="ob-dc-name" value="qBittorrent">
                 </div>
                 <div class="field">
-                  <label for="ob-ix-proto">Protocol</label>
-                  <select class="select" id="ob-ix-proto">
-                    <option value="torznab">Torznab</option>
-                    <option value="newznab">Newznab</option>
-                  </select>
+                  <label for="ob-dc-host">Host</label>
+                  <input class="input" id="ob-dc-host" value="localhost">
                 </div>
               </div>
               <div class="form-grid-2">
-                <div class="field" style="margin-bottom:0">
-                  <label for="ob-ix-url">Base URL</label>
-                  <input class="input mono" id="ob-ix-url" placeholder="http://localhost:9696/1/api">
+                <div class="field">
+                  <label for="ob-dc-port">Port</label>
+                  <input class="input" id="ob-dc-port" type="number" value="8080">
                 </div>
-                <div class="field" style="margin-bottom:0">
-                  <label for="ob-ix-key">API Key</label>
-                  <input class="input" id="ob-ix-key" placeholder="Optional">
+                <div class="field">
+                  <label for="ob-dc-user">Username</label>
+                  <input class="input" id="ob-dc-user" placeholder="admin">
                 </div>
               </div>
-            </div>
-          </details>
-        </div>
-
-        <div class="ob-section">
-          <h3 class="ob-section-title">Subtitle Providers</h3>
-          <p class="muted" style="font-size:12.5px;margin:0 0 10px">Select which online subtitle sources to search when fetching subtitles.</p>
-          <div class="field" style="margin-bottom:4px">
-            <label class="checkbox-row">
-              <input type="checkbox" id="ob-sub-opensubtitles" checked>
-              <span><strong>OpenSubtitles</strong> — largest subtitle database, requires a free API key in Settings</span>
-            </label>
-          </div>
-          <div class="field" style="margin-bottom:4px">
-            <label class="checkbox-row">
-              <input type="checkbox" id="ob-sub-subdl" checked>
-              <span><strong>SubDL</strong> — fast multi-language search, optional API key for higher limits</span>
-            </label>
-          </div>
-          <div class="field" style="margin-bottom:0">
-            <label class="checkbox-row">
-              <input type="checkbox" id="ob-sub-podnapisi" checked>
-              <span><strong>Podnapisi</strong> — European &amp; multilingual subtitle library, no key required</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="ob-section" style="margin-bottom:0">
-          <h3 class="ob-section-title">Torrent Downloader</h3>
-          <div class="field" style="margin-bottom:8px">
-            <label for="ob-dc-type">Downloader Engine</label>
-            <select class="select" id="ob-dc-type">
-              <option value="builtin" selected>Built-in Torrent Downloader (Recommended, zero-config)</option>
-              <option value="qbittorrent">qBittorrent (External WebUI)</option>
-              <option value="transmission">Transmission (External RPC)</option>
-            </select>
-          </div>
-          <div id="ob-dc-external" hidden>
-            <div class="form-grid-2">
-              <div class="field">
-                <label for="ob-dc-name">Client Name</label>
-                <input class="input" id="ob-dc-name" value="qBittorrent">
+              <div class="field" style="margin-bottom:0">
+                <label for="ob-dc-pass">Password</label>
+                <input class="input" id="ob-dc-pass" type="password">
               </div>
-              <div class="field">
-                <label for="ob-dc-host">Host</label>
-                <input class="input" id="ob-dc-host" value="localhost">
-              </div>
-            </div>
-            <div class="form-grid-2">
-              <div class="field">
-                <label for="ob-dc-port">Port</label>
-                <input class="input" id="ob-dc-port" type="number" value="8080">
-              </div>
-              <div class="field">
-                <label for="ob-dc-user">Username</label>
-                <input class="input" id="ob-dc-user" placeholder="admin">
-              </div>
-            </div>
-            <div class="field" style="margin-bottom:0">
-              <label for="ob-dc-pass">Password</label>
-              <input class="input" id="ob-dc-pass" type="password">
             </div>
           </div>
         </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" id="ob-skip-btn">Skip &amp; Use Defaults</button>
+        <button type="button" class="btn btn-secondary" id="ob-back-btn" hidden>Back</button>
+        <button type="button" class="btn btn-secondary" id="ob-next-btn">Customize Sources</button>
         <button type="submit" class="btn btn-primary" id="ob-save-btn">Save &amp; Finish</button>
       </div>
     </form>

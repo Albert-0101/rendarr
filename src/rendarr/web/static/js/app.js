@@ -441,6 +441,33 @@ window.Rendarr = (() => {
       document.getElementById("ob-movie-dir").value = state.movie_directory || "";
       document.getElementById("ob-series-dir").value = state.series_directory || "";
 
+      const step1El = document.getElementById("ob-step-1");
+      const step2El = document.getElementById("ob-step-2");
+      const stepSub = document.getElementById("ob-step-sub");
+      const stepBadge = document.getElementById("ob-step-badge");
+      const nextBtn = document.getElementById("ob-next-btn");
+      const backBtn = document.getElementById("ob-back-btn");
+      const skipBtn = document.getElementById("ob-skip-btn");
+
+      const setObStep = (step) => {
+        const isStep2 = step === 2;
+        if (step1El) step1El.hidden = isStep2;
+        if (step2El) step2El.hidden = !isStep2;
+        if (backBtn) backBtn.hidden = !isStep2;
+        if (skipBtn) skipBtn.hidden = isStep2;
+        if (nextBtn) nextBtn.hidden = isStep2;
+        if (stepBadge) stepBadge.textContent = isStep2 ? "2 / 2" : "1 / 2";
+        if (stepSub) {
+          stepSub.textContent = isStep2
+            ? "Step 2 of 2 — Customize release sources, subtitle providers, and torrent downloader."
+            : "Step 1 of 2 — Choose where your media lives, or launch immediately with defaults.";
+        }
+      };
+
+      setObStep(1);
+      if (nextBtn) nextBtn.addEventListener("click", () => setObStep(2));
+      if (backBtn) backBtn.addEventListener("click", () => setObStep(1));
+
       const dcType = document.getElementById("ob-dc-type");
       const extBox = document.getElementById("ob-dc-external");
       const dcPort = document.getElementById("ob-dc-port");
@@ -1243,9 +1270,51 @@ window.Rendarr = (() => {
 
   document.addEventListener("DOMContentLoaded", initShell);
 
+  function renderErrorBanner(container, message, { onRetry = null, retryLabel = "Retry" } = {}) {
+    if (!container) return null;
+    const existing = container.querySelector(".inline-alert-error");
+    if (existing) existing.remove();
+    const banner = document.createElement("div");
+    banner.className = "inline-alert inline-alert-error";
+    banner.setAttribute("role", "alert");
+
+    const msgSpan = document.createElement("span");
+    msgSpan.className = "inline-alert-msg";
+    msgSpan.textContent = String(message || "Request failed");
+
+    const actions = document.createElement("div");
+    actions.className = "inline-alert-actions";
+
+    if (typeof onRetry === "function") {
+      const retryBtn = document.createElement("button");
+      retryBtn.type = "button";
+      retryBtn.className = "btn btn-secondary btn-sm";
+      retryBtn.textContent = retryLabel;
+      retryBtn.addEventListener("click", () => {
+        banner.remove();
+        onRetry();
+      });
+      actions.appendChild(retryBtn);
+    }
+
+    const dismissBtn = document.createElement("button");
+    dismissBtn.type = "button";
+    dismissBtn.className = "btn btn-ghost btn-sm";
+    dismissBtn.setAttribute("aria-label", "Dismiss error");
+    dismissBtn.textContent = "Dismiss";
+    dismissBtn.addEventListener("click", () => banner.remove());
+    actions.appendChild(dismissBtn);
+
+    banner.appendChild(msgSpan);
+    banner.appendChild(actions);
+    container.prepend(banner);
+    return banner;
+  }
+
   return {
     api,
     toast,
+    renderErrorBanner,
     showLoading,
     hideLoading,
     withBusyButton,

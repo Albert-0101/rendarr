@@ -260,7 +260,7 @@
       <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add</button>
       <button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>
     `;
-    const metaLine = `${item.year ? item.year : (item.media_type === "movie" ? "Movie" : "TV Series")}${item.imdb_id ? " · " + esc(item.imdb_id) : ""}`;
+    const metaLine = `${item.year ? item.year : ""}${item.year ? " · " : ""}${item.media_type === "movie" ? "Movie" : "TV Series"}`;
     return `
       <article class="media-tile jf-card discover-card">
         <div class="poster-stage">

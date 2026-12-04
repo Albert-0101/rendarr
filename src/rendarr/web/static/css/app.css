@@ -1699,6 +1699,72 @@ dialog.modal::backdrop {
   font-weight: 600;
 }
 
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.chip-toggle:hover {
+  border-color: var(--text-dim);
+  color: var(--text);
+}
+
+.chip-toggle.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.inline-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  font-size: 13px;
+}
+
+.inline-alert-error {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.inline-alert-msg {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.inline-alert-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 /* Toast notifications */
 .toast-stack {
   position: fixed;
@@ -2176,7 +2242,13 @@ dialog.modal::backdrop {
   }
 
   .btn-sm,
-  .jf-tab {
+  .jf-tab,
+  .chip-toggle {
+    min-height: 40px;
+  }
+
+  .toast-close {
+    min-width: 40px;
     min-height: 40px;
   }
 

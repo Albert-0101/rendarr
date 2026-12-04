@@ -169,6 +169,52 @@ async def clear_queue(
     return {"deleted": len(items)}
 
 
+async def _set_queue_item_paused(
+    item_id: int, paused: bool, session: AsyncSession
+) -> DownloadQueueItem:
+    item = await session.get(DownloadQueueItem, item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    if item.download_client_id and item.external_id:
+        cfg = await session.get(DownloadClient, item.download_client_id)
+        if cfg:
+            client = get_download_client(cfg)
+            try:
+                if paused:
+                    await client.pause_torrent(item.external_id)
+                else:
+                    await client.resume_torrent(item.external_id)
+            except Exception as exc:
+                action = "pause" if paused else "resume"
+                raise HTTPException(status_code=502, detail=f"Failed to {action} torrent: {exc}") from exc
+    if paused:
+        item.status = "paused"
+        item.download_speed = 0
+        item.eta_seconds = None
+    else:
+        item.status = "queued"
+        item.error_message = None
+    await session.commit()
+    await session.refresh(item)
+    return item
+
+
+@router.post("/queue/{item_id}/pause", response_model=DownloadQueueOut)
+async def pause_queue_item(
+    item_id: int, session: AsyncSession = Depends(get_db)
+) -> DownloadQueueItem:
+    """Pause an active or queued download."""
+    return await _set_queue_item_paused(item_id, True, session)
+
+
+@router.post("/queue/{item_id}/resume", response_model=DownloadQueueOut)
+async def resume_queue_item(
+    item_id: int, session: AsyncSession = Depends(get_db)
+) -> DownloadQueueItem:
+    """Resume a paused download."""
+    return await _set_queue_item_paused(item_id, False, session)
+
+
 @router.delete("/queue/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_queue_item(
     item_id: int,

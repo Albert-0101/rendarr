@@ -74,7 +74,7 @@
 <script>
 (() => {
   const {
-    api, toast, formatBytes, formatSpeed, formatEta, relativeTime, esc,
+    api, toast, withBusyButton, formatBytes, formatSpeed, formatEta, relativeTime, esc,
     statusBadge, emptyState, refreshNavBadges, openPlayerModal, isInteractionActive,
   } = window.Rentarr;
   let pollTimer = null;
@@ -372,18 +372,15 @@
     const jobBtn = e.target.closest("[data-run-job]");
     if (jobBtn) {
       const id = jobBtn.dataset.runJob;
-      jobBtn.disabled = true;
-      const orig = jobBtn.textContent;
-      jobBtn.textContent = "Running...";
-      try {
-        await api(`/api/system/tasks/${id}/run`, { method: "POST" });
-        toast(`Executed ${id}`);
-        loadDashboard();
-      } catch (err) {
-        toast(err.message, "error");
-        jobBtn.disabled = false;
-        jobBtn.textContent = orig;
-      }
+      withBusyButton(jobBtn, "Running...", async () => {
+        try {
+          await api(`/api/system/tasks/${id}/run`, { method: "POST" });
+          toast(`Executed ${id}`);
+          loadDashboard();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
       return;
     }
 
@@ -404,40 +401,30 @@
     }
   });
 
-  document.getElementById("btn-sync-queue").addEventListener("click", async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    const orig = btn.textContent;
-    btn.textContent = "Syncing...";
-    try {
-      const res = await api("/api/queue/sync", { method: "POST" });
-      toast(`Synced ${res.synced} torrent(s), imported ${res.imported}`);
-      loadDashboard();
-    } catch (err) {
-      toast(err.message, "error");
-    } finally {
-      btn.disabled = false;
-      btn.textContent = orig;
-    }
+  document.getElementById("btn-sync-queue").addEventListener("click", (e) => {
+    withBusyButton(e.currentTarget, "Syncing...", async () => {
+      try {
+        const res = await api("/api/queue/sync", { method: "POST" });
+        toast(`Synced ${res.synced} torrent(s), imported ${res.imported}`);
+        loadDashboard();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
   });
 
-  document.getElementById("btn-dash-scan").addEventListener("click", async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    const orig = btn.textContent;
-    btn.textContent = "Scanning...";
-    try {
-      const res = await api("/api/system/tasks/library_scan/run", { method: "POST" });
-      const r = res.result || {};
-      const grabbedMsg = r.movies_grabbed ? `, ${r.movies_grabbed} missing movie(s) grabbed` : "";
-      toast(`Disk scan finished: ${r.movies_updated || 0} movie(s) updated, ${r.episodes_updated || 0} episode(s) updated${grabbedMsg}`);
-      loadDashboard();
-    } catch (err) {
-      toast(err.message, "error");
-    } finally {
-      btn.disabled = false;
-      btn.textContent = orig;
-    }
+  document.getElementById("btn-dash-scan").addEventListener("click", (e) => {
+    withBusyButton(e.currentTarget, "Scanning...", async () => {
+      try {
+        const res = await api("/api/system/tasks/library_scan/run", { method: "POST" });
+        const r = res.result || {};
+        const grabbedMsg = r.movies_grabbed ? `, ${r.movies_grabbed} missing movie(s) grabbed` : "";
+        toast(`Disk scan finished: ${r.movies_updated || 0} movie(s) updated, ${r.episodes_updated || 0} episode(s) updated${grabbedMsg}`);
+        loadDashboard();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
   });
 
   document.addEventListener("DOMContentLoaded", loadDashboard);

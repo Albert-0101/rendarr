@@ -105,7 +105,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, confirm, formatBytes, esc, emptyState, refreshNavBadges } = window.Rentarr;
+  const { api, toast, renderErrorBanner, withBusyButton, confirm, formatBytes, esc, emptyState, refreshNavBadges } = window.Rentarr;
   let allIndexers = [];
   let lastReleases = [];
   let lastSearchType = "search";
@@ -221,30 +221,30 @@
     </table></div>`;
 
     out.querySelectorAll("[data-grab-res]").forEach(btn => {
-      btn.addEventListener("click", async () => {
+      btn.addEventListener("click", () => {
         const r = sorted[Number(btn.dataset.grabRes)];
-        btn.disabled = true;
-        btn.textContent = "Grabbing...";
-        try {
-          await api("/api/indexers/grab", {
-            method: "POST",
-            body: JSON.stringify({
-              indexer_id: r.indexer_id,
-              title: r.title,
-              download_url: r.download_url,
-              media_type: lastSearchType === "tv" ? "episode" : "movie",
-              info_hash: r.info_hash,
-              size_bytes: r.size_bytes,
-            }),
-          });
-          btn.textContent = "Queued";
-          toast("Release sent to download queue");
-          refreshNavBadges();
-        } catch (err) {
-          toast(err.message, "error");
-          btn.disabled = false;
-          btn.textContent = "Grab";
-        }
+        withBusyButton(btn, "Grabbing...", async () => {
+          try {
+            await api("/api/indexers/grab", {
+              method: "POST",
+              body: JSON.stringify({
+                indexer_id: r.indexer_id,
+                title: r.title,
+                download_url: r.download_url,
+                media_type: lastSearchType === "tv" ? "episode" : "movie",
+                info_hash: r.info_hash,
+                size_bytes: r.size_bytes,
+              }),
+            });
+            toast("Release sent to download queue");
+            refreshNavBadges();
+            setTimeout(() => { btn.textContent = "Queued"; }, 0);
+            return { keepDisabled: true };
+          } catch (err) {
+            toast(err.message, "error");
+            renderErrorBanner(out, err.message);
+          }
+        });
       });
     });
   }
@@ -312,26 +312,28 @@
     if (lastReleases.length) renderReleaseResults();
   });
 
-  document.getElementById("idx-search-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
+  const runIdxSearch = () => {
     const q = document.getElementById("idx-q").value.trim();
     const type = document.getElementById("idx-type").value;
     lastSearchType = type;
     const btn = document.getElementById("idx-search-btn");
     const out = document.getElementById("idx-results");
-    btn.disabled = true;
-    btn.textContent = "Searching...";
-    out.innerHTML = `<div class="skeleton-row"></div>`;
-    try {
-      lastReleases = await api(`/api/indexers/search?q=${encodeURIComponent(q)}&media_type=${type}`);
-      renderReleaseResults();
-    } catch (err) {
-      toast(err.message, "error");
-      out.innerHTML = `<p class="muted">${esc(err.message)}</p>`;
-    } finally {
-      btn.disabled = false;
-      btn.textContent = "Search Indexers";
-    }
+    withBusyButton(btn, "Searching...", async () => {
+      out.innerHTML = `<div class="skeleton-row"></div>`;
+      try {
+        lastReleases = await api(`/api/indexers/search?q=${encodeURIComponent(q)}&media_type=${type}`);
+        renderReleaseResults();
+      } catch (err) {
+        toast(err.message, "error");
+        out.innerHTML = "";
+        renderErrorBanner(out, err.message, { onRetry: runIdxSearch });
+      }
+    });
+  };
+
+  document.getElementById("idx-search-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    runIdxSearch();
   });
 
   document.addEventListener("click", async (e) => {
@@ -384,16 +386,16 @@
 
     const testBtn = e.target.closest("[data-test-idx]");
     if (testBtn) {
-      testBtn.disabled = true;
-      testBtn.textContent = "Testing...";
-      try {
-        const res = await api(`/api/indexers/${testBtn.dataset.testIdx}/test`, { method: "POST" });
-        toast(`Connected: ${res.server_title} (${res.category_count} categories)`);
-      } catch (err) {
-        toast(err.message, "error");
-      } finally {
-        loadIndexers();
-      }
+      withBusyButton(testBtn, "Testing...", async () => {
+        try {
+          const res = await api(`/api/indexers/${testBtn.dataset.testIdx}/test`, { method: "POST" });
+          toast(`Connected: ${res.server_title} (${res.category_count} categories)`);
+        } catch (err) {
+          toast(err.message, "error");
+        } finally {
+          loadIndexers();
+        }
+      });
       return;
     }
 

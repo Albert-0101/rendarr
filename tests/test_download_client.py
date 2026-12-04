@@ -200,3 +200,53 @@ async def test_queue_detail_endpoint_and_modal_markup(app_client, monkeypatch: p
     assert "qd-seeders" in page.text
     assert "qd-leechers" in page.text
     assert "qd-availability" in page.text
+
+
+async def test_queue_pause_and_resume_endpoints(app_client, monkeypatch):
+    app, client, _ = app_client
+    from rendarr.api import downloads as downloads_api
+    from rendarr.models import DownloadClient, DownloadQueueItem
+
+    calls: list[tuple[str, str]] = []
+
+    class FakeClient:
+        async def pause_torrent(self, external_id: str) -> None:
+            calls.append(("pause", external_id))
+
+        async def resume_torrent(self, external_id: str) -> None:
+            calls.append(("resume", external_id))
+
+    monkeypatch.setattr(downloads_api, "get_download_client", lambda cfg: FakeClient())
+
+    async with app.state.db.session_factory() as session:
+        dc = DownloadClient(name="Built-in", client_type="builtin", enabled=True)
+        session.add(dc)
+        await session.flush()
+        q = DownloadQueueItem(
+            download_client_id=dc.id,
+            external_id="hash-pause-1",
+            title="Dune.2021.1080p",
+            media_type="movie",
+            status="downloading",
+            progress=25.0,
+            download_speed=1024000,
+            eta_seconds=90,
+            info_hash="hash-pause-1",
+        )
+        session.add(q)
+        await session.commit()
+        q_id = q.id
+
+    pause_resp = await client.post(f"/api/queue/{q_id}/pause")
+    assert pause_resp.status_code == 200
+    paused = pause_resp.json()
+    assert paused["status"] == "paused"
+    assert paused["download_speed"] == 0
+    assert paused["eta_seconds"] is None
+
+    resume_resp = await client.post(f"/api/queue/{q_id}/resume")
+    assert resume_resp.status_code == 200
+    resumed = resume_resp.json()
+    assert resumed["status"] == "queued"
+
+    assert calls == [("pause", "hash-pause-1"), ("resume", "hash-pause-1")]

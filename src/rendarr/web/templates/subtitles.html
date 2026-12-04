@@ -26,7 +26,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, esc, emptyState, refreshNavBadges } = window.Rentarr;
+  const { api, toast, renderErrorBanner, withBusyButton, esc, emptyState, refreshNavBadges } = window.Rentarr;
   let allMissing = [];
 
   async function loadMissing() {
@@ -43,6 +43,7 @@
       refreshNavBadges();
     } catch (err) {
       toast(err.message, "error");
+      renderErrorBanner(document.getElementById("subs-container"), err.message, { onRetry: loadMissing });
     }
   }
 
@@ -95,45 +96,39 @@
 
   document.getElementById("subs-filter").addEventListener("input", renderMissing);
 
-  document.getElementById("btn-sub-sync").addEventListener("click", async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    const orig = btn.textContent;
-    btn.textContent = "Syncing...";
-    try {
-      const res = await api("/api/system/tasks/subtitle_sync/run", { method: "POST" });
-      toast(`Subtitle sync complete: downloaded ${res.result.downloaded}`);
-      loadMissing();
-    } catch (err) {
-      toast(err.message, "error");
-    } finally {
-      btn.disabled = false;
-      btn.textContent = orig;
-    }
+  document.getElementById("btn-sub-sync").addEventListener("click", (e) => {
+    withBusyButton(e.currentTarget, "Syncing...", async () => {
+      try {
+        const res = await api("/api/system/tasks/subtitle_sync/run", { method: "POST" });
+        toast(`Subtitle sync complete: downloaded ${res.result.downloaded}`);
+        loadMissing();
+      } catch (err) {
+        toast(err.message, "error");
+        renderErrorBanner(document.getElementById("subs-container"), err.message);
+      }
+    });
   });
 
-  document.addEventListener("click", async (e) => {
+  document.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-dl-sub]");
     if (!btn) return;
-    btn.disabled = true;
-    const orig = btn.textContent;
-    btn.textContent = "Fetching...";
-    try {
-      const res = await api("/api/subtitles/download", {
-        method: "POST",
-        body: JSON.stringify({
-          media_type: btn.dataset.type,
-          media_id: Number(btn.dataset.id),
-          language: btn.dataset.lang,
-        }),
-      });
-      toast(`Saved subtitle: ${res.path}`);
-      loadMissing();
-    } catch (err) {
-      toast(err.message, "error");
-      btn.disabled = false;
-      btn.textContent = orig;
-    }
+    withBusyButton(btn, "Fetching...", async () => {
+      try {
+        const res = await api("/api/subtitles/download", {
+          method: "POST",
+          body: JSON.stringify({
+            media_type: btn.dataset.type,
+            media_id: Number(btn.dataset.id),
+            language: btn.dataset.lang,
+          }),
+        });
+        toast(`Saved subtitle: ${res.path}`);
+        loadMissing();
+      } catch (err) {
+        toast(err.message, "error");
+        renderErrorBanner(document.getElementById("subs-container"), err.message);
+      }
+    });
   });
 
   document.addEventListener("DOMContentLoaded", loadMissing);
