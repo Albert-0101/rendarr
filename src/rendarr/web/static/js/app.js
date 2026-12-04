@@ -302,7 +302,7 @@ window.Rendarr = (() => {
     `;
   }
 
-  const THEMES = ["dark", "light"];
+  const THEMES = ["dark", "light", "midnight", "nord", "dracula", "forest"];
 
   function applyTheme(theme) {
     const next = THEMES.includes(theme) ? theme : "dark";
