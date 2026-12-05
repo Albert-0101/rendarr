@@ -1,4 +1,4 @@
-"""Metadata discovery and lookup service (TMDB primary + iTunes/TVMaze zero-key fallback)."""
+"""Metadata discovery and lookup service (IMDb primary + TMDB/iTunes/TVMaze fallback)."""
 
 from __future__ import annotations
 
@@ -241,7 +241,7 @@ def _imdb_suggest_row_to_dict(row: dict[str, Any]) -> dict[str, Any] | None:
 
 
 class MetadataService:
-    """Queries IMDb (primary zero-key) or TMDB (when key configured), with iTunes/TVMaze fallbacks."""
+    """Queries IMDb (primary zero-key), falling back to TMDB (when key configured) and iTunes/TVMaze."""
 
     def __init__(self, tmdb_api_key: str = "", timeout: float = 12.0) -> None:
         self.tmdb_api_key = tmdb_api_key.strip()
@@ -253,19 +253,21 @@ class MetadataService:
             return []
 
         kind = _normalize_media_type(media_type)
+        if page == 1:
+            imdb_items = await self._safe_imdb_search(query, kind)
+            if imdb_items:
+                return _filter_by_media_type(imdb_items, kind)
+
         if self.tmdb_api_key:
             try:
                 items = await self._tmdb_search(query, kind, page=page)
-                return _filter_by_media_type(items, kind)
+                if items:
+                    return _filter_by_media_type(items, kind)
             except httpx.HTTPError:
                 pass
 
         if page > 1:
             return []
-
-        imdb_items = await self._safe_imdb_search(query, kind)
-        if imdb_items:
-            return _filter_by_media_type(imdb_items, kind)
 
         if kind == "movie":
             return await self._safe_itunes_movie_search(query)
@@ -282,17 +284,18 @@ class MetadataService:
         self, media_type: str = "all", category: str = "trending", page: int = 1
     ) -> list[dict[str, Any]]:
         kind = _normalize_media_type(media_type)
-        if self.tmdb_api_key:
-            try:
-                items = await self._tmdb_discover(kind, category, page=page)
-                return _filter_by_media_type(items, kind)
-            except httpx.HTTPError:
-                pass
-
         if page == 1:
             imdb_items = await self._safe_imdb_discover(kind)
             if imdb_items:
                 return _filter_by_media_type(imdb_items, kind)
+
+            if self.tmdb_api_key:
+                try:
+                    items = await self._tmdb_discover(kind, category, page=page)
+                    if items:
+                        return _filter_by_media_type(items, kind)
+                except httpx.HTTPError:
+                    pass
 
             if kind == "movie":
                 return await self._safe_itunes_movie_discover()
@@ -312,15 +315,30 @@ class MetadataService:
         ]
         q_term = discover_queries[(page - 2) % len(discover_queries)]
         if kind == "movie":
-            return await self._free_movies_page(q_term, page)
-        if kind == "series":
-            return await self._safe_tvmaze_discover(page=page)
+            items = await self._free_movies_page(q_term, page)
+            if items:
+                return items
+        elif kind == "series":
+            items = await self._safe_tvmaze_discover(page=page)
+            if items:
+                return items
+        else:
+            movies_res, series_res = await asyncio.gather(
+                self._free_movies_page(q_term, page),
+                self._safe_tvmaze_discover(page=page),
+            )
+            combined = _interleave_items(movies_res, series_res, limit=24)
+            if combined:
+                return combined
 
-        movies_res, series_res = await asyncio.gather(
-            self._free_movies_page(q_term, page),
-            self._safe_tvmaze_discover(page=page),
-        )
-        return _interleave_items(movies_res, series_res, limit=24)
+        if self.tmdb_api_key:
+            try:
+                items = await self._tmdb_discover(kind, category, page=page)
+                if items:
+                    return _filter_by_media_type(items, kind)
+            except httpx.HTTPError:
+                pass
+        return []
 
     async def _free_movies_page(self, q_term: str, page: int) -> list[dict[str, Any]]:
         items = await self._safe_cinemeta_catalog("movie", page=page)
@@ -338,6 +356,18 @@ class MetadataService:
         imdb_id: str | None = None,
         title: str | None = None,
     ) -> MetadataItem | None:
+        resolved_imdb = imdb_id
+        if not resolved_imdb and title:
+            matches = await self._safe_imdb_suggest(title, "movie")
+            if matches:
+                resolved_imdb = matches[0].get("imdb_id")
+        if resolved_imdb:
+            imdb_item = await self._imdb_movie_details(resolved_imdb)
+            if imdb_item:
+                if tmdb_id and not imdb_item.tmdb_id:
+                    imdb_item.tmdb_id = tmdb_id
+                return imdb_item
+
         if tmdb_id and self.tmdb_api_key:
             try:
                 async with httpx.AsyncClient(timeout=self.timeout) as client:
@@ -369,14 +399,6 @@ class MetadataService:
                 )
             except httpx.HTTPError:
                 pass
-
-        resolved_imdb = imdb_id
-        if not resolved_imdb and title:
-            matches = await self._safe_imdb_suggest(title, "movie")
-            if matches:
-                resolved_imdb = matches[0].get("imdb_id")
-        if resolved_imdb:
-            return await self._imdb_movie_details(resolved_imdb)
         return None
 
     async def get_series_details(
@@ -386,6 +408,18 @@ class MetadataService:
         imdb_id: str | None = None,
         title: str | None = None,
     ) -> MetadataItem | None:
+        resolved_imdb = imdb_id
+        if not resolved_imdb and title:
+            matches = await self._safe_imdb_suggest(title, "series")
+            if matches:
+                resolved_imdb = matches[0].get("imdb_id")
+        if resolved_imdb:
+            imdb_item = await self._imdb_series_details(resolved_imdb)
+            if imdb_item:
+                if tmdb_id and not imdb_item.tmdb_id:
+                    imdb_item.tmdb_id = tmdb_id
+                return imdb_item
+
         if tmdb_id and self.tmdb_api_key:
             try:
                 async with httpx.AsyncClient(timeout=self.timeout) as client:
@@ -444,14 +478,6 @@ class MetadataService:
                 )
             except httpx.HTTPError:
                 pass
-
-        resolved_imdb = imdb_id
-        if not resolved_imdb and title:
-            matches = await self._safe_imdb_suggest(title, "series")
-            if matches:
-                resolved_imdb = matches[0].get("imdb_id")
-        if resolved_imdb:
-            return await self._imdb_series_details(resolved_imdb)
         return None
 
     async def _safe_imdb_suggest(self, query: str, kind: str) -> list[dict[str, Any]]:

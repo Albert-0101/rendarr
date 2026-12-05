@@ -378,3 +378,39 @@ async def test_discover_movies_pagination_without_tmdb_or_itunes(monkeypatch: py
     p3 = await svc.discover(media_type="movie", page=3)
     assert len(p3) == 1
     assert p3[0]["title"] == "Action Fallback"
+
+
+@pytest.mark.asyncio
+async def test_imdb_is_primary_and_tmdb_is_only_fallback_and_ui_does_not_ask_for_tmdb_key(
+    app_client, monkeypatch: pytest.MonkeyPatch
+):
+    seen_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_urls.append(str(request.url))
+        if "api.themoviedb.org" in str(request.url):
+            return httpx.Response(
+                200,
+                json={"results": [{"id": 99, "media_type": "movie", "title": "TMDB Fallback"}]},
+            )
+        return _mock_imdb_and_fallback_handler(request)
+
+    _patch_mock_transport(monkeypatch, handler)
+    svc = MetadataService(tmdb_api_key="configured-key")
+
+    discover_items = await svc.discover(media_type="movie")
+    assert discover_items[0]["title"] == "Dune: Part Two"
+    search_items = await svc.search("Inception", media_type="movie")
+    assert search_items[0]["title"] == "Inception"
+    assert not any("api.themoviedb.org" in u for u in seen_urls)
+
+    _, client, _ = app_client
+    settings_page = await client.get("/settings")
+    assert settings_page.status_code == 200
+    assert "st-tmdb" not in settings_page.text
+    assert "TMDB API Key" not in settings_page.text
+
+    discover_page = await client.get("/discover")
+    assert discover_page.status_code == 200
+    assert "Add TMDB key" not in discover_page.text
+    assert "TMDB API key" not in discover_page.text

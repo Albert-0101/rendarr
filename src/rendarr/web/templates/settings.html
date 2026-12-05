@@ -6,14 +6,6 @@
       <h2 class="section-title">Integrations &amp; Naming</h2>
     </div>
     <form class="panel panel-pad" id="settings-form">
-      <div class="field">
-        <label for="st-tmdb">TMDB API Key (Movies &amp; TV Discovery)</label>
-        <div class="input-with-action">
-          <input class="input mono" id="st-tmdb" type="password" placeholder="Optional v3 API key" autocomplete="off">
-          <button type="button" class="btn btn-secondary btn-sm" data-toggle-secret="st-tmdb">Show</button>
-        </div>
-        <span class="field-hint">Optional — Rendarr uses zero-key IMDb &amp; TVMaze discovery automatically when left blank.</span>
-      </div>
       <div class="field advanced-only">
         <label for="st-os">OpenSubtitles API Key (Optional Override)</label>
         <div class="input-with-action">
@@ -465,7 +457,6 @@
         api("/api/system/status").catch(() => null),
       ]);
 
-      document.getElementById("st-tmdb").value = cfg.tmdb_api_key || "";
       document.getElementById("st-os").value = cfg.opensubtitles_api_key || "";
       document.getElementById("st-subdl").value = cfg.subdl_api_key || "";
       document.getElementById("st-mfmt").value = cfg.movie_naming_format || "";
@@ -518,7 +509,6 @@
       await api("/api/system/settings", {
         method: "PUT",
         body: JSON.stringify({
-          tmdb_api_key: document.getElementById("st-tmdb").value.trim(),
           opensubtitles_api_key: document.getElementById("st-os").value.trim(),
           subdl_api_key: document.getElementById("st-subdl").value.trim(),
           movie_naming_format: document.getElementById("st-mfmt").value.trim(),

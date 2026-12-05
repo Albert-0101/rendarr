@@ -605,8 +605,8 @@ async def get_calendar(
     return events
 
 
-def _discover_source_label(tmdb_key: str, _media_type: str) -> str:
-    return "tmdb" if tmdb_key else "imdb"
+def _discover_source_label(_tmdb_key: str, _media_type: str) -> str:
+    return "imdb"
 
 
 @router.get("/discover")

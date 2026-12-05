@@ -140,15 +140,13 @@
   function renderGrid(items, sourceLabel, tmdbConfigured) {
     currentItems = items;
     const srcEl = document.getElementById("discover-source");
-    srcEl.innerHTML = tmdbConfigured
-      ? `Source: TMDB`
-      : `Source: Free Mode · <a href="/settings" class="inline-link">Add TMDB key</a>`;
+    srcEl.textContent = "Source: IMDb";
 
     const grid = document.getElementById("discover-grid");
     if (!items.length) {
       grid.innerHTML = `<div class="panel" style="grid-column:1/-1">${emptyState({
         title: "No results found",
-        description: `Try a different search query, switch the media filter, or configure a TMDB API key in <a href="/settings" class="inline-link">Settings</a>.`,
+        description: "Try a different search query or switch the media filter.",
       })}</div>`;
       return;
     }
