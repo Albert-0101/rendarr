@@ -265,6 +265,7 @@ class MediaRequest(Base):
     requested_by: Mapped[str] = mapped_column(String(100), default="admin")
     status: Mapped[str] = mapped_column(String(30), default="pending", index=True)
     seasons: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
+    episodes: Mapped[list[dict[str, int]] | None] = mapped_column(JSON, nullable=True)
     movie_id: Mapped[int | None] = mapped_column(ForeignKey("movies.id", ondelete="SET NULL"), nullable=True)
     series_id: Mapped[int | None] = mapped_column(ForeignKey("series.id", ondelete="SET NULL"), nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")

@@ -35,6 +35,7 @@ async def create_request(
         poster_url=payload.poster_url,
         requested_by=payload.requested_by,
         seasons=payload.seasons,
+        episodes=[ep.model_dump() for ep in payload.episodes] if payload.episodes else None,
         notes=payload.notes,
         status="pending",
     )

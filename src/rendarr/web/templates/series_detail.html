@@ -21,7 +21,7 @@
 <dialog class="modal modal-wide" id="ep-search-dialog">
   <div class="modal-header">
     <h2 class="modal-title" id="ep-modal-title">Episode Releases</h2>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('ep-search-dialog').close()">Close</button>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('ep-search-dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="modal-body" id="ep-modal-body"></div>
 </dialog>
@@ -177,6 +177,7 @@
                         <td>${(ep.subtitles_found || []).map(l => `<span class="badge badge-neutral">${esc(l)}</span>`).join(" ") || '<span class="dim">—</span>'}</td>
                         <td class="btn-row">
                           ${(ep.playable || ep.has_file) ? `<button type="button" class="btn ${ep.is_live_download && !ep.has_file ? 'btn-live' : 'btn-primary'} btn-sm" data-ep-watch="${ep.id}" data-has-file="${ep.has_file ? 'true' : 'false'}" data-label="${esc(tag + " - " + ep.title)}">${ep.is_live_download && !ep.has_file ? "Watch Live" : "Watch"}</button>` : ""}
+                          ${!ep.has_file ? `<button type="button" class="btn btn-secondary btn-sm" data-ep-request="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Request</button>` : ""}
                           <button type="button" class="btn btn-ghost btn-sm" data-ep-mon="${ep.id}" data-val="${!ep.monitored}">${ep.monitored ? "Unmonitor" : "Monitor"}</button>
                           <button type="button" class="btn btn-secondary btn-sm" data-ep-search="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Auto-Grab</button>
                           <button type="button" class="btn btn-ghost btn-sm" data-ep-releases="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Releases</button>
@@ -219,6 +220,41 @@
       } catch (err) {
         toast(err.message, "error");
         seasonMon.disabled = false;
+      }
+      return;
+    }
+
+    const reqEp = e.target.closest("[data-ep-request]");
+    if (reqEp && seriesData) {
+      const s = Number(reqEp.dataset.s);
+      const epNum = Number(reqEp.dataset.e);
+      const tag = `S${String(s).padStart(2, "0")}E${String(epNum).padStart(2, "0")}`;
+      reqEp.disabled = true;
+      reqEp.textContent = "Requesting...";
+      try {
+        const res = await api("/api/requests", {
+          method: "POST",
+          body: JSON.stringify({
+            media_type: "series",
+            tmdb_id: seriesData.tmdb_id,
+            imdb_id: seriesData.imdb_id,
+            title: seriesData.title,
+            year: seriesData.year,
+            overview: seriesData.overview || "",
+            poster_url: seriesData.poster_url,
+            seasons: [s],
+            episodes: [{ season_number: s, episode_number: epNum }],
+            notes: `Episode ${tag}`,
+          }),
+        });
+        reqEp.textContent = "Requested";
+        toast(`Requested ${seriesData.title} ${tag} (${res.status})`);
+        refreshNavBadges();
+        loadDetail();
+      } catch (err) {
+        toast(err.message, "error");
+        reqEp.disabled = false;
+        reqEp.textContent = "Request";
       }
       return;
     }

@@ -22,7 +22,7 @@
   <form id="new-req-form">
     <div class="modal-header">
       <h2 class="modal-title">Create Media Request</h2>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('new-req-dialog').close()">Close</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('new-req-dialog').close()" aria-label="Close">&times;</button>
     </div>
     <div class="modal-body">
       <div class="form-grid-2">
@@ -125,7 +125,7 @@
               <div style="display:flex;align-items:center;gap:10px">
                 ${r.poster_url ? `<img class="thumb-sm" src="${esc(r.poster_url)}" alt="">` : ""}
                 <div>
-                  <div><strong>${esc(r.title)}</strong> <span class="dim tabular">${r.year || ""}</span></div>
+                  <div><strong>${esc(r.title)}</strong> <span class="dim tabular">${r.year || ""}</span> ${Array.isArray(r.episodes) && r.episodes.length ? r.episodes.map(ep => `<span class="badge badge-neutral tabular" style="margin-left:4px">S${String(ep.season_number).padStart(2, "0")}E${String(ep.episode_number).padStart(2, "0")}</span>`).join("") : ""}</div>
                   ${r.notes ? `<div class="dim" style="font-size:12px">${esc(r.notes)}</div>` : ""}
                 </div>
               </div>

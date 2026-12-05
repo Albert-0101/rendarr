@@ -343,6 +343,11 @@ class DownloadQueueOut(OrmBase):
 # --- Media Requests (Overseerr) ---
 
 
+class EpisodeTarget(BaseModel):
+    season_number: int = Field(ge=0)
+    episode_number: int = Field(ge=0)
+
+
 class MediaRequestCreate(BaseModel):
     media_type: Literal["movie", "series"]
     tmdb_id: int | None = None
@@ -353,6 +358,7 @@ class MediaRequestCreate(BaseModel):
     poster_url: str | None = None
     requested_by: str = "admin"
     seasons: list[int] | None = None
+    episodes: list[EpisodeTarget] | None = None
     notes: str = ""
 
 
@@ -373,6 +379,7 @@ class MediaRequestOut(OrmBase):
     requested_by: str
     status: str
     seasons: list[int] | None
+    episodes: list[EpisodeTarget] | None = None
     movie_id: int | None
     series_id: int | None
     notes: str

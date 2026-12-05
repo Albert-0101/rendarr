@@ -468,6 +468,11 @@ async def approve_request(session: AsyncSession, req: MediaRequest, notes: str |
             existing_series = (
                 await session.execute(select(Series).where(Series.imdb_id == req.imdb_id))
             ).scalar_one_or_none()
+        requested_eps = {
+            (int(ep["season_number"]), int(ep["episode_number"]))
+            for ep in (req.episodes or [])
+            if isinstance(ep, dict) and "season_number" in ep and "episode_number" in ep
+        }
         if existing_series is None:
             details = (
                 await meta.get_series_details(tmdb_id=req.tmdb_id, imdb_id=req.imdb_id, title=req.title)
@@ -497,7 +502,12 @@ async def approve_request(session: AsyncSession, req: MediaRequest, notes: str |
             if details and details.episodes:
                 wanted_seasons = set(req.seasons) if req.seasons else None
                 for ep in details.episodes:
-                    monitored = True if wanted_seasons is None else (ep["season_number"] in wanted_seasons)
+                    if requested_eps:
+                        monitored = (ep["season_number"], ep["episode_number"]) in requested_eps
+                    elif wanted_seasons is not None:
+                        monitored = ep["season_number"] in wanted_seasons
+                    else:
+                        monitored = True
                     session.add(
                         Episode(
                             series_id=existing_series.id,
@@ -520,6 +530,28 @@ async def approve_request(session: AsyncSession, req: MediaRequest, notes: str |
             )
         )
         await session.commit()
+
+        if requested_eps:
+            ep_rows = list(
+                (
+                    await session.execute(
+                        select(Episode).where(Episode.series_id == existing_series.id)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            target_eps = [
+                ep for ep in ep_rows if (ep.season_number, ep.episode_number) in requested_eps
+            ]
+            for ep in target_eps:
+                if not ep.monitored:
+                    ep.monitored = True
+            if target_eps:
+                await session.commit()
+            for ep in target_eps:
+                if not ep.has_file:
+                    await auto_search_and_grab_episode(session, existing_series, ep)
 
     await session.refresh(req)
     return req

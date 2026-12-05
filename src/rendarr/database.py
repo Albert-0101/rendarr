@@ -36,6 +36,8 @@ class DatabaseManager:
             col_names = {row[1] for row in cols}
             if "imdb_id" not in col_names:
                 await conn.execute(text("ALTER TABLE media_requests ADD COLUMN imdb_id VARCHAR(24)"))
+            if "episodes" not in col_names:
+                await conn.execute(text("ALTER TABLE media_requests ADD COLUMN episodes JSON"))
             qp_cols = (await conn.execute(text("PRAGMA table_info(quality_profiles)"))).fetchall()
             qp_col_names = {row[1] for row in qp_cols}
             if "sort_order" not in qp_col_names:

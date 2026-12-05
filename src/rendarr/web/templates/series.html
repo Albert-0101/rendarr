@@ -46,7 +46,7 @@
 <dialog class="modal modal-wide" id="watch-series-dialog">
   <div class="modal-header">
     <h2 class="modal-title" id="ws-title">Select Episode</h2>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('watch-series-dialog').close()">Close</button>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('watch-series-dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="modal-body" id="ws-body"></div>
 </dialog>
@@ -58,7 +58,7 @@
         <h2 class="modal-title">Add TV Series</h2>
         <div class="modal-sub">Search by show title to auto-fill metadata and load its episode list.</div>
       </div>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('add-series-dialog').close()">Close</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('add-series-dialog').close()" aria-label="Close">&times;</button>
     </div>
     <div class="modal-body">
       <div class="lookup-box">

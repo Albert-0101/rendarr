@@ -588,3 +588,55 @@ async def test_cancel_all_downloads_and_series_auto_search(app_client, monkeypat
     assert cancel_resp.status_code == 200
     assert cancel_resp.json()["deleted"] == 2
     assert (await client.get("/api/queue")).json() == []
+
+
+@pytest.mark.asyncio
+async def test_episode_level_request_and_x_close_buttons(app_client) -> None:
+    _, client, _ = app_client
+
+    # Add series with two unmonitored episodes
+    sr = (
+        await client.post(
+            "/api/series",
+            json={
+                "title": "Severance",
+                "imdb_id": "tt11280740",
+                "episodes": [
+                    {"season_number": 1, "episode_number": 1, "title": "Ep 1", "monitored": False},
+                    {"season_number": 1, "episode_number": 2, "title": "Ep 2", "monitored": False},
+                ],
+            },
+        )
+    ).json()
+
+    # Request only S01E02
+    req = await client.post(
+        "/api/requests",
+        json={
+            "media_type": "series",
+            "imdb_id": "tt11280740",
+            "title": "Severance",
+            "seasons": [1],
+            "episodes": [{"season_number": 1, "episode_number": 2}],
+            "notes": "Episode S01E02",
+        },
+    )
+    assert req.status_code == 201
+    data = req.json()
+    assert data["episodes"] == [{"season_number": 1, "episode_number": 2}]
+    assert data["series_id"] == sr["id"]
+
+    # Only S01E02 should be monitored now
+    detail = (await client.get(f"/api/series/{sr['id']}")).json()
+    ep_map = {(e["season_number"], e["episode_number"]): e["monitored"] for e in detail["episodes"]}
+    assert ep_map[(1, 1)] is False
+    assert ep_map[(1, 2)] is True
+
+    # UI checks: per-episode request buttons and X close buttons
+    discover_html = (await client.get("/discover")).text
+    assert "data-req-ep-idx" in discover_html
+    assert 'aria-label="Close">&times;</button>' in discover_html
+
+    series_detail_html = (await client.get(f"/series/{sr['id']}")).text
+    assert "data-ep-request" in series_detail_html
+    assert 'aria-label="Close">&times;</button>' in series_detail_html

@@ -35,7 +35,7 @@
 <dialog class="modal modal-wide" id="lib-movie-detail-dialog" aria-labelledby="lmd-title">
   <div class="modal-header">
     <h2 class="modal-title" id="lmd-title">Movie Details</h2>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('lib-movie-detail-dialog').close()">Close</button>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('lib-movie-detail-dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="modal-body" id="lmd-body"></div>
 </dialog>
@@ -46,7 +46,7 @@
       <h2 class="modal-title" id="lws-title">Watch Episode</h2>
       <div class="modal-sub" id="lws-sub">Select a downloaded or live-downloading episode</div>
     </div>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('lib-watch-series-dialog').close()">Close</button>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('lib-watch-series-dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="modal-body" id="lws-body"></div>
 </dialog>
@@ -58,7 +58,7 @@
         <h2 class="modal-title" id="lam-title">Add Movie</h2>
         <div class="modal-sub">Search TMDB/IMDb to auto-fill metadata, or enter manually.</div>
       </div>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('lib-add-movie-dialog').close()">Close</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('lib-add-movie-dialog').close()" aria-label="Close">&times;</button>
     </div>
     <div class="modal-body">
       <div class="field">
@@ -104,7 +104,7 @@
         <h2 class="modal-title" id="las-title">Add TV Show</h2>
         <div class="modal-sub">Search TVMaze/TMDB to populate episodes automatically.</div>
       </div>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('lib-add-series-dialog').close()">Close</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('lib-add-series-dialog').close()" aria-label="Close">&times;</button>
     </div>
     <div class="modal-body">
       <div class="field">

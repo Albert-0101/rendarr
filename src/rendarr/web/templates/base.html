@@ -187,7 +187,7 @@
         <select class="select player-sub-select" id="sp-sub-select" aria-label="Subtitle track"></select>
         <span class="player-sub-bar" id="sp-sub-sync" hidden></span>
         <button type="button" class="btn btn-secondary btn-sm" id="sp-sub-fetch" hidden>Fetch</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="sp-close">Close</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="sp-close" aria-label="Close">&times;</button>
       </div>
     </div>
     <div class="modal-body" style="padding:12px">
@@ -205,7 +205,7 @@
   <dialog class="modal modal-sm" id="confirm-dialog" aria-labelledby="confirm-title">
     <div class="modal-header">
       <h2 class="modal-title" id="confirm-title">Confirm Action</h2>
-      <button type="button" class="btn btn-ghost btn-sm" id="confirm-close-btn">Close</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="confirm-close-btn" aria-label="Close">&times;</button>
     </div>
     <div class="modal-body">
       <p class="muted" id="confirm-message" style="margin:0"></p>
@@ -227,7 +227,7 @@
         <h2 class="modal-title" id="mobile-install-title">Install Rendarr on Android</h2>
         <div class="modal-sub">No app store needed — install directly from your browser.</div>
       </div>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('mobile-install-dialog').close()">Close</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('mobile-install-dialog').close()" aria-label="Close">&times;</button>
     </div>
     <div class="modal-body" id="mobile-install-body">
       <div class="mobile-install-status" id="mid-installed-wrap" hidden>

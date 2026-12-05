@@ -27,7 +27,7 @@
 <dialog class="modal modal-wide" id="discover-detail-dialog">
   <div class="modal-header">
     <h2 class="modal-title" id="dd-title">Metadata</h2>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('discover-detail-dialog').close()">Close</button>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('discover-detail-dialog').close()" aria-label="Close">&times;</button>
   </div>
   <div class="modal-body" id="dd-body"></div>
 </dialog>
@@ -181,10 +181,12 @@
                   <div class="section-head" style="margin-top:0;margin-bottom:8px">
                     <h3 class="section-title">Episodes (${eps.length})</h3>
                   </div>
-                  <div class="panel" style="max-height:220px;overflow-y:auto">
-                    <table><thead><tr><th>Ep</th><th>Title</th><th>Air Date</th></tr></thead><tbody>
-                      ${eps.slice(0, 25).map(e => `<tr><td class="tabular muted">S${String(e.season_number).padStart(2, "0")}E${String(e.episode_number).padStart(2, "0")}</td><td>${esc(e.title)}</td><td class="tabular muted">${e.air_date || "TBA"}</td></tr>`).join("")}
-                      ${eps.length > 25 ? `<tr><td colspan="3" class="dim">...and ${eps.length - 25} more episode(s)</td></tr>` : ""}
+                  <div class="panel" style="max-height:240px;overflow-y:auto">
+                    <table><thead><tr><th>Ep</th><th>Title</th><th>Air Date</th><th></th></tr></thead><tbody>
+                      ${eps.map(e => {
+                        const epTag = `S${String(e.season_number).padStart(2, "0")}E${String(e.episode_number).padStart(2, "0")}`;
+                        return `<tr><td class="tabular muted">${epTag}</td><td>${esc(e.title)}</td><td class="tabular muted">${e.air_date || "TBA"}</td><td style="text-align:right"><button type="button" class="btn btn-secondary btn-sm" data-req-ep-idx="${idx}" data-s="${e.season_number}" data-e="${e.episode_number}">Request</button></td></tr>`;
+                      }).join("")}
                     </tbody></table>
                   </div>
                 </div>`
@@ -480,6 +482,45 @@
   });
 
   document.addEventListener("click", async (e) => {
+    const reqEpBtn = e.target.closest("[data-req-ep-idx]");
+    if (reqEpBtn) {
+      e.stopPropagation();
+      const idx = Number(reqEpBtn.dataset.reqEpIdx);
+      const s = Number(reqEpBtn.dataset.s);
+      const epNum = Number(reqEpBtn.dataset.e);
+      const item = currentItems[idx];
+      const epTag = `S${String(s).padStart(2, "0")}E${String(epNum).padStart(2, "0")}`;
+      reqEpBtn.disabled = true;
+      reqEpBtn.textContent = "Requesting...";
+      try {
+        const res = await api("/api/requests", {
+          method: "POST",
+          body: JSON.stringify({
+            media_type: "series",
+            tmdb_id: item.tmdb_id,
+            imdb_id: item.imdb_id,
+            title: item.title,
+            year: item.year,
+            overview: item.overview || "",
+            poster_url: item.poster_url,
+            seasons: [s],
+            episodes: [{ season_number: s, episode_number: epNum }],
+            notes: `Episode ${epTag}`,
+          }),
+        });
+        reqEpBtn.textContent = "Requested";
+        toast(`Requested ${item.title} ${epTag} (${res.status})`);
+        await refreshKnownState();
+        refreshNavBadges();
+        renderGrid(currentItems, lastMeta.source, lastMeta.tmdb_configured);
+      } catch (err) {
+        toast(err.message, "error");
+        reqEpBtn.disabled = false;
+        reqEpBtn.textContent = "Request";
+      }
+      return;
+    }
+
     const reqBtn = e.target.closest("[data-req-idx]");
     if (reqBtn) {
       e.stopPropagation();
