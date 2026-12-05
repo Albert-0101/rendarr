@@ -37,7 +37,7 @@ async def get_effective_settings(session: AsyncSession) -> dict[str, object]:
             pass
     return {
         "tmdb_api_key": rows.get("tmdb_api_key", settings.tmdb_api_key),
-        "opensubtitles_api_key": rows.get("opensubtitles_api_key", settings.opensubtitles_api_key),
+        "opensubtitles_api_key": rows.get("opensubtitles_api_key") or settings.opensubtitles_api_key,
         "subdl_api_key": rows.get("subdl_api_key", settings.subdl_api_key),
         "auto_approve_requests": auto_approve,
         "movie_naming_format": rows.get("movie_naming_format", DEFAULT_MOVIE_FORMAT),

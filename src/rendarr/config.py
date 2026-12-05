@@ -2,8 +2,10 @@
 
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_OPENSUBTITLES_API_KEY = "gArgTMq9FoA305SSoHStzV6zeCLUz9tr"
 
 
 class Settings(BaseSettings):
@@ -23,8 +25,15 @@ class Settings(BaseSettings):
     database_url: str | None = None
 
     tmdb_api_key: str = ""
-    opensubtitles_api_key: str = ""
+    opensubtitles_api_key: str = DEFAULT_OPENSUBTITLES_API_KEY
     subdl_api_key: str = ""
+
+    @field_validator("opensubtitles_api_key", mode="before")
+    @classmethod
+    def _default_opensubtitles_key(cls, value: object) -> str:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return DEFAULT_OPENSUBTITLES_API_KEY
+        return str(value)
     auto_approve_requests: bool = True
 
     rss_sync_minutes: int = 15
