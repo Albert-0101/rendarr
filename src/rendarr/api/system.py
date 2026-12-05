@@ -44,7 +44,7 @@ from rendarr.services.onboarding import complete_onboarding, get_onboarding_stat
 from rendarr.services.qr import get_mobile_access_info
 from rendarr.services.reset import reset_application
 from rendarr.services.scheduler import AutomationScheduler
-from rendarr.services.settings_store import get_effective_settings, upsert_settings
+from rendarr.services.settings_store import get_effective_settings, redact_default_keys, upsert_settings
 from rendarr.services.subtitles import list_missing_subtitles
 
 router = APIRouter(prefix="/system", tags=["system"])
@@ -145,14 +145,15 @@ async def onboarding_complete(
 
 @router.get("/settings")
 async def get_settings(session: AsyncSession = Depends(get_db)) -> dict[str, Any]:
-    return await get_effective_settings(session)
+    return redact_default_keys(await get_effective_settings(session))
 
 
 @router.put("/settings")
 async def update_settings(
     payload: SettingsUpdate, session: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
-    return await upsert_settings(session, payload.model_dump(exclude_unset=True))
+    updated = await upsert_settings(session, payload.model_dump(exclude_unset=True))
+    return redact_default_keys(updated)
 
 
 @router.post("/reset")

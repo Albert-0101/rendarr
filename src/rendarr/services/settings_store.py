@@ -7,7 +7,7 @@ import json
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rendarr.config import settings
+from rendarr.config import DEFAULT_OPENSUBTITLES_API_KEY, settings
 from rendarr.models import AppSetting
 
 DEFAULT_MOVIE_FORMAT = "{Movie Title} ({Release Year})"
@@ -64,3 +64,11 @@ async def upsert_settings(session: AsyncSession, updates: dict[str, object]) -> 
             session.add(AppSetting(key=key, value=str_val))
     await session.commit()
     return await get_effective_settings(session)
+
+
+def redact_default_keys(effective: dict[str, object]) -> dict[str, object]:
+    """Return a copy of settings with the built-in default OpenSubtitles key hidden."""
+    public = dict(effective)
+    if public.get("opensubtitles_api_key") == DEFAULT_OPENSUBTITLES_API_KEY:
+        public["opensubtitles_api_key"] = ""
+    return public

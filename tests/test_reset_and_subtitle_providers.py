@@ -298,25 +298,40 @@ async def test_default_opensubtitles_api_key_used_without_user_config(
     app_client, monkeypatch: pytest.MonkeyPatch
 ):
     from rendarr.config import DEFAULT_OPENSUBTITLES_API_KEY, Settings, settings
+    from rendarr.services.settings_store import get_effective_settings
 
     assert Settings(opensubtitles_api_key="").opensubtitles_api_key == DEFAULT_OPENSUBTITLES_API_KEY
     monkeypatch.setattr(settings, "opensubtitles_api_key", DEFAULT_OPENSUBTITLES_API_KEY)
 
-    _, client, _ = app_client
+    app, client, _ = app_client
     status_res = await client.get("/api/system/status")
     assert status_res.status_code == 200
     assert status_res.json()["integrations"]["opensubtitles_configured"] is True
 
+    # The built-in key must not be exposed via /api/system/settings.
     settings_res = await client.get("/api/system/settings")
     assert settings_res.status_code == 200
-    assert settings_res.json()["opensubtitles_api_key"] == DEFAULT_OPENSUBTITLES_API_KEY
+    assert settings_res.json()["opensubtitles_api_key"] == ""
 
-    # Saving an empty string in Settings falls back to the built-in key.
+    async with app.state.db.session_factory() as session:
+        effective = await get_effective_settings(session)
+        assert effective["opensubtitles_api_key"] == DEFAULT_OPENSUBTITLES_API_KEY
+
+    # Saving an empty string in Settings falls back to the built-in key internally while staying hidden.
     clear_res = await client.put("/api/system/settings", json={"opensubtitles_api_key": ""})
     assert clear_res.status_code == 200
-    assert clear_res.json()["opensubtitles_api_key"] == DEFAULT_OPENSUBTITLES_API_KEY
+    assert clear_res.json()["opensubtitles_api_key"] == ""
+    async with app.state.db.session_factory() as session:
+        effective = await get_effective_settings(session)
+        assert effective["opensubtitles_api_key"] == DEFAULT_OPENSUBTITLES_API_KEY
 
     # Saving a custom key overrides the built-in key.
     custom_res = await client.put("/api/system/settings", json={"opensubtitles_api_key": "custom-os-key"})
     assert custom_res.status_code == 200
     assert custom_res.json()["opensubtitles_api_key"] == "custom-os-key"
+
+    # Settings UI places the OpenSubtitles override under Advanced options and never embeds the default key.
+    page = await client.get("/settings")
+    assert page.status_code == 200
+    assert DEFAULT_OPENSUBTITLES_API_KEY not in page.text
+    assert 'class="field advanced-only">\n        <label for="st-os">' in page.text
