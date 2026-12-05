@@ -67,12 +67,55 @@
       </div>
     </form>
 
+    <div class="section-head">
+      <h2 class="section-title">Root Folders</h2>
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-add-rf">+ Add Root Folder</button>
+    </div>
+    <div class="panel" id="rf-list" style="margin-bottom:20px">
+      <div class="panel-pad"><div class="skeleton-row"></div></div>
+    </div>
+
     <div class="section-head advanced-only">
       <h2 class="section-title">Quality Profiles</h2>
       <button type="button" class="btn btn-secondary btn-sm" id="btn-add-qp">+ Add Profile</button>
     </div>
-    <div class="panel advanced-only" id="qp-list">
+    <div class="panel advanced-only" id="qp-list" style="margin-bottom:20px">
       <div class="panel-pad"><div class="skeleton-row"></div></div>
+    </div>
+
+    <div class="section-head advanced-only">
+      <h2 class="section-title">Subtitle Profiles</h2>
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-add-sp">+ Add Subtitle Profile</button>
+    </div>
+    <div class="panel advanced-only" id="sp-list" style="margin-bottom:20px">
+      <div class="panel-pad"><div class="skeleton-row"></div></div>
+    </div>
+
+    <div class="section-head">
+      <h2 class="section-title">Install on Android &amp; Mobile</h2>
+      <button type="button" class="btn btn-primary btn-sm" id="st-mobile-install-btn" hidden>Install App</button>
+    </div>
+    <div class="panel panel-pad" id="st-mobile-card">
+      <div class="mobile-install-status" id="st-mobile-installed" hidden style="margin-bottom:12px">
+        <span class="badge badge-ok">Installed</span>
+        <span class="muted">Running in standalone app mode on this device.</span>
+      </div>
+      <div class="mobile-qr-card">
+        <div class="mobile-qr-frame" id="st-mobile-qr" role="img" aria-label="QR code to open Rendarr on Android">
+          <div class="skeleton-row" style="width:120px;height:120px"></div>
+        </div>
+        <div class="mobile-qr-meta">
+          <div style="font-weight:600;font-size:13.5px">Scan with your Android camera</div>
+          <div class="muted" style="font-size:12.5px">Make sure your phone is on the same Wi-Fi, scan the QR code, then tap <strong>Install App</strong> (or Chrome <strong>&#8942;</strong> &rarr; <strong>Add to Home screen</strong>).</div>
+          <div class="input-with-action" style="margin-top:8px">
+            <input class="input mono" id="st-mobile-url" readonly value="" aria-label="Mobile access URL">
+            <button type="button" class="btn btn-secondary btn-sm" id="st-mobile-copy-btn">Copy</button>
+          </div>
+          <div class="field-hint" id="st-mobile-localhost-warn" hidden style="color:var(--warn-text);margin-top:6px">
+            Server is listening on localhost only. Start with <code>rendarr --host 0.0.0.0</code> to reach it from Android.
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -105,49 +148,6 @@
       <h2 class="section-title">Automation Schedule</h2>
     </div>
     <div class="panel" id="st-schedule-list" style="margin-bottom:20px">
-      <div class="panel-pad"><div class="skeleton-row"></div></div>
-    </div>
-
-    <div class="section-head">
-      <h2 class="section-title">Install on Android &amp; Mobile</h2>
-      <button type="button" class="btn btn-primary btn-sm" id="st-mobile-install-btn" hidden>Install App</button>
-    </div>
-    <div class="panel panel-pad" id="st-mobile-card" style="margin-bottom:20px">
-      <div class="mobile-install-status" id="st-mobile-installed" hidden style="margin-bottom:12px">
-        <span class="badge badge-ok">Installed</span>
-        <span class="muted">Running in standalone app mode on this device.</span>
-      </div>
-      <div class="mobile-qr-card">
-        <div class="mobile-qr-frame" id="st-mobile-qr" role="img" aria-label="QR code to open Rendarr on Android">
-          <div class="skeleton-row" style="width:120px;height:120px"></div>
-        </div>
-        <div class="mobile-qr-meta">
-          <div style="font-weight:600;font-size:13.5px">Scan with your Android camera</div>
-          <div class="muted" style="font-size:12.5px">Make sure your phone is on the same Wi-Fi, scan the QR code, then tap <strong>Install App</strong> (or Chrome <strong>&#8942;</strong> &rarr; <strong>Add to Home screen</strong>).</div>
-          <div class="input-with-action" style="margin-top:8px">
-            <input class="input mono" id="st-mobile-url" readonly value="" aria-label="Mobile access URL">
-            <button type="button" class="btn btn-secondary btn-sm" id="st-mobile-copy-btn">Copy</button>
-          </div>
-          <div class="field-hint" id="st-mobile-localhost-warn" hidden style="color:var(--warn-text);margin-top:6px">
-            Server is listening on localhost only. Start with <code>rendarr --host 0.0.0.0</code> to reach it from Android.
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="section-head">
-      <h2 class="section-title">Root Folders</h2>
-      <button type="button" class="btn btn-secondary btn-sm" id="btn-add-rf">+ Add Root Folder</button>
-    </div>
-    <div class="panel" id="rf-list" style="margin-bottom:20px">
-      <div class="panel-pad"><div class="skeleton-row"></div></div>
-    </div>
-
-    <div class="section-head advanced-only">
-      <h2 class="section-title">Subtitle Profiles</h2>
-      <button type="button" class="btn btn-secondary btn-sm" id="btn-add-sp">+ Add Subtitle Profile</button>
-    </div>
-    <div class="panel advanced-only" id="sp-list">
       <div class="panel-pad"><div class="skeleton-row"></div></div>
     </div>
 
