@@ -144,6 +144,7 @@ async def _grab_best_candidate(
     media_type: str,
     movie_id: int | None = None,
     episode_id: int | None = None,
+    min_seeders: int = 0,
 ) -> bool:
     """Try grabbing accepted releases in ranked order, skipping 0-peer and failed ones."""
     failed_hashes, failed_titles = await _failed_release_keys(
@@ -154,6 +155,7 @@ async def _grab_best_candidate(
         for r in releases
         if r.accepted
         and r.download_url
+        and (r.seeders or 0) >= min_seeders
         and (not r.info_hash or r.info_hash.lower() not in failed_hashes)
         and r.title.lower() not in failed_titles
     ]
@@ -234,16 +236,20 @@ async def _search_and_grab_with_fallback(
     if not releases:
         return False
 
+    effective = await get_effective_settings(session)
+    global_min_seeders = int(effective.get("minimum_seeders", 1) or 0)
+
     if await _grab_best_candidate(
         session,
         releases,
         media_type=media_type,
         movie_id=movie_id,
         episode_id=episode_id,
+        min_seeders=global_min_seeders,
     ):
         return True
 
-    min_seeders_map = {idx.id: idx.min_seeders for idx in indexers}
+    min_seeders_map = {idx.id: max(idx.min_seeders, global_min_seeders) for idx in indexers}
     for fallback_qp in profiles[1:]:
         rescored = rescore_releases(releases, fallback_qp, min_seeders_by_indexer=min_seeders_map)
         if await _grab_best_candidate(
@@ -252,6 +258,7 @@ async def _search_and_grab_with_fallback(
             media_type=media_type,
             movie_id=movie_id,
             episode_id=episode_id,
+            min_seeders=global_min_seeders,
         ):
             return True
     return False
@@ -407,7 +414,7 @@ async def approve_request(session: AsyncSession, req: MediaRequest, notes: str |
         req.notes = notes
 
     effective = await get_effective_settings(session)
-    meta = MetadataService(tmdb_api_key=str(effective["tmdb_api_key"]))
+    meta = MetadataService.from_settings(effective)
 
     if req.media_type == "movie":
         existing = None

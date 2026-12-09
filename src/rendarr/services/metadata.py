@@ -243,9 +243,37 @@ def _imdb_suggest_row_to_dict(row: dict[str, Any]) -> dict[str, Any] | None:
 class MetadataService:
     """Queries IMDb (primary zero-key), falling back to TMDB (when key configured) and iTunes/TVMaze."""
 
-    def __init__(self, tmdb_api_key: str = "", timeout: float = 12.0) -> None:
+    def __init__(
+        self,
+        tmdb_api_key: str = "",
+        timeout: float = 12.0,
+        language: str = "en-US",
+        region: str = "US",
+        include_adult: bool = False,
+    ) -> None:
         self.tmdb_api_key = tmdb_api_key.strip()
         self.timeout = timeout
+        self.language = (language or "en-US").strip()
+        self.region = (region or "US").strip()
+        self.include_adult = bool(include_adult)
+
+    @classmethod
+    def from_settings(cls, effective: dict[str, Any]) -> MetadataService:
+        return cls(
+            tmdb_api_key=str(effective.get("tmdb_api_key") or ""),
+            language=str(effective.get("metadata_language") or "en-US"),
+            region=str(effective.get("metadata_region") or "US"),
+            include_adult=bool(effective.get("include_adult", False)),
+        )
+
+    def _tmdb_params(self, **extra: Any) -> dict[str, Any]:
+        params: dict[str, Any] = {
+            "api_key": self.tmdb_api_key,
+            "language": self.language,
+            "region": self.region,
+        }
+        params.update(extra)
+        return params
 
     async def search(self, query: str, media_type: str = "multi", page: int = 1) -> list[dict[str, Any]]:
         query = query.strip()
@@ -373,7 +401,7 @@ class MetadataService:
                 async with httpx.AsyncClient(timeout=self.timeout) as client:
                     resp = await client.get(
                         f"{TMDB_BASE}/movie/{tmdb_id}",
-                        params={"api_key": self.tmdb_api_key, "append_to_response": "external_ids"},
+                        params=self._tmdb_params(append_to_response="external_ids"),
                     )
                     resp.raise_for_status()
                     data = resp.json()
@@ -425,7 +453,7 @@ class MetadataService:
                 async with httpx.AsyncClient(timeout=self.timeout) as client:
                     resp = await client.get(
                         f"{TMDB_BASE}/tv/{tmdb_id}",
-                        params={"api_key": self.tmdb_api_key, "append_to_response": "external_ids"},
+                        params=self._tmdb_params(append_to_response="external_ids"),
                     )
                     resp.raise_for_status()
                     data = resp.json()
@@ -437,7 +465,7 @@ class MetadataService:
                             continue
                         s_resp = await client.get(
                             f"{TMDB_BASE}/tv/{tmdb_id}/season/{season_num}",
-                            params={"api_key": self.tmdb_api_key},
+                            params=self._tmdb_params(),
                         )
                         if s_resp.status_code == 200:
                             s_data = s_resp.json()
@@ -668,7 +696,11 @@ class MetadataService:
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             resp = await client.get(
                 f"{TMDB_BASE}/search/{endpoint}",
-                params={"api_key": self.tmdb_api_key, "query": query, "include_adult": "false", "page": page},
+                params=self._tmdb_params(
+                    query=query,
+                    include_adult="true" if self.include_adult else "false",
+                    page=page,
+                ),
             )
             resp.raise_for_status()
             results = resp.json().get("results", [])
@@ -687,7 +719,7 @@ class MetadataService:
                 tmdb_kind = "all" if kind == "all" else ("tv" if kind == "series" else "movie")
                 resp = await client.get(
                     f"{TMDB_BASE}/trending/{tmdb_kind}/week",
-                    params={"api_key": self.tmdb_api_key, "page": page},
+                    params=self._tmdb_params(page=page),
                 )
                 resp.raise_for_status()
                 results = resp.json().get("results", [])
@@ -702,11 +734,11 @@ class MetadataService:
                 m_resp, t_resp = await asyncio.gather(
                     client.get(
                         f"{TMDB_BASE}/movie/popular",
-                        params={"api_key": self.tmdb_api_key, "page": page},
+                        params=self._tmdb_params(page=page),
                     ),
                     client.get(
                         f"{TMDB_BASE}/tv/popular",
-                        params={"api_key": self.tmdb_api_key, "page": page},
+                        params=self._tmdb_params(page=page),
                     ),
                 )
                 m_resp.raise_for_status()
@@ -726,7 +758,7 @@ class MetadataService:
             tmdb_kind = "tv" if kind == "series" else "movie"
             resp = await client.get(
                 f"{TMDB_BASE}/{tmdb_kind}/popular",
-                params={"api_key": self.tmdb_api_key, "page": page},
+                params=self._tmdb_params(page=page),
             )
             resp.raise_for_status()
             results = resp.json().get("results", [])

@@ -693,8 +693,51 @@ window.Rendarr = (() => {
     applyAdvancedMode(saved);
   }
 
+  function applyDensity(density) {
+    const val = density === "compact" ? "compact" : "comfortable";
+    document.documentElement.dataset.density = val;
+    try {
+      localStorage.setItem("rentarr-density", val);
+    } catch {}
+  }
+
+  function initDensity() {
+    let saved = "comfortable";
+    try {
+      saved = localStorage.getItem("rentarr-density") || "comfortable";
+    } catch {}
+    applyDensity(saved);
+  }
+
+  function initLandingRedirect() {
+    try {
+      if (window.location.pathname !== "/") return;
+      if (sessionStorage.getItem("rentarr-landed") === "1") return;
+      sessionStorage.setItem("rentarr-landed", "1");
+      const target = localStorage.getItem("rentarr-landing-page");
+      const allowed = new Set(["/library", "/discover", "/calendar", "/downloads", "/requests"]);
+      if (target && allowed.has(target)) {
+        window.location.replace(target);
+      }
+    } catch {}
+  }
+
+  function getPlayerPreferences() {
+    try {
+      return {
+        subtitleLang: localStorage.getItem("rentarr-sub-lang") || "",
+        quality: localStorage.getItem("rentarr-player-quality") || "auto",
+        autoplayNext: localStorage.getItem("rentarr-autoplay-next") === "true",
+      };
+    } catch {
+      return { subtitleLang: "", quality: "auto", autoplayNext: false };
+    }
+  }
+
   function initShell() {
     initTheme();
+    initDensity();
+    initLandingRedirect();
     initAdvancedMode();
     initAllTabGroups();
 
@@ -1339,6 +1382,8 @@ window.Rendarr = (() => {
     starIcon,
     emptyState,
     applyTheme,
+    applyDensity,
+    getPlayerPreferences,
     applyAdvancedMode,
     refreshNavBadges,
     attachPlayerSubtitles,

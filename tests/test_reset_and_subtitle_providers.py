@@ -334,4 +334,5 @@ async def test_default_opensubtitles_api_key_used_without_user_config(
     page = await client.get("/settings")
     assert page.status_code == 200
     assert DEFAULT_OPENSUBTITLES_API_KEY not in page.text
-    assert 'class="field advanced-only">\n        <label for="st-os">' in page.text
+    assert 'class="field advanced-only"' in page.text
+    assert '<label for="st-os">' in page.text

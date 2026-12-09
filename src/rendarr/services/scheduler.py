@@ -41,14 +41,22 @@ class AutomationScheduler:
         self.db = db
         self.scheduler = AsyncIOScheduler(timezone="UTC")
         self.last_runs: dict[str, dict[str, Any]] = {}
+        self.enable_scheduler: bool = settings.enable_scheduler
+        self.rss_sync_minutes: int = settings.rss_sync_minutes
+        self.download_sync_seconds: int = settings.download_sync_seconds
+        self.subtitle_sync_minutes: int = settings.subtitle_sync_minutes
+        self.library_scan_minutes: int = settings.library_scan_minutes
 
-    def start(self) -> None:
-        if not settings.enable_scheduler:
+    def _schedule_jobs(self) -> None:
+        if not self.enable_scheduler:
+            for jid in ("rss_sync", "download_sync", "subtitle_sync", "library_scan"):
+                if self.scheduler.running and self.scheduler.get_job(jid):
+                    self.scheduler.remove_job(jid)
             return
         self.scheduler.add_job(
             self.run_rss_sync,
             "interval",
-            minutes=max(1, settings.rss_sync_minutes),
+            minutes=max(1, self.rss_sync_minutes),
             id="rss_sync",
             name="Indexer RSS Sync",
             replace_existing=True,
@@ -56,7 +64,7 @@ class AutomationScheduler:
         self.scheduler.add_job(
             self.run_download_sync,
             "interval",
-            seconds=max(10, settings.download_sync_seconds),
+            seconds=max(10, self.download_sync_seconds),
             id="download_sync",
             name="Download Client Queue & Import",
             replace_existing=True,
@@ -64,7 +72,7 @@ class AutomationScheduler:
         self.scheduler.add_job(
             self.run_subtitle_sync,
             "interval",
-            minutes=max(5, settings.subtitle_sync_minutes),
+            minutes=max(5, self.subtitle_sync_minutes),
             id="subtitle_sync",
             name="Missing Subtitle Search",
             replace_existing=True,
@@ -72,13 +80,30 @@ class AutomationScheduler:
         self.scheduler.add_job(
             self.run_library_scan,
             "interval",
-            minutes=max(5, settings.library_scan_minutes),
+            minutes=max(5, self.library_scan_minutes),
             id="library_scan",
             name="Library Disk Scan",
             replace_existing=True,
         )
+
+    def start(self) -> None:
+        if not self.enable_scheduler:
+            return
+        self._schedule_jobs()
         if not self.scheduler.running:
             self.scheduler.start()
+
+    async def apply_runtime_settings(self, effective: dict[str, Any]) -> None:
+        self.enable_scheduler = bool(effective.get("enable_scheduler", settings.enable_scheduler))
+        self.rss_sync_minutes = max(1, int(effective.get("rss_sync_minutes", settings.rss_sync_minutes)))
+        self.download_sync_seconds = max(10, int(effective.get("download_sync_seconds", settings.download_sync_seconds)))
+        self.subtitle_sync_minutes = max(5, int(effective.get("subtitle_sync_minutes", settings.subtitle_sync_minutes)))
+        self.library_scan_minutes = max(5, int(effective.get("library_scan_minutes", settings.library_scan_minutes)))
+        if self.enable_scheduler and not self.scheduler.running:
+            self._schedule_jobs()
+            self.scheduler.start()
+        elif self.scheduler.running:
+            self._schedule_jobs()
 
     def shutdown(self) -> None:
         if self.scheduler.running:
@@ -86,10 +111,10 @@ class AutomationScheduler:
 
     def get_jobs_status(self) -> list[dict[str, Any]]:
         job_defs = [
-            ("rss_sync", "Indexer RSS Sync", f"Every {settings.rss_sync_minutes}m"),
-            ("download_sync", "Download Client Queue & Import", f"Every {settings.download_sync_seconds}s"),
-            ("subtitle_sync", "Missing Subtitle Search", f"Every {settings.subtitle_sync_minutes}m"),
-            ("library_scan", "Library Disk Scan", f"Every {settings.library_scan_minutes}m"),
+            ("rss_sync", "Indexer RSS Sync", f"Every {self.rss_sync_minutes}m"),
+            ("download_sync", "Download Client Queue & Import", f"Every {self.download_sync_seconds}s"),
+            ("subtitle_sync", "Missing Subtitle Search", f"Every {self.subtitle_sync_minutes}m"),
+            ("library_scan", "Library Disk Scan", f"Every {self.library_scan_minutes}m"),
         ]
         items: list[dict[str, Any]] = []
         for jid, name, interval in job_defs:
@@ -188,6 +213,8 @@ class AutomationScheduler:
         retried = 0
         retry_targets: list[tuple[str, int]] = []
         async with self.db.session_factory() as session:
+            effective = await get_effective_settings(session)
+            remove_completed = bool(effective.get("remove_completed_downloads", False))
             clients = list(
                 (await session.execute(select(DownloadClient).where(DownloadClient.enabled.is_(True))))
                 .scalars()
@@ -251,12 +278,22 @@ class AutomationScheduler:
                                     q.status = "imported"
                                     imported += 1
                                     await _mark_request_available(session, movie_id=movie.id)
+                                    if remove_completed:
+                                        try:
+                                            await client.remove_torrent(t.external_id, delete_files=False)
+                                        except Exception:
+                                            pass
                             elif q.media_type == "episode" and q.episode_id:
                                 ep = await session.get(Episode, q.episode_id)
                                 series = await session.get(Series, ep.series_id) if ep else None
                                 if ep and series and await import_episode_file(session, series, ep, src):
                                     q.status = "imported"
                                     imported += 1
+                                    if remove_completed:
+                                        try:
+                                            await client.remove_torrent(t.external_id, delete_files=False)
+                                        except Exception:
+                                            pass
             await session.commit()
 
             seen_targets: set[tuple[str, int]] = set()

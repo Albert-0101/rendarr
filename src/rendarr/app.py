@@ -31,7 +31,12 @@ def create_app(database_url: str | None = None, *, enable_scheduler: bool | None
         get_builtin_manager(settings.data_dir).ensure_all_started()
         should_schedule = settings.enable_scheduler if enable_scheduler is None else enable_scheduler
         if should_schedule:
+            async with db.session_factory() as session:
+                from rendarr.services.settings_store import get_effective_settings
+
+                effective = await get_effective_settings(session)
             scheduler.start()
+            await scheduler.apply_runtime_settings(effective)
         try:
             yield
         finally:

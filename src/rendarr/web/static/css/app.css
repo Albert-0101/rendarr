@@ -2642,3 +2642,25 @@ dialog.modal::backdrop {
     width: 100%;
   }
 }
+
+:root[data-density="compact"] .panel-pad {
+  padding: 12px 14px;
+}
+
+:root[data-density="compact"] .poster-grid {
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  gap: 12px;
+}
+
+:root[data-density="compact"] .table-wrap th,
+:root[data-density="compact"] .table-wrap td {
+  padding: 7px 10px;
+}
+
+:root[data-density="compact"] .field {
+  margin-bottom: 11px;
+}
+
+:root[data-density="compact"] .danger-zone-row {
+  padding: 10px 14px;
+}

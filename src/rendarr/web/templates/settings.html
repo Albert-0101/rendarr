@@ -1,195 +1,414 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="panel-grid">
-  <div>
-    <div class="section-head" style="margin-top:0">
-      <h2 class="section-title">Integrations &amp; Naming</h2>
-    </div>
-    <form class="panel panel-pad" id="settings-form">
-      <div class="field advanced-only">
-        <label for="st-os">OpenSubtitles API Key (Optional Override)</label>
-        <div class="input-with-action">
-          <input class="input mono" id="st-os" type="password" placeholder="Using built-in key (enter custom key to override)" autocomplete="off">
-          <button type="button" class="btn btn-secondary btn-sm" data-toggle-secret="st-os">Show</button>
-        </div>
-        <span class="field-hint">Rendarr's built-in OpenSubtitles API key is active and hidden. Enter your own key only to override it.</span>
-      </div>
-      <div class="field">
-        <label for="st-subdl">SubDL API Key (Additional Subtitles)</label>
-        <div class="input-with-action">
-          <input class="input mono" id="st-subdl" type="password" placeholder="Optional API key" autocomplete="off">
-          <button type="button" class="btn btn-secondary btn-sm" data-toggle-secret="st-subdl">Show</button>
-        </div>
-      </div>
-      <div class="field advanced-only">
-        <label for="st-mfmt">Movie Naming Format</label>
-        <input class="input mono" id="st-mfmt">
-        <span class="field-hint">Tokens: <code>{title}</code>, <code>{year}</code>, <code>{quality}</code> · <span id="st-mfmt-preview"></span></span>
-      </div>
-      <div class="field advanced-only">
-        <label for="st-sfmt">Series Naming Format</label>
-        <input class="input mono" id="st-sfmt">
-        <span class="field-hint">Tokens: <code>{series}</code>, <code>{season:02d}</code>, <code>{episode:02d}</code>, <code>{title}</code> · <span id="st-sfmt-preview"></span></span>
-      </div>
-      <div class="field">
-        <label>Online Subtitle Providers</label>
-        <div class="chip-group" style="margin-top:4px">
-          <label class="checkbox-row"><input type="checkbox" id="st-sub-opensubtitles"> OpenSubtitles</label>
-          <label class="checkbox-row"><input type="checkbox" id="st-sub-subdl"> SubDL</label>
-          <label class="checkbox-row"><input type="checkbox" id="st-sub-podnapisi"> Podnapisi</label>
-        </div>
-        <span class="field-hint">Choose which online providers Rendarr searches for missing subtitles.</span>
-      </div>
-      <div class="field">
-        <label for="st-default-sub-lang">Default Player Subtitle Language</label>
-        <select class="select" id="st-default-sub-lang">
-          <option value="">Auto (First available track)</option>
-          <option value="en">English (en)</option>
-          <option value="es">Spanish (es)</option>
-          <option value="fr">French (fr)</option>
-          <option value="de">German (de)</option>
-          <option value="pt">Portuguese (pt)</option>
-          <option value="it">Italian (it)</option>
-          <option value="ja">Japanese (ja)</option>
-          <option value="ko">Korean (ko)</option>
-          <option value="zh">Chinese (zh)</option>
-          <option value="ar">Arabic (ar)</option>
-        </select>
-      </div>
-      <div class="field">
-        <label class="checkbox-row">
-          <input type="checkbox" id="st-auto-approve">
-          Auto-approve new media requests immediately
-        </label>
-      </div>
-      <div class="btn-row">
-        <button class="btn btn-primary" type="submit" id="st-save-btn">Save Settings</button>
-      </div>
-    </form>
+<div class="jf-tabs settings-tabs" role="tablist" aria-label="Settings categories" style="margin-bottom:20px;flex-wrap:wrap">
+  <button type="button" class="jf-tab active" role="tab" aria-selected="true" data-settings-tab="general">General</button>
+  <button type="button" class="jf-tab" role="tab" aria-selected="false" data-settings-tab="automation">Automation</button>
+  <button type="button" class="jf-tab" role="tab" aria-selected="false" data-settings-tab="downloads">Downloads</button>
+  <button type="button" class="jf-tab" role="tab" aria-selected="false" data-settings-tab="appearance">Appearance</button>
+  <button type="button" class="jf-tab" role="tab" aria-selected="false" data-settings-tab="danger">Danger Zone</button>
+</div>
 
-    <div class="section-head">
-      <h2 class="section-title">Root Folders</h2>
-      <button type="button" class="btn btn-secondary btn-sm" id="btn-add-rf">+ Add Root Folder</button>
-    </div>
-    <div class="panel" id="rf-list" style="margin-bottom:20px">
-      <div class="panel-pad"><div class="skeleton-row"></div></div>
-    </div>
-
-    <div class="section-head advanced-only">
-      <h2 class="section-title">Quality Profiles</h2>
-      <button type="button" class="btn btn-secondary btn-sm" id="btn-add-qp">+ Add Profile</button>
-    </div>
-    <div class="panel advanced-only" id="qp-list" style="margin-bottom:20px">
-      <div class="panel-pad"><div class="skeleton-row"></div></div>
-    </div>
-
-    <div class="section-head advanced-only">
-      <h2 class="section-title">Subtitle Profiles</h2>
-      <button type="button" class="btn btn-secondary btn-sm" id="btn-add-sp">+ Add Subtitle Profile</button>
-    </div>
-    <div class="panel advanced-only" id="sp-list" style="margin-bottom:20px">
-      <div class="panel-pad"><div class="skeleton-row"></div></div>
-    </div>
-
-    <div class="section-head">
-      <h2 class="section-title">Install on Android &amp; Mobile</h2>
-      <button type="button" class="btn btn-primary btn-sm" id="st-mobile-install-btn" hidden>Install App</button>
-    </div>
-    <div class="panel panel-pad" id="st-mobile-card">
-      <div class="mobile-install-status" id="st-mobile-installed" hidden style="margin-bottom:12px">
-        <span class="badge badge-ok">Installed</span>
-        <span class="muted">Running in standalone app mode on this device.</span>
+<!-- TAB: GENERAL -->
+<div class="settings-tab-panel" data-settings-panel="general">
+  <div class="panel-grid">
+    <div>
+      <div class="section-head" style="margin-top:0">
+        <h2 class="section-title">Integrations &amp; Metadata</h2>
       </div>
-      <div class="mobile-qr-card">
-        <div class="mobile-qr-frame" id="st-mobile-qr" role="img" aria-label="QR code to open Rendarr on Android">
-          <div class="skeleton-row" style="width:120px;height:120px"></div>
-        </div>
-        <div class="mobile-qr-meta">
-          <div style="font-weight:600;font-size:13.5px">Scan with your Android camera</div>
-          <div class="muted" style="font-size:12.5px">Make sure your phone is on the same Wi-Fi, scan the QR code, then tap <strong>Install App</strong> (or Chrome <strong>&#8942;</strong> &rarr; <strong>Add to Home screen</strong>).</div>
-          <div class="input-with-action" style="margin-top:8px">
-            <input class="input mono" id="st-mobile-url" readonly value="" aria-label="Mobile access URL">
-            <button type="button" class="btn btn-secondary btn-sm" id="st-mobile-copy-btn">Copy</button>
+      <form class="panel panel-pad" id="settings-form-general">
+        <div class="field">
+          <label for="st-tmdb">TMDb API Key (Optional)</label>
+          <div class="input-with-action">
+            <input class="input mono" id="st-tmdb" type="password" placeholder="Optional TMDb v3 API key for richer metadata" autocomplete="off">
+            <button type="button" class="btn btn-secondary btn-sm" data-toggle-secret="st-tmdb">Show</button>
           </div>
-          <div class="field-hint" id="st-mobile-localhost-warn" hidden style="color:var(--warn-text);margin-top:6px">
-            Server is listening on localhost only. Start with <code>rendarr --host 0.0.0.0</code> to reach it from Android.
+          <span class="field-hint">IMDb &amp; TVMaze work without a key; adding a TMDb key unlocks localized titles, regions, and extra posters.</span>
+        </div>
+        <div class="field advanced-only">
+          <label for="st-os">OpenSubtitles API Key (Optional Override)</label>
+          <div class="input-with-action">
+            <input class="input mono" id="st-os" type="password" placeholder="Using built-in key (enter custom key to override)" autocomplete="off">
+            <button type="button" class="btn btn-secondary btn-sm" data-toggle-secret="st-os">Show</button>
+          </div>
+          <span class="field-hint">Rendarr's built-in OpenSubtitles API key is active and hidden. Enter your own key only to override it.</span>
+        </div>
+        <div class="field">
+          <label for="st-subdl">SubDL API Key (Additional Subtitles)</label>
+          <div class="input-with-action">
+            <input class="input mono" id="st-subdl" type="password" placeholder="Optional API key" autocomplete="off">
+            <button type="button" class="btn btn-secondary btn-sm" data-toggle-secret="st-subdl">Show</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Online Subtitle Providers</label>
+          <div class="chip-group" style="margin-top:4px">
+            <label class="checkbox-row"><input type="checkbox" id="st-sub-opensubtitles"> OpenSubtitles</label>
+            <label class="checkbox-row"><input type="checkbox" id="st-sub-subdl"> SubDL</label>
+            <label class="checkbox-row"><input type="checkbox" id="st-sub-podnapisi"> Podnapisi</label>
+          </div>
+          <span class="field-hint">Choose which online providers Rendarr searches for missing subtitles.</span>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="st-meta-lang">Metadata Language</label>
+            <select class="select" id="st-meta-lang">
+              <option value="en-US">English (en-US)</option>
+              <option value="en-GB">English UK (en-GB)</option>
+              <option value="es-ES">Spanish (es-ES)</option>
+              <option value="fr-FR">French (fr-FR)</option>
+              <option value="de-DE">German (de-DE)</option>
+              <option value="it-IT">Italian (it-IT)</option>
+              <option value="pt-BR">Portuguese BR (pt-BR)</option>
+              <option value="ja-JP">Japanese (ja-JP)</option>
+              <option value="ko-KR">Korean (ko-KR)</option>
+              <option value="zh-CN">Chinese (zh-CN)</option>
+              <option value="hi-IN">Hindi (hi-IN)</option>
+              <option value="ar-SA">Arabic (ar-SA)</option>
+              <option value="ru-RU">Russian (ru-RU)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="st-meta-region">Metadata Region</label>
+            <select class="select" id="st-meta-region">
+              <option value="US">United States (US)</option>
+              <option value="GB">United Kingdom (GB)</option>
+              <option value="CA">Canada (CA)</option>
+              <option value="AU">Australia (AU)</option>
+              <option value="DE">Germany (DE)</option>
+              <option value="FR">France (FR)</option>
+              <option value="ES">Spain (ES)</option>
+              <option value="IT">Italy (IT)</option>
+              <option value="BR">Brazil (BR)</option>
+              <option value="JP">Japan (JP)</option>
+              <option value="KR">South Korea (KR)</option>
+              <option value="IN">India (IN)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label class="checkbox-row">
+            <input type="checkbox" id="st-include-adult">
+            Include adult titles in TMDb search results
+          </label>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" type="submit" id="st-save-general-btn">Save General Settings</button>
+        </div>
+      </form>
+    </div>
+
+    <div>
+      <div class="section-head" style="margin-top:0">
+        <h2 class="section-title">Root Folders</h2>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-add-rf">+ Add Root Folder</button>
+      </div>
+      <div class="panel" id="rf-list" style="margin-bottom:20px">
+        <div class="panel-pad"><div class="skeleton-row"></div></div>
+      </div>
+
+      <div class="section-head">
+        <h2 class="section-title">Install on Android &amp; Mobile</h2>
+        <button type="button" class="btn btn-primary btn-sm" id="st-mobile-install-btn" hidden>Install App</button>
+      </div>
+      <div class="panel panel-pad" id="st-mobile-card">
+        <div class="mobile-install-status" id="st-mobile-installed" hidden style="margin-bottom:12px">
+          <span class="badge badge-ok">Installed</span>
+          <span class="muted">Running in standalone app mode on this device.</span>
+        </div>
+        <div class="mobile-qr-card">
+          <div class="mobile-qr-frame" id="st-mobile-qr" role="img" aria-label="QR code to open Rendarr on Android">
+            <div class="skeleton-row" style="width:120px;height:120px"></div>
+          </div>
+          <div class="mobile-qr-meta">
+            <div style="font-weight:600;font-size:13.5px">Scan with your Android camera</div>
+            <div class="muted" style="font-size:12.5px">Make sure your phone is on the same Wi-Fi, scan the QR code, then tap <strong>Install App</strong> (or Chrome <strong>&#8942;</strong> &rarr; <strong>Add to Home screen</strong>).</div>
+            <div class="input-with-action" style="margin-top:8px">
+              <input class="input mono" id="st-mobile-url" readonly value="" aria-label="Mobile access URL">
+              <button type="button" class="btn btn-secondary btn-sm" id="st-mobile-copy-btn">Copy</button>
+            </div>
+            <div class="field-hint" id="st-mobile-localhost-warn" hidden style="color:var(--warn-text);margin-top:6px">
+              Server is listening on localhost only. Start with <code>rendarr --host 0.0.0.0</code> to reach it from Android.
+            </div>
           </div>
         </div>
       </div>
     </div>
   </div>
+</div>
 
-  <div>
-    <div class="section-head" style="margin-top:0">
-      <h2 class="section-title">Appearance</h2>
+<!-- TAB: AUTOMATION -->
+<div class="settings-tab-panel" data-settings-panel="automation" hidden>
+  <div class="panel-grid">
+    <div>
+      <div class="section-head" style="margin-top:0">
+        <h2 class="section-title">Scheduler &amp; Requests</h2>
+      </div>
+      <form class="panel panel-pad" id="settings-form-automation">
+        <div class="field">
+          <label class="checkbox-row">
+            <input type="checkbox" id="st-enable-scheduler">
+            <span><strong>Enable Background Scheduler</strong> — Run automatic RSS, download, subtitle, and library scan jobs</span>
+          </label>
+        </div>
+        <div class="field">
+          <label class="checkbox-row">
+            <input type="checkbox" id="st-auto-approve">
+            Auto-approve new media requests immediately
+          </label>
+        </div>
+        <div class="field">
+          <label class="checkbox-row">
+            <input type="checkbox" id="st-auto-search-add">
+            Auto-search indexers when adding a movie or series
+          </label>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="st-rss-min">RSS Sync Interval (minutes)</label>
+            <input class="input tabular" id="st-rss-min" type="number" min="1" max="1440" required>
+            <span class="field-hint">Minimum 1 minute.</span>
+          </div>
+          <div class="field">
+            <label for="st-dl-sec">Download Sync Interval (seconds)</label>
+            <input class="input tabular" id="st-dl-sec" type="number" min="10" max="3600" required>
+            <span class="field-hint">Minimum 10 seconds.</span>
+          </div>
+          <div class="field">
+            <label for="st-sub-min">Subtitle Search Interval (minutes)</label>
+            <input class="input tabular" id="st-sub-min" type="number" min="5" max="1440" required>
+            <span class="field-hint">Minimum 5 minutes.</span>
+          </div>
+          <div class="field">
+            <label for="st-scan-min">Library Disk Scan (minutes)</label>
+            <input class="input tabular" id="st-scan-min" type="number" min="5" max="1440" required>
+            <span class="field-hint">Minimum 5 minutes.</span>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" type="submit" id="st-save-automation-btn">Save Automation Settings</button>
+        </div>
+      </form>
     </div>
-    <div class="panel panel-pad" style="margin-bottom:20px">
-      <div class="jf-tabs" role="radiogroup" aria-label="Color theme" style="flex-wrap:wrap">
-        <button type="button" class="jf-tab" data-set-theme="dark">Cinema Dark</button>
-        <button type="button" class="jf-tab" data-set-theme="light">Archival Paper</button>
-        <button type="button" class="jf-tab" data-set-theme="midnight">Midnight</button>
-        <button type="button" class="jf-tab" data-set-theme="nord">Nord</button>
-        <button type="button" class="jf-tab" data-set-theme="dracula">Dracula</button>
-        <button type="button" class="jf-tab" data-set-theme="forest">Forest</button>
+
+    <div>
+      <div class="section-head" style="margin-top:0">
+        <h2 class="section-title">Automation Schedule</h2>
       </div>
-      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
-        <label class="checkbox-row" for="st-advanced-mode">
-          <input type="checkbox" id="st-advanced-mode">
-          <span><strong>Advanced Mode</strong> — Show power-user &amp; technical controls (naming tokens, quality/subtitle profiles, hashes, paths, API docs)</span>
-        </label>
+      <div class="panel" id="st-schedule-list" style="margin-bottom:20px">
+        <div class="panel-pad"><div class="skeleton-row"></div></div>
       </div>
-      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-        <span class="muted" style="font-size:12.5px">Need to update storage folders, release sources, or downloader defaults?</span>
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-rerun-onboarding">Re-run Setup Wizard</button>
+    </div>
+  </div>
+</div>
+
+<!-- TAB: DOWNLOADS -->
+<div class="settings-tab-panel" data-settings-panel="downloads" hidden>
+  <div class="panel-grid">
+    <div>
+      <div class="section-head" style="margin-top:0">
+        <h2 class="section-title">Downloads &amp; Importing</h2>
+      </div>
+      <form class="panel panel-pad" id="settings-form-downloads">
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="st-import-mode">File Import Mode</label>
+            <select class="select" id="st-import-mode">
+              <option value="hardlink">Hardlink (fallback to Copy)</option>
+              <option value="copy">Copy</option>
+              <option value="move">Move</option>
+            </select>
+            <span class="field-hint">Hardlink saves disk space while continuing to seed.</span>
+          </div>
+          <div class="field">
+            <label for="st-min-seeders">Global Minimum Seeders</label>
+            <input class="input tabular" id="st-min-seeders" type="number" min="0" max="10000" required>
+            <span class="field-hint">Minimum seeders required for automatic grabs.</span>
+          </div>
+          <div class="field">
+            <label for="st-seed-ratio">Seed Ratio Limit (0 = unlimited)</label>
+            <input class="input tabular" id="st-seed-ratio" type="number" min="0" max="100" step="0.1" required>
+          </div>
+          <div class="field">
+            <label for="st-seed-time">Seed Time Limit (minutes, 0 = unlimited)</label>
+            <input class="input tabular" id="st-seed-time" type="number" min="0" max="43200" required>
+          </div>
+        </div>
+        <div class="field">
+          <label class="checkbox-row">
+            <input type="checkbox" id="st-remove-completed">
+            Remove completed downloads from download client after import
+          </label>
+        </div>
+        <div class="field advanced-only">
+          <label for="st-mfmt">Movie Naming Format</label>
+          <input class="input mono" id="st-mfmt">
+          <span class="field-hint">Tokens: <code>{title}</code>, <code>{year}</code>, <code>{quality}</code> · <span id="st-mfmt-preview"></span></span>
+        </div>
+        <div class="field advanced-only">
+          <label for="st-sfmt">Series Naming Format</label>
+          <input class="input mono" id="st-sfmt">
+          <span class="field-hint">Tokens: <code>{series}</code>, <code>{season:02d}</code>, <code>{episode:02d}</code>, <code>{title}</code> · <span id="st-sfmt-preview"></span></span>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" type="submit" id="st-save-downloads-btn">Save Download Settings</button>
+        </div>
+      </form>
+    </div>
+
+    <div>
+      <div class="section-head advanced-only" style="margin-top:0">
+        <h2 class="section-title">Quality Profiles</h2>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-add-qp">+ Add Profile</button>
+      </div>
+      <div class="panel advanced-only" id="qp-list" style="margin-bottom:20px">
+        <div class="panel-pad"><div class="skeleton-row"></div></div>
+      </div>
+
+      <div class="section-head advanced-only">
+        <h2 class="section-title">Subtitle Profiles</h2>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-add-sp">+ Add Subtitle Profile</button>
+      </div>
+      <div class="panel advanced-only" id="sp-list" style="margin-bottom:20px">
+        <div class="panel-pad"><div class="skeleton-row"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB: APPEARANCE -->
+<div class="settings-tab-panel" data-settings-panel="appearance" hidden>
+  <div class="panel-grid">
+    <div>
+      <div class="section-head" style="margin-top:0">
+        <h2 class="section-title">Appearance &amp; Navigation</h2>
+      </div>
+      <div class="panel panel-pad" style="margin-bottom:20px">
+        <div class="field">
+          <label>Color Theme</label>
+          <div class="jf-tabs" role="radiogroup" aria-label="Color theme" style="flex-wrap:wrap">
+            <button type="button" class="jf-tab" data-set-theme="dark">Cinema Dark</button>
+            <button type="button" class="jf-tab" data-set-theme="light">Archival Paper</button>
+            <button type="button" class="jf-tab" data-set-theme="midnight">Midnight</button>
+            <button type="button" class="jf-tab" data-set-theme="nord">Nord</button>
+            <button type="button" class="jf-tab" data-set-theme="dracula">Dracula</button>
+            <button type="button" class="jf-tab" data-set-theme="forest">Forest</button>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="st-density">Card &amp; List Density</label>
+            <select class="select" id="st-density">
+              <option value="comfortable">Comfortable (Default)</option>
+              <option value="compact">Compact</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="st-landing-page">Default Landing Page</label>
+            <select class="select" id="st-landing-page">
+              <option value="/">Dashboard</option>
+              <option value="/library">Library</option>
+              <option value="/discover">Discover</option>
+              <option value="/calendar">Calendar</option>
+              <option value="/downloads">Downloads</option>
+              <option value="/requests">Requests</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-top:8px;padding-top:14px;border-top:1px solid var(--border)">
+          <label class="checkbox-row" for="st-advanced-mode">
+            <input type="checkbox" id="st-advanced-mode">
+            <span><strong>Advanced Mode</strong> — Show power-user &amp; technical controls (naming tokens, quality/subtitle profiles, hashes, paths, API docs)</span>
+          </label>
+        </div>
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <span class="muted" style="font-size:12.5px">Need to update storage folders, release sources, or downloader defaults?</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-rerun-onboarding">Re-run Setup Wizard</button>
+        </div>
       </div>
     </div>
 
-    <div class="section-head">
-      <h2 class="section-title">Automation Schedule</h2>
+    <div>
+      <div class="section-head" style="margin-top:0">
+        <h2 class="section-title">Video Player</h2>
+      </div>
+      <div class="panel panel-pad">
+        <div class="field">
+          <label for="st-default-sub-lang">Default Player Subtitle Language</label>
+          <select class="select" id="st-default-sub-lang">
+            <option value="">Auto (First available track)</option>
+            <option value="en">English (en)</option>
+            <option value="es">Spanish (es)</option>
+            <option value="fr">French (fr)</option>
+            <option value="de">German (de)</option>
+            <option value="pt">Portuguese (pt)</option>
+            <option value="it">Italian (it)</option>
+            <option value="ja">Japanese (ja)</option>
+            <option value="ko">Korean (ko)</option>
+            <option value="zh">Chinese (zh)</option>
+            <option value="ar">Arabic (ar)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="st-player-quality">Default Video Quality Preference</label>
+          <select class="select" id="st-player-quality">
+            <option value="auto">Auto</option>
+            <option value="2160p">2160p (4K)</option>
+            <option value="1080p">1080p (HD)</option>
+            <option value="720p">720p</option>
+            <option value="480p">480p</option>
+          </select>
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label class="checkbox-row">
+            <input type="checkbox" id="st-autoplay-next">
+            Autoplay next episode when current episode finishes
+          </label>
+        </div>
+      </div>
     </div>
-    <div class="panel" id="st-schedule-list" style="margin-bottom:20px">
-      <div class="panel-pad"><div class="skeleton-row"></div></div>
-    </div>
+  </div>
+</div>
 
-    <div class="section-head">
-      <h2 class="section-title">Danger Zone</h2>
+<!-- TAB: DANGER ZONE -->
+<div class="settings-tab-panel" data-settings-panel="danger" hidden>
+  <div class="section-head" style="margin-top:0">
+    <h2 class="section-title">Danger Zone</h2>
+  </div>
+  <div class="panel danger-zone-list">
+    <div class="danger-zone-row advanced-only">
+      <div class="danger-zone-meta">
+        <div class="danger-zone-title">Clear Download Queue</div>
+        <div class="danger-zone-desc">Cancel and remove all active and queued downloads without touching your library or settings.</div>
+      </div>
+      <button type="button" class="btn btn-danger btn-sm" id="btn-dz-clear-queue">Clear Queue</button>
     </div>
-    <div class="panel danger-zone-list">
-      <div class="danger-zone-row advanced-only">
-        <div class="danger-zone-meta">
-          <div class="danger-zone-title">Clear Download Queue</div>
-          <div class="danger-zone-desc">Cancel and remove all active and queued downloads without touching your library or settings.</div>
-        </div>
-        <button type="button" class="btn btn-danger btn-sm" id="btn-dz-clear-queue">Clear Queue</button>
+    <div class="danger-zone-row advanced-only">
+      <div class="danger-zone-meta">
+        <div class="danger-zone-title">Clear Activity History</div>
+        <div class="danger-zone-desc">Delete the Recent Activity log without affecting library items, queue, or settings.</div>
       </div>
-      <div class="danger-zone-row advanced-only">
-        <div class="danger-zone-meta">
-          <div class="danger-zone-title">Clear Activity History</div>
-          <div class="danger-zone-desc">Delete the Recent Activity log without affecting library items, queue, or settings.</div>
-        </div>
-        <button type="button" class="btn btn-danger btn-sm" id="btn-dz-clear-history">Clear History</button>
+      <button type="button" class="btn btn-danger btn-sm" id="btn-dz-clear-history">Clear History</button>
+    </div>
+    <div class="danger-zone-row advanced-only">
+      <div class="danger-zone-meta">
+        <div class="danger-zone-title">Clear Library Database</div>
+        <div class="danger-zone-desc">Remove all tracked Movies, TV Series, Episodes, and Requests. Media files on disk are preserved.</div>
       </div>
-      <div class="danger-zone-row advanced-only">
-        <div class="danger-zone-meta">
-          <div class="danger-zone-title">Clear Library Database</div>
-          <div class="danger-zone-desc">Remove all tracked Movies, TV Series, Episodes, and Requests. Media files on disk are preserved.</div>
-        </div>
-        <button type="button" class="btn btn-danger btn-sm" id="btn-dz-clear-library">Clear Library</button>
+      <button type="button" class="btn btn-danger btn-sm" id="btn-dz-clear-library">Clear Library</button>
+    </div>
+    <div class="danger-zone-row">
+      <div class="danger-zone-meta">
+        <div class="danger-zone-title">Reset Application</div>
+        <div class="danger-zone-desc">Restore default settings and profiles, and clear credentials, integrations, library, requests, history, and queue. Files on disk are preserved.</div>
       </div>
-      <div class="danger-zone-row">
-        <div class="danger-zone-meta">
-          <div class="danger-zone-title">Reset Application</div>
-          <div class="danger-zone-desc">Restore default settings and profiles, and clear credentials, integrations, library, requests, history, and queue. Files on disk are preserved.</div>
-        </div>
-        <button type="button" class="btn btn-danger btn-sm" id="btn-full-reset">Reset Application</button>
+      <button type="button" class="btn btn-danger btn-sm" id="btn-full-reset">Reset Application</button>
+    </div>
+    <div class="danger-zone-row">
+      <div class="danger-zone-meta">
+        <div class="danger-zone-title">Reset Browser Preferences</div>
+        <div class="danger-zone-desc">Clear local UI preferences (theme, density, landing page, player preferences, Advanced Mode, and PWA prompt) on this device only.</div>
       </div>
-      <div class="danger-zone-row">
-        <div class="danger-zone-meta">
-          <div class="danger-zone-title">Reset Browser Preferences</div>
-          <div class="danger-zone-desc">Clear local UI preferences (theme, player subtitle language, Advanced Mode, and PWA prompt) on this device only.</div>
-        </div>
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-dz-reset-browser">Reset Browser</button>
-      </div>
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-dz-reset-browser">Reset Browser</button>
     </div>
   </div>
 </div>
@@ -337,6 +556,107 @@
   }
   initSettingsMobileCard();
 
+  // Category tabs
+  const validTabs = ["general", "automation", "downloads", "appearance", "danger"];
+  function activateSettingsTab(tabName) {
+    const target = validTabs.includes(tabName) ? tabName : "general";
+    document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
+      const isMatch = btn.dataset.settingsTab === target;
+      btn.classList.toggle("active", isMatch);
+      btn.setAttribute("aria-selected", isMatch ? "true" : "false");
+    });
+    document.querySelectorAll("[data-settings-panel]").forEach((panel) => {
+      panel.hidden = panel.dataset.settingsPanel !== target;
+    });
+  }
+  document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = btn.dataset.settingsTab;
+      activateSettingsTab(tab);
+      try {
+        history.replaceState(null, "", `#${tab}`);
+      } catch {
+        // ignore
+      }
+    });
+  });
+  const initialHash = (window.location.hash || "").replace("#", "").toLowerCase();
+  activateSettingsTab(validTabs.includes(initialHash) ? initialHash : "general");
+
+  const densityEl = document.getElementById("st-density");
+  if (densityEl) {
+    try {
+      densityEl.value = localStorage.getItem("rentarr-density") || "comfortable";
+    } catch {
+      densityEl.value = "comfortable";
+    }
+    densityEl.addEventListener("change", () => {
+      const val = densityEl.value === "compact" ? "compact" : "comfortable";
+      if (typeof window.Rentarr.applyDensity === "function") {
+        window.Rentarr.applyDensity(val);
+      } else {
+        document.documentElement.dataset.density = val;
+        try { localStorage.setItem("rentarr-density", val); } catch {}
+      }
+      toast(`Density set to ${val}`);
+    });
+  }
+
+  const landingEl = document.getElementById("st-landing-page");
+  if (landingEl) {
+    try {
+      landingEl.value = localStorage.getItem("rentarr-landing-page") || "/";
+    } catch {
+      landingEl.value = "/";
+    }
+    landingEl.addEventListener("change", () => {
+      try {
+        if (landingEl.value && landingEl.value !== "/") {
+          localStorage.setItem("rentarr-landing-page", landingEl.value);
+        } else {
+          localStorage.removeItem("rentarr-landing-page");
+        }
+        toast("Default landing page updated");
+      } catch {
+        // ignore
+      }
+    });
+  }
+
+  const playerQualityEl = document.getElementById("st-player-quality");
+  if (playerQualityEl) {
+    try {
+      playerQualityEl.value = localStorage.getItem("rentarr-player-quality") || "auto";
+    } catch {
+      playerQualityEl.value = "auto";
+    }
+    playerQualityEl.addEventListener("change", () => {
+      try {
+        localStorage.setItem("rentarr-player-quality", playerQualityEl.value || "auto");
+        toast("Default video quality updated");
+      } catch {
+        // ignore
+      }
+    });
+  }
+
+  const autoplayNextEl = document.getElementById("st-autoplay-next");
+  if (autoplayNextEl) {
+    try {
+      autoplayNextEl.checked = localStorage.getItem("rentarr-autoplay-next") === "true";
+    } catch {
+      autoplayNextEl.checked = false;
+    }
+    autoplayNextEl.addEventListener("change", () => {
+      try {
+        localStorage.setItem("rentarr-autoplay-next", autoplayNextEl.checked ? "true" : "false");
+        toast(autoplayNextEl.checked ? "Autoplay next episode enabled" : "Autoplay next episode disabled");
+      } catch {
+        // ignore
+      }
+    });
+  }
+
   const rerunBtn = document.getElementById("btn-rerun-onboarding");
   if (rerunBtn && typeof openOnboardingWizard === "function") {
     rerunBtn.addEventListener("click", () => openOnboardingWizard());
@@ -457,12 +777,29 @@
         api("/api/system/status").catch(() => null),
       ]);
 
+      document.getElementById("st-tmdb").value = cfg.tmdb_api_key || "";
       document.getElementById("st-os").value = cfg.opensubtitles_api_key || "";
       document.getElementById("st-subdl").value = cfg.subdl_api_key || "";
+      document.getElementById("st-meta-lang").value = cfg.metadata_language || "en-US";
+      document.getElementById("st-meta-region").value = cfg.metadata_region || "US";
+      document.getElementById("st-include-adult").checked = Boolean(cfg.include_adult);
+
+      document.getElementById("st-enable-scheduler").checked = cfg.enable_scheduler !== false;
+      document.getElementById("st-auto-approve").checked = Boolean(cfg.auto_approve_requests);
+      document.getElementById("st-auto-search-add").checked = Boolean(cfg.auto_search_on_add);
+      document.getElementById("st-rss-min").value = cfg.rss_sync_minutes ?? 15;
+      document.getElementById("st-dl-sec").value = cfg.download_sync_seconds ?? 30;
+      document.getElementById("st-sub-min").value = cfg.subtitle_sync_minutes ?? 30;
+      document.getElementById("st-scan-min").value = cfg.library_scan_minutes ?? 60;
+
+      document.getElementById("st-import-mode").value = cfg.file_import_mode || "hardlink";
+      document.getElementById("st-min-seeders").value = cfg.minimum_seeders ?? 1;
+      document.getElementById("st-seed-ratio").value = cfg.seed_ratio_limit ?? 0;
+      document.getElementById("st-seed-time").value = cfg.seed_time_limit_minutes ?? 0;
+      document.getElementById("st-remove-completed").checked = Boolean(cfg.remove_completed_downloads);
       document.getElementById("st-mfmt").value = cfg.movie_naming_format || "";
       document.getElementById("st-sfmt").value = cfg.series_naming_format || "";
       updateNamingPreviews();
-      document.getElementById("st-auto-approve").checked = Boolean(cfg.auto_approve_requests);
       const activeSubProviders = Array.isArray(cfg.subtitle_providers)
         ? cfg.subtitle_providers
         : ["opensubtitles", "subdl", "podnapisi"];
@@ -499,33 +836,77 @@
     }
   }
 
-  document.getElementById("settings-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById("st-save-btn");
+  async function saveServerSettings(btn, payload, successMsg = "Settings saved", refresh = false) {
     btn.disabled = true;
     const orig = btn.textContent;
     btn.textContent = "Saving...";
     try {
       await api("/api/system/settings", {
         method: "PUT",
-        body: JSON.stringify({
-          opensubtitles_api_key: document.getElementById("st-os").value.trim(),
-          subdl_api_key: document.getElementById("st-subdl").value.trim(),
-          movie_naming_format: document.getElementById("st-mfmt").value.trim(),
-          series_naming_format: document.getElementById("st-sfmt").value.trim(),
-          auto_approve_requests: document.getElementById("st-auto-approve").checked,
-          subtitle_providers: ["opensubtitles", "subdl", "podnapisi"].filter(
-            p => document.getElementById(`st-sub-${p}`)?.checked
-          ),
-        }),
+        body: JSON.stringify(payload),
       });
-      toast("Settings saved");
+      toast(successMsg);
+      if (refresh) await loadSettings();
     } catch (err) {
       toast(err.message, "error");
     } finally {
       btn.disabled = false;
       btn.textContent = orig;
     }
+  }
+
+  document.getElementById("settings-form-general").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await saveServerSettings(
+      document.getElementById("st-save-general-btn"),
+      {
+        tmdb_api_key: document.getElementById("st-tmdb").value.trim(),
+        opensubtitles_api_key: document.getElementById("st-os").value.trim(),
+        subdl_api_key: document.getElementById("st-subdl").value.trim(),
+        metadata_language: document.getElementById("st-meta-lang").value,
+        metadata_region: document.getElementById("st-meta-region").value,
+        include_adult: document.getElementById("st-include-adult").checked,
+        subtitle_providers: ["opensubtitles", "subdl", "podnapisi"].filter(
+          (p) => document.getElementById(`st-sub-${p}`)?.checked
+        ),
+      },
+      "General settings saved"
+    );
+  });
+
+  document.getElementById("settings-form-automation").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await saveServerSettings(
+      document.getElementById("st-save-automation-btn"),
+      {
+        enable_scheduler: document.getElementById("st-enable-scheduler").checked,
+        auto_approve_requests: document.getElementById("st-auto-approve").checked,
+        auto_search_on_add: document.getElementById("st-auto-search-add").checked,
+        rss_sync_minutes: Math.max(1, Number(document.getElementById("st-rss-min").value) || 15),
+        download_sync_seconds: Math.max(10, Number(document.getElementById("st-dl-sec").value) || 30),
+        subtitle_sync_minutes: Math.max(5, Number(document.getElementById("st-sub-min").value) || 30),
+        library_scan_minutes: Math.max(5, Number(document.getElementById("st-scan-min").value) || 60),
+      },
+      "Automation settings saved",
+      true
+    );
+  });
+
+  document.getElementById("settings-form-downloads").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await saveServerSettings(
+      document.getElementById("st-save-downloads-btn"),
+      {
+        file_import_mode: document.getElementById("st-import-mode").value,
+        minimum_seeders: Math.max(0, Number(document.getElementById("st-min-seeders").value) || 0),
+        seed_ratio_limit: Math.max(0, Number(document.getElementById("st-seed-ratio").value) || 0),
+        seed_time_limit_minutes: Math.max(0, Number(document.getElementById("st-seed-time").value) || 0),
+        remove_completed_downloads: document.getElementById("st-remove-completed").checked,
+        movie_naming_format: document.getElementById("st-mfmt").value.trim(),
+        series_naming_format: document.getElementById("st-sfmt").value.trim(),
+      },
+      "Download settings saved"
+    );
   });
 
   function updateNamingPreviews() {
@@ -652,13 +1033,27 @@
     if (!ok) return;
     withBusyButton(btn, "Resetting...", async () => {
       try {
-        ["rentarr-theme", "rentarr-sub-lang", "rendarr-advanced", "rendarr-install-dismissed"].forEach((k) => {
+        [
+          "rentarr-theme",
+          "rentarr-sub-lang",
+          "rentarr-density",
+          "rentarr-landing-page",
+          "rentarr-player-quality",
+          "rentarr-autoplay-next",
+          "rendarr-advanced",
+          "rendarr-install-dismissed",
+        ].forEach((k) => {
           localStorage.removeItem(k);
         });
         applyTheme("dark");
         applyAdvancedMode(false);
+        if (typeof window.Rentarr.applyDensity === "function") window.Rentarr.applyDensity("comfortable");
         if (advToggle) advToggle.checked = false;
         if (defaultSubLangEl) defaultSubLangEl.value = "";
+        if (densityEl) densityEl.value = "comfortable";
+        if (landingEl) landingEl.value = "/";
+        if (playerQualityEl) playerQualityEl.value = "auto";
+        if (autoplayNextEl) autoplayNextEl.checked = false;
         toast("Browser preferences reset.");
       } catch (err) {
         toast(err.message, "error");

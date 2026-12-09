@@ -407,8 +407,7 @@ async def test_imdb_is_primary_and_tmdb_is_only_fallback_and_ui_does_not_ask_for
     _, client, _ = app_client
     settings_page = await client.get("/settings")
     assert settings_page.status_code == 200
-    assert "st-tmdb" not in settings_page.text
-    assert "TMDB API Key" not in settings_page.text
+    assert "TMDb API Key (Optional)" in settings_page.text
 
     discover_page = await client.get("/discover")
     assert discover_page.status_code == 200

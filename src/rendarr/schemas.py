@@ -76,7 +76,7 @@ class MovieCreate(BaseModel):
     quality_profile_id: int | None = None
     subtitle_profile_id: int | None = None
     root_folder_id: int | None = None
-    search_on_add: bool = False
+    search_on_add: bool | None = None
 
 
 class MovieUpdate(BaseModel):
@@ -155,7 +155,7 @@ class SeriesCreate(BaseModel):
     subtitle_profile_id: int | None = None
     root_folder_id: int | None = None
     episodes: list[EpisodeSeed] = Field(default_factory=list)
-    search_on_add: bool = False
+    search_on_add: bool | None = None
 
 
 class SeriesUpdate(BaseModel):
@@ -428,9 +428,23 @@ class SettingsUpdate(BaseModel):
     opensubtitles_api_key: str | None = None
     subdl_api_key: str | None = None
     auto_approve_requests: bool | None = None
+    auto_search_on_add: bool | None = None
     movie_naming_format: str | None = None
     series_naming_format: str | None = None
     subtitle_providers: list[str] | None = None
+    metadata_language: str | None = None
+    metadata_region: str | None = None
+    include_adult: bool | None = None
+    enable_scheduler: bool | None = None
+    rss_sync_minutes: int | None = Field(default=None, ge=1, le=1440)
+    download_sync_seconds: int | None = Field(default=None, ge=10, le=3600)
+    subtitle_sync_minutes: int | None = Field(default=None, ge=5, le=1440)
+    library_scan_minutes: int | None = Field(default=None, ge=5, le=1440)
+    file_import_mode: Literal["hardlink", "copy", "move"] | None = None
+    minimum_seeders: int | None = Field(default=None, ge=0, le=10000)
+    remove_completed_downloads: bool | None = None
+    seed_ratio_limit: float | None = Field(default=None, ge=0.0, le=100.0)
+    seed_time_limit_minutes: int | None = Field(default=None, ge=0, le=43200)
 
 
 class ResetApplicationIn(BaseModel):

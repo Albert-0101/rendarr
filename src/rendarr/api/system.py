@@ -150,9 +150,12 @@ async def get_settings(session: AsyncSession = Depends(get_db)) -> dict[str, Any
 
 @router.put("/settings")
 async def update_settings(
-    payload: SettingsUpdate, session: AsyncSession = Depends(get_db)
+    payload: SettingsUpdate,
+    session: AsyncSession = Depends(get_db),
+    scheduler: AutomationScheduler = Depends(get_scheduler),
 ) -> dict[str, Any]:
     updated = await upsert_settings(session, payload.model_dump(exclude_unset=True))
+    await scheduler.apply_runtime_settings(updated)
     return redact_default_keys(updated)
 
 

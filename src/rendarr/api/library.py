@@ -203,10 +203,10 @@ async def create_movie(payload: MovieCreate, session: AsyncSession = Depends(get
         payload.subtitle_profile_id,
         payload.root_folder_id,
     )
+    effective = await get_effective_settings(session)
     details = None
     if payload.imdb_id and (not payload.poster_url or not payload.overview):
-        effective = await get_effective_settings(session)
-        details = await MetadataService(str(effective["tmdb_api_key"])).get_movie_details(
+        details = await MetadataService.from_settings(effective).get_movie_details(
             tmdb_id=payload.tmdb_id,
             imdb_id=payload.imdb_id,
             title=payload.title,
@@ -242,7 +242,12 @@ async def create_movie(payload: MovieCreate, session: AsyncSession = Depends(get
     await session.commit()
     await session.refresh(movie)
 
-    if payload.search_on_add:
+    should_search = (
+        payload.search_on_add
+        if payload.search_on_add is not None
+        else bool(effective.get("auto_search_on_add", False))
+    )
+    if should_search:
         await auto_search_and_grab_movie(session, movie)
     return movie
 
@@ -379,10 +384,10 @@ async def create_series(payload: SeriesCreate, session: AsyncSession = Depends(g
     session.add(series)
     await session.flush()
 
+    effective = await get_effective_settings(session)
     episodes_seed = list(payload.episodes)
     if not episodes_seed and (payload.tmdb_id or payload.imdb_id):
-        effective = await get_effective_settings(session)
-        details = await MetadataService(str(effective["tmdb_api_key"])).get_series_details(
+        details = await MetadataService.from_settings(effective).get_series_details(
             tmdb_id=payload.tmdb_id,
             imdb_id=payload.imdb_id,
             title=payload.title,
@@ -441,7 +446,12 @@ async def create_series(payload: SeriesCreate, session: AsyncSession = Depends(g
             select(Series).where(Series.id == series.id).options(selectinload(Series.episodes))
         )
     ).scalar_one()
-    if payload.search_on_add:
+    should_search = (
+        payload.search_on_add
+        if payload.search_on_add is not None
+        else bool(effective.get("auto_search_on_add", False))
+    )
+    if should_search:
         await auto_search_and_grab_series(session, loaded, list(loaded.episodes))
     dto = SeriesDetailOut.model_validate(loaded)
     dto.episode_count = len(loaded.episodes)
@@ -618,7 +628,9 @@ async def discover_media(
 ) -> dict[str, Any]:
     effective = await get_effective_settings(session)
     tmdb_key = str(effective["tmdb_api_key"])
-    items = await MetadataService(tmdb_key).discover(media_type=media_type, category=category, page=page)
+    items = await MetadataService.from_settings(effective).discover(
+        media_type=media_type, category=category, page=page
+    )
     return {
         "source": _discover_source_label(tmdb_key, media_type),
         "tmdb_configured": bool(tmdb_key),
@@ -637,7 +649,7 @@ async def search_metadata(
 ) -> dict[str, Any]:
     effective = await get_effective_settings(session)
     tmdb_key = str(effective["tmdb_api_key"])
-    items = await MetadataService(tmdb_key).search(q, media_type=media_type, page=page)
+    items = await MetadataService.from_settings(effective).search(q, media_type=media_type, page=page)
     return {
         "source": _discover_source_label(tmdb_key, media_type),
         "tmdb_configured": bool(tmdb_key),
@@ -656,8 +668,7 @@ async def discover_details(
     session: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     effective = await get_effective_settings(session)
-    tmdb_key = str(effective["tmdb_api_key"])
-    svc = MetadataService(tmdb_key)
+    svc = MetadataService.from_settings(effective)
     if media_type == "movie":
         item = await svc.get_movie_details(tmdb_id=tmdb_id, imdb_id=imdb_id, title=title)
     else:

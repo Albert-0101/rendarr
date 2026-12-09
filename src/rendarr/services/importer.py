@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rendarr.models import Episode, HistoryEvent, Movie, RootFolder, Series
 from rendarr.services.release_parser import parse_release_title
+from rendarr.services.settings_store import get_effective_settings
 
 VIDEO_EXTENSIONS = {".mkv", ".mp4", ".avi", ".m4v", ".ts", ".mov", ".wmv"}
 SUBTITLE_EXTENSIONS = {".srt", ".ass", ".ssa", ".vtt"}
@@ -483,12 +484,18 @@ def build_episode_target(root_path: Path, series: Series, episode: Episode, ext:
     return base / filename
 
 
-def transfer_media_file(src: Path, dst: Path, *, prefer_hardlink: bool = True) -> Path:
-    """Place video file at destination via hardlink (falling back to copy)."""
+def transfer_media_file(
+    src: Path, dst: Path, *, prefer_hardlink: bool = True, mode: str | None = None
+) -> Path:
+    """Place video file at destination via hardlink, copy, or move."""
+    effective_mode = (mode or ("hardlink" if prefer_hardlink else "copy")).strip().lower()
     dst.parent.mkdir(parents=True, exist_ok=True)
     if dst.exists():
         dst.unlink()
-    if prefer_hardlink:
+    if effective_mode == "move":
+        shutil.move(str(src), str(dst))
+        return dst
+    if effective_mode == "hardlink":
         try:
             os.link(src, dst)
             return dst
@@ -515,8 +522,9 @@ async def import_movie_file(
     if root_folder is None:
         return None
 
+    effective = await get_effective_settings(session)
     target = build_movie_target(Path(root_folder.path), movie, video.suffix.lower())
-    transfer_media_file(video, target)
+    transfer_media_file(video, target, mode=str(effective.get("file_import_mode", "hardlink")))
     parsed = parse_release_title(video.name)
 
     movie.has_file = True
@@ -557,8 +565,9 @@ async def import_episode_file(
     if root_folder is None:
         return None
 
+    effective = await get_effective_settings(session)
     target = build_episode_target(Path(root_folder.path), series, episode, video.suffix.lower())
-    transfer_media_file(video, target)
+    transfer_media_file(video, target, mode=str(effective.get("file_import_mode", "hardlink")))
     parsed = parse_release_title(video.name)
 
     episode.has_file = True
