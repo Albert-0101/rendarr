@@ -114,6 +114,8 @@ async def test_settings_page_renders_tabs_and_new_controls(app_client):
     resp = await client.get("/settings")
     assert resp.status_code == 200
     html = resp.text
+    assert 'id="settings-dialog"' in html
+    assert "settings-modal-sidebar" in html
     for tab in ("general", "automation", "downloads", "appearance", "danger"):
         assert f'data-settings-tab="{tab}"' in html
         assert f'data-settings-panel="{tab}"' in html

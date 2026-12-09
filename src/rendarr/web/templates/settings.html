@@ -1,12 +1,29 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="jf-tabs settings-tabs" role="tablist" aria-label="Settings categories" style="margin-bottom:20px;flex-wrap:wrap">
-  <button type="button" class="jf-tab active" role="tab" aria-selected="true" data-settings-tab="general">General</button>
-  <button type="button" class="jf-tab" role="tab" aria-selected="false" data-settings-tab="automation">Automation</button>
-  <button type="button" class="jf-tab" role="tab" aria-selected="false" data-settings-tab="downloads">Downloads</button>
-  <button type="button" class="jf-tab" role="tab" aria-selected="false" data-settings-tab="appearance">Appearance</button>
-  <button type="button" class="jf-tab" role="tab" aria-selected="false" data-settings-tab="danger">Danger Zone</button>
+<div class="panel panel-pad" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+  <div>
+    <h2 class="section-title" style="margin:0">Settings</h2>
+    <p class="muted" style="margin:4px 0 0;font-size:13px">Configure integrations, automation intervals, download behavior, and appearance.</p>
+  </div>
+  <button type="button" class="btn btn-primary" id="btn-open-settings-modal">Open Settings</button>
 </div>
+
+<dialog class="modal settings-modal" id="settings-dialog" aria-labelledby="settings-modal-title">
+  <div class="modal-header">
+    <div>
+      <h2 class="modal-title" id="settings-modal-title">Settings</h2>
+    </div>
+    <button type="button" class="btn btn-ghost btn-sm" id="btn-close-settings-modal" aria-label="Close settings">&times;</button>
+  </div>
+  <div class="settings-modal-layout">
+    <nav class="settings-modal-sidebar" role="tablist" aria-label="Settings categories" aria-orientation="vertical">
+      <button type="button" class="settings-side-tab active" role="tab" aria-selected="true" data-settings-tab="general">General</button>
+      <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="automation">Automation</button>
+      <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="downloads">Downloads</button>
+      <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="appearance">Appearance</button>
+      <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="danger">Danger Zone</button>
+    </nav>
+    <div class="settings-modal-content">
 
 <!-- TAB: GENERAL -->
 <div class="settings-tab-panel" data-settings-panel="general">
@@ -412,6 +429,9 @@
     </div>
   </div>
 </div>
+    </div>
+  </div>
+</dialog>
 
 <dialog class="modal" id="rf-dialog">
   <form id="rf-form">
@@ -522,6 +542,40 @@
 <script>
 (() => {
   const { api, toast, withBusyButton, confirm, formatBytes, relativeTime, esc, applyTheme, applyAdvancedMode, refreshNavBadges, emptyState, copyText, getMobileAccessInfo, triggerPwaInstall, isStandalonePwa, openOnboardingWizard } = window.Rentarr;
+
+  const settingsDlg = document.getElementById("settings-dialog");
+  const openSettingsBtn = document.getElementById("btn-open-settings-modal");
+  const closeSettingsBtn = document.getElementById("btn-close-settings-modal");
+
+  function openSettingsModal() {
+    if (settingsDlg && !settingsDlg.open && typeof settingsDlg.showModal === "function") {
+      settingsDlg.showModal();
+    }
+  }
+
+  function closeSettingsModal() {
+    if (settingsDlg && settingsDlg.open) {
+      settingsDlg.close();
+    }
+    if (window.history.length > 1 && document.referrer && new URL(document.referrer).origin === window.location.origin) {
+      window.history.back();
+    } else {
+      window.location.href = "/";
+    }
+  }
+
+  if (openSettingsBtn) openSettingsBtn.addEventListener("click", openSettingsModal);
+  if (closeSettingsBtn) closeSettingsBtn.addEventListener("click", closeSettingsModal);
+  if (settingsDlg) {
+    settingsDlg.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      closeSettingsModal();
+    });
+    settingsDlg.addEventListener("click", (e) => {
+      if (e.target === settingsDlg) closeSettingsModal();
+    });
+    openSettingsModal();
+  }
 
   async function initSettingsMobileCard() {
     const qrEl = document.getElementById("st-mobile-qr");

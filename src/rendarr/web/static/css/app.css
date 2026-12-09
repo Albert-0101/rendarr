@@ -2664,3 +2664,105 @@ dialog.modal::backdrop {
 :root[data-density="compact"] .danger-zone-row {
   padding: 10px 14px;
 }
+
+dialog.modal.settings-modal {
+  width: min(1040px, calc(100vw - 24px));
+  height: min(780px, calc(100vh - 36px));
+}
+
+.settings-modal-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.settings-modal-sidebar {
+  width: 210px;
+  flex-shrink: 0;
+  background: var(--bg-rail);
+  border-right: 1px solid var(--border);
+  padding: 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+}
+
+.settings-side-tab {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.settings-side-tab:hover {
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+.settings-side-tab.active {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-surface));
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+  font-weight: 600;
+}
+
+.settings-side-tab[data-settings-tab="danger"].active {
+  background: color-mix(in srgb, var(--danger, #e5534b) 14%, var(--bg-surface));
+  border-color: color-mix(in srgb, var(--danger, #e5534b) 45%, var(--border-strong));
+}
+
+.settings-modal-content {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 24px;
+}
+
+@media (max-width: 720px) {
+  dialog.modal.settings-modal {
+    width: calc(100vw - 16px);
+    height: calc(100vh - 20px);
+  }
+
+  .settings-modal-layout {
+    flex-direction: column;
+  }
+
+  .settings-modal-sidebar {
+    width: 100%;
+    flex-direction: row;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding: 8px 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .settings-side-tab {
+    width: auto;
+    white-space: nowrap;
+    padding: 7px 12px;
+  }
+
+  .settings-side-tab.active {
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg-surface));
+  }
+
+  .settings-modal-content {
+    padding: 16px;
+  }
+}
