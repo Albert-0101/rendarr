@@ -117,6 +117,8 @@ async def test_settings_page_renders_tabs_and_new_controls(app_client):
     assert 'id="topbar-settings-btn"' in html
     assert '<span>Settings</span>' not in html
     assert 'id="settings-dialog"' in html
+    assert 'st-advanced-mode' not in html
+    assert 'advanced-only' not in html
     assert "settings-modal-sidebar" in html
     for tab in ("general", "automation", "downloads", "appearance", "danger"):
         assert f'data-settings-tab="{tab}"' in html

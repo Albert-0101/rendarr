@@ -672,27 +672,6 @@ window.Rendarr = (() => {
     video.play().catch(() => {});
   }
 
-  function applyAdvancedMode(enabled) {
-    const on = Boolean(enabled);
-    document.documentElement.dataset.advanced = on ? "true" : "false";
-    try {
-      localStorage.setItem("rendarr-advanced", on ? "true" : "false");
-    } catch {}
-    const chk = document.getElementById("st-advanced-mode");
-    if (chk && chk.checked !== on) {
-      chk.checked = on;
-    }
-    window.dispatchEvent(new CustomEvent("rendarr:advanced-change", { detail: { advanced: on } }));
-  }
-
-  function initAdvancedMode() {
-    let saved = false;
-    try {
-      saved = localStorage.getItem("rendarr-advanced") === "true";
-    } catch {}
-    applyAdvancedMode(saved);
-  }
-
   function applyDensity(density) {
     const val = density === "compact" ? "compact" : "comfortable";
     document.documentElement.dataset.density = val;
@@ -738,7 +717,6 @@ window.Rendarr = (() => {
     initTheme();
     initDensity();
     initLandingRedirect();
-    initAdvancedMode();
     initAllTabGroups();
 
     const toggleBtn = document.getElementById("mobile-menu-btn");
@@ -1384,7 +1362,6 @@ window.Rendarr = (() => {
     applyTheme,
     applyDensity,
     getPlayerPreferences,
-    applyAdvancedMode,
     refreshNavBadges,
     attachPlayerSubtitles,
     bindVideoErrorHandler,

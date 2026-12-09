@@ -44,7 +44,6 @@ async def test_redesigned_ui_shell_and_pages(app_client):
 
     settings_page = await client.get("/settings")
     assert settings_page.status_code == 200
-    assert 'id="st-advanced-mode"' in settings_page.text
     for marker in [
         'id="m-lookup-btn"',
         'id="movie-sort"',

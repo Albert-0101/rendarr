@@ -41,7 +41,7 @@
           </div>
           <span class="field-hint">IMDb &amp; TVMaze work without a key; adding a TMDb key unlocks localized titles, regions, and extra posters.</span>
         </div>
-        <div class="field advanced-only">
+        <div class="field">
           <label for="st-os">OpenSubtitles API Key (Optional Override)</label>
           <div class="input-with-action">
             <input class="input mono" id="st-os" type="password" placeholder="Using built-in key (enter custom key to override)" autocomplete="off">
@@ -256,12 +256,12 @@
             Remove completed downloads from download client after import
           </label>
         </div>
-        <div class="field advanced-only">
+        <div class="field">
           <label for="st-mfmt">Movie Naming Format</label>
           <input class="input mono" id="st-mfmt">
           <span class="field-hint">Tokens: <code>{title}</code>, <code>{year}</code>, <code>{quality}</code> · <span id="st-mfmt-preview"></span></span>
         </div>
-        <div class="field advanced-only">
+        <div class="field">
           <label for="st-sfmt">Series Naming Format</label>
           <input class="input mono" id="st-sfmt">
           <span class="field-hint">Tokens: <code>{series}</code>, <code>{season:02d}</code>, <code>{episode:02d}</code>, <code>{title}</code> · <span id="st-sfmt-preview"></span></span>
@@ -273,19 +273,19 @@
     </div>
 
     <div>
-      <div class="section-head advanced-only" style="margin-top:0">
+      <div class="section-head" style="margin-top:0">
         <h2 class="section-title">Quality Profiles</h2>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-add-qp">+ Add Profile</button>
       </div>
-      <div class="panel advanced-only" id="qp-list" style="margin-bottom:20px">
+      <div class="panel" id="qp-list" style="margin-bottom:20px">
         <div class="panel-pad"><div class="skeleton-row"></div></div>
       </div>
 
-      <div class="section-head advanced-only">
+      <div class="section-head">
         <h2 class="section-title">Subtitle Profiles</h2>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-add-sp">+ Add Subtitle Profile</button>
       </div>
-      <div class="panel advanced-only" id="sp-list" style="margin-bottom:20px">
+      <div class="panel" id="sp-list" style="margin-bottom:20px">
         <div class="panel-pad"><div class="skeleton-row"></div></div>
       </div>
     </div>
@@ -330,12 +330,6 @@
               <option value="/requests">Requests</option>
             </select>
           </div>
-        </div>
-        <div style="margin-top:8px;padding-top:14px;border-top:1px solid var(--border)">
-          <label class="checkbox-row" for="st-advanced-mode">
-            <input type="checkbox" id="st-advanced-mode">
-            <span><strong>Advanced Mode</strong> — Show power-user &amp; technical controls (naming tokens, quality/subtitle profiles, hashes, paths, API docs)</span>
-          </label>
         </div>
         <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <span class="muted" style="font-size:12.5px">Need to update storage folders, release sources, or downloader defaults?</span>
@@ -392,21 +386,21 @@
     <h2 class="section-title">Danger Zone</h2>
   </div>
   <div class="panel danger-zone-list">
-    <div class="danger-zone-row advanced-only">
+    <div class="danger-zone-row">
       <div class="danger-zone-meta">
         <div class="danger-zone-title">Clear Download Queue</div>
         <div class="danger-zone-desc">Cancel and remove all active and queued downloads without touching your library or settings.</div>
       </div>
       <button type="button" class="btn btn-danger btn-sm" id="btn-dz-clear-queue">Clear Queue</button>
     </div>
-    <div class="danger-zone-row advanced-only">
+    <div class="danger-zone-row">
       <div class="danger-zone-meta">
         <div class="danger-zone-title">Clear Activity History</div>
         <div class="danger-zone-desc">Delete the Recent Activity log without affecting library items, queue, or settings.</div>
       </div>
       <button type="button" class="btn btn-danger btn-sm" id="btn-dz-clear-history">Clear History</button>
     </div>
-    <div class="danger-zone-row advanced-only">
+    <div class="danger-zone-row">
       <div class="danger-zone-meta">
         <div class="danger-zone-title">Clear Library Database</div>
         <div class="danger-zone-desc">Remove all tracked Movies, TV Series, Episodes, and Requests. Media files on disk are preserved.</div>
@@ -423,7 +417,7 @@
     <div class="danger-zone-row">
       <div class="danger-zone-meta">
         <div class="danger-zone-title">Reset Browser Preferences</div>
-        <div class="danger-zone-desc">Clear local UI preferences (theme, density, landing page, player preferences, Advanced Mode, and PWA prompt) on this device only.</div>
+        <div class="danger-zone-desc">Clear local UI preferences (theme, density, landing page, player preferences, and PWA prompt) on this device only.</div>
       </div>
       <button type="button" class="btn btn-secondary btn-sm" id="btn-dz-reset-browser">Reset Browser</button>
     </div>
@@ -541,7 +535,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, withBusyButton, confirm, formatBytes, relativeTime, esc, applyTheme, applyAdvancedMode, refreshNavBadges, emptyState, copyText, getMobileAccessInfo, triggerPwaInstall, isStandalonePwa, openOnboardingWizard } = window.Rentarr;
+  const { api, toast, withBusyButton, confirm, formatBytes, relativeTime, esc, applyTheme, refreshNavBadges, emptyState, copyText, getMobileAccessInfo, triggerPwaInstall, isStandalonePwa, openOnboardingWizard } = window.Rentarr;
 
   const settingsDlg = document.getElementById("settings-dialog");
   const openSettingsBtn = document.getElementById("btn-open-settings-modal");
@@ -734,15 +728,6 @@
       } catch {
         // ignore storage errors
       }
-    });
-  }
-
-  const advToggle = document.getElementById("st-advanced-mode");
-  if (advToggle) {
-    advToggle.checked = document.documentElement.dataset.advanced === "true";
-    advToggle.addEventListener("change", () => {
-      applyAdvancedMode(advToggle.checked);
-      toast(advToggle.checked ? "Advanced Mode enabled" : "Advanced Mode disabled");
     });
   }
 
@@ -1080,7 +1065,7 @@
     const btn = e.currentTarget;
     const ok = await confirm({
       title: "Reset Browser Preferences",
-      message: "Clear local UI preferences (theme, default subtitle language, Advanced Mode, and PWA prompt) on this browser? Server data is untouched.",
+      message: "Clear local UI preferences (theme, default subtitle language, density, landing page, player preferences, and PWA prompt) on this browser? Server data is untouched.",
       confirmLabel: "Reset Browser",
       danger: false,
     });
@@ -1094,15 +1079,12 @@
           "rentarr-landing-page",
           "rentarr-player-quality",
           "rentarr-autoplay-next",
-          "rendarr-advanced",
           "rendarr-install-dismissed",
         ].forEach((k) => {
           localStorage.removeItem(k);
         });
         applyTheme("dark");
-        applyAdvancedMode(false);
         if (typeof window.Rentarr.applyDensity === "function") window.Rentarr.applyDensity("comfortable");
-        if (advToggle) advToggle.checked = false;
         if (defaultSubLangEl) defaultSubLangEl.value = "";
         if (densityEl) densityEl.value = "comfortable";
         if (landingEl) landingEl.value = "/";

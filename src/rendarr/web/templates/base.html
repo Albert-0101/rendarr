@@ -20,9 +20,6 @@
         if (allowed.includes(saved)) {
           document.documentElement.dataset.theme = saved;
         }
-        if (localStorage.getItem("rendarr-advanced") === "true") {
-          document.documentElement.dataset.advanced = "true";
-        }
       } catch {}
     })();
   </script>
@@ -104,7 +101,7 @@
         </span>
         <div class="sidebar-footer-links">
           <button type="button" class="inline-link sidebar-install-btn" id="sidebar-install-btn" hidden>Install App</button>
-          <a href="/docs" target="_blank" class="inline-link advanced-only">API Docs</a>
+          <a href="/docs" target="_blank" class="inline-link">API Docs</a>
         </div>
       </div>
     </aside>
