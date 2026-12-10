@@ -49,17 +49,15 @@
     <div class="modal-header">
       <div>
         <h2 class="modal-title">Add Indexer</h2>
-        <div class="modal-sub">Pick a public preset to auto-fill, or configure Torznab / Newznab.</div>
+        <div class="modal-sub">Select a built-in indexer, or choose Custom for Torznab / Newznab.</div>
       </div>
       <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('add-idx-dialog').close()" aria-label="Close">&times;</button>
     </div>
     <div class="modal-body">
-      <div class="form-grid-2">
-        <div class="field">
-          <label for="ix-proto">Protocol / Preset</label>
-          <select class="select" id="ix-proto">
-            <option value="torznab">Torznab</option>
-            <option value="newznab">Newznab</option>
+      <div class="field">
+        <label for="ix-proto">Indexer</label>
+        <select class="select" id="ix-proto">
+          <optgroup label="Built-in Indexers">
             <option value="yts">YTS (Movies)</option>
             <option value="eztv">EZTV (TV Series)</option>
             <option value="apibay">APIBay (Movies &amp; TV)</option>
@@ -67,27 +65,34 @@
             <option value="torrentscsv">Torrents-CSV (Movies &amp; TV)</option>
             <option value="bitsearch">Bitsearch (Movies &amp; TV)</option>
             <option value="subsplease">SubsPlease (1080p Anime)</option>
-          </select>
+          </optgroup>
+          <optgroup label="Custom Endpoint">
+            <option value="torznab">Custom (Torznab)</option>
+            <option value="newznab">Custom (Newznab)</option>
+          </optgroup>
+        </select>
+        <span class="field-hint" id="ix-preset-info"></span>
+      </div>
+      <div id="ix-custom-fields" hidden>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="ix-name">Name</label>
+            <input class="input" id="ix-name" placeholder="1337x (Jackett)">
+          </div>
+          <div class="field">
+            <label for="ix-key">API Key</label>
+            <input class="input" id="ix-key" placeholder="Optional for public trackers">
+          </div>
         </div>
         <div class="field">
-          <label for="ix-name">Name</label>
-          <input class="input" id="ix-name" required placeholder="1337x (Jackett)">
+          <label for="ix-url">Base URL</label>
+          <input class="input mono" id="ix-url" placeholder="http://localhost:9117/api/v2.0/indexers/all/results/torznab">
+          <span class="field-hint" id="ix-proto-hint">Enter your Torznab API endpoint and API key.</span>
         </div>
       </div>
       <div class="field">
-        <label for="ix-url">Base URL</label>
-        <input class="input mono" id="ix-url" required placeholder="http://localhost:9117/api/v2.0/indexers/all/results/torznab">
-        <span class="field-hint" id="ix-proto-hint">Enter your Torznab API endpoint and API key.</span>
-      </div>
-      <div class="form-grid-2">
-        <div class="field">
-          <label for="ix-key">API Key</label>
-          <input class="input" id="ix-key" placeholder="Optional for public trackers">
-        </div>
-        <div class="field">
-          <label for="ix-seeds">Min Seeders</label>
-          <input class="input" id="ix-seeds" type="number" value="1" min="0">
-        </div>
+        <label for="ix-seeds">Min Seeders</label>
+        <input class="input" id="ix-seeds" type="number" value="1" min="0">
       </div>
       <div class="form-grid-2">
         <label class="checkbox-row"><input type="checkbox" id="ix-rss" checked> Enable RSS Sync</label>
@@ -250,26 +255,57 @@
   }
 
   const protoEl = document.getElementById("ix-proto");
-  protoEl.addEventListener("change", () => {
-    const preset = PRESETS[protoEl.value];
+  const customFieldsEl = document.getElementById("ix-custom-fields");
+  const presetInfoEl = document.getElementById("ix-preset-info");
+
+  function syncIndexerFormMode() {
+    const proto = protoEl.value;
+    const preset = PRESETS[proto];
     const nameEl = document.getElementById("ix-name");
     const urlEl = document.getElementById("ix-url");
+    const keyEl = document.getElementById("ix-key");
     const hintEl = document.getElementById("ix-proto-hint");
+    const isEditing = editingIndexerId !== null;
+
     if (preset) {
-      nameEl.value = preset.name;
-      urlEl.value = preset.url;
-      hintEl.textContent = preset.hint;
+      if (!isEditing) {
+        nameEl.value = preset.name;
+        urlEl.value = preset.url;
+        keyEl.value = "";
+      }
+      const alreadyAdded = !isEditing && allIndexers.some(i => i.name === preset.name || i.protocol === proto);
+      presetInfoEl.textContent = alreadyAdded
+        ? `${preset.hint} (Already configured)`
+        : preset.hint;
+      presetInfoEl.hidden = false;
+      customFieldsEl.hidden = !isEditing;
+      nameEl.required = isEditing;
+      urlEl.required = isEditing;
     } else {
-      if (Object.values(PRESETS).some(p => p.name === nameEl.value)) nameEl.value = "";
-      if (Object.values(PRESETS).some(p => p.url === urlEl.value)) urlEl.value = "";
+      if (!isEditing) {
+        if (Object.values(PRESETS).some(p => p.name === nameEl.value)) nameEl.value = "";
+        if (Object.values(PRESETS).some(p => p.url === urlEl.value)) urlEl.value = "";
+      }
+      presetInfoEl.textContent = "";
+      presetInfoEl.hidden = true;
+      customFieldsEl.hidden = false;
+      nameEl.required = true;
+      urlEl.required = true;
       hintEl.textContent = "Enter your Torznab/Newznab endpoint and API key.";
     }
-  });
+  }
+
+  protoEl.addEventListener("change", syncIndexerFormMode);
 
   document.getElementById("btn-open-add-idx").addEventListener("click", () => {
     editingIndexerId = null;
     document.getElementById("add-idx-form").reset();
+    const configuredProtos = new Set(allIndexers.map(i => i.protocol));
+    const nextPreset = Object.keys(PRESETS).find(k => !configuredProtos.has(k)) || "yts";
+    protoEl.value = nextPreset;
     document.querySelector("#add-idx-dialog .modal-title").textContent = "Add Indexer";
+    document.getElementById("ix-save-btn").textContent = "Add Indexer";
+    syncIndexerFormMode();
     document.getElementById("add-idx-dialog").showModal();
   });
 
@@ -343,6 +379,7 @@
       if (!ix) return;
       editingIndexerId = ix.id;
       document.querySelector("#add-idx-dialog .modal-title").textContent = `Edit Indexer`;
+      document.getElementById("ix-save-btn").textContent = "Save Indexer";
       document.getElementById("ix-proto").value = ix.protocol || "torznab";
       document.getElementById("ix-name").value = ix.name || "";
       document.getElementById("ix-url").value = ix.base_url || "";
@@ -350,6 +387,7 @@
       document.getElementById("ix-seeds").value = ix.min_seeders ?? 1;
       document.getElementById("ix-rss").checked = Boolean(ix.enable_rss);
       document.getElementById("ix-search").checked = Boolean(ix.enable_search);
+      syncIndexerFormMode();
       document.getElementById("add-idx-dialog").showModal();
       return;
     }

@@ -474,4 +474,23 @@ async def test_ui_hardening_semantics_and_edge_cases(app_client):
     assert "season-actions" in detail_resp.text
 
 
+@pytest.mark.asyncio
+async def test_indexers_page_uses_indexer_selector_for_adding(app_client):
+    _, client, _ = app_client
+
+    resp = await client.get("/indexers")
+    assert resp.status_code == 200
+    html = resp.text
+    for marker in [
+        'id="ix-proto"',
+        '<optgroup label="Built-in Indexers">',
+        '<optgroup label="Custom Endpoint">',
+        'id="ix-custom-fields" hidden',
+        'id="ix-preset-info"',
+        "syncIndexerFormMode",
+    ]:
+        assert marker in html
+
+
+
 
