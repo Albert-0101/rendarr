@@ -49,29 +49,16 @@
     <div class="modal-header">
       <div>
         <h2 class="modal-title">Add Indexer</h2>
-        <div class="modal-sub">Select a built-in indexer, or choose Custom for Torznab / Newznab.</div>
+        <div class="modal-sub">Search and select an indexer to add, or choose Custom for Torznab / Newznab.</div>
       </div>
       <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('add-idx-dialog').close()" aria-label="Close">&times;</button>
     </div>
     <div class="modal-body">
-      <div class="field">
-        <label for="ix-proto">Indexer</label>
-        <select class="select" id="ix-proto">
-          <optgroup label="Built-in Indexers">
-            <option value="yts">YTS (Movies)</option>
-            <option value="eztv">EZTV (TV Series)</option>
-            <option value="apibay">APIBay (Movies &amp; TV)</option>
-            <option value="knaben">Knaben (Movies &amp; TV)</option>
-            <option value="torrentscsv">Torrents-CSV (Movies &amp; TV)</option>
-            <option value="bitsearch">Bitsearch (Movies &amp; TV)</option>
-            <option value="subsplease">SubsPlease (1080p Anime)</option>
-          </optgroup>
-          <optgroup label="Custom Endpoint">
-            <option value="torznab">Custom (Torznab)</option>
-            <option value="newznab">Custom (Newznab)</option>
-          </optgroup>
-        </select>
-        <span class="field-hint" id="ix-preset-info"></span>
+      <input type="hidden" id="ix-proto" value="yts">
+      <div class="field" id="ix-selector-section">
+        <label for="ix-catalog-search">Search Indexers</label>
+        <input class="input" id="ix-catalog-search" type="search" placeholder="Search indexers (e.g. YTS, EZTV, Knaben, Anime, Torznab)..." autocomplete="off">
+        <div class="ix-catalog-list" id="ix-catalog-list" role="listbox" aria-label="Available indexers"></div>
       </div>
       <div id="ix-custom-fields" hidden>
         <div class="form-grid-2">
@@ -116,15 +103,18 @@
   let lastSearchType = "search";
   let editingIndexerId = null;
 
-  const PRESETS = {
-    yts: { name: "YTS (Movies)", url: "https://yts.bz/api/v2", hint: "Public movie tracker — no API key required." },
-    eztv: { name: "EZTV (TV Series)", url: "https://eztvx.to/api", hint: "Public TV tracker — no API key required." },
-    apibay: { name: "APIBay (Movies & TV)", url: "https://apibay.org", hint: "Public tracker — no API key required." },
-    knaben: { name: "Knaben (Movies & TV)", url: "https://api.knaben.org/v1", hint: "Public multi-tracker JSON API — no API key required." },
-    torrentscsv: { name: "Torrents-CSV (Movies & TV)", url: "https://torrents-csv.com/service/search", hint: "Public torrent search API — no API key required." },
-    bitsearch: { name: "Bitsearch (Movies & TV)", url: "https://bitsearch.to/api/v1", hint: "Public tracker — no API key required." },
-    subsplease: { name: "SubsPlease (1080p Anime)", url: "https://subsplease.org/rss/?r=1080", hint: "Public anime RSS feed — no API key required." },
-  };
+  const INDEXER_CATALOG = [
+    { proto: "yts", name: "YTS (Movies)", url: "https://yts.bz/api/v2", category: "Movies", kind: "Public", hint: "Public movie tracker — no API key required." },
+    { proto: "eztv", name: "EZTV (TV Series)", url: "https://eztvx.to/api", category: "TV Series", kind: "Public", hint: "Public TV tracker — no API key required." },
+    { proto: "apibay", name: "APIBay (Movies & TV)", url: "https://apibay.org", category: "Movies & TV", kind: "Public", hint: "Public tracker — no API key required." },
+    { proto: "knaben", name: "Knaben (Movies & TV)", url: "https://api.knaben.org/v1", category: "Movies & TV", kind: "Public", hint: "Public multi-tracker JSON API — no API key required." },
+    { proto: "torrentscsv", name: "Torrents-CSV (Movies & TV)", url: "https://torrents-csv.com/service/search", category: "Movies & TV", kind: "Public", hint: "Public torrent search API — no API key required." },
+    { proto: "bitsearch", name: "Bitsearch (Movies & TV)", url: "https://bitsearch.to/api/v1", category: "Movies & TV", kind: "Public", hint: "Public tracker — no API key required." },
+    { proto: "subsplease", name: "SubsPlease (1080p Anime)", url: "https://subsplease.org/rss/?r=1080", category: "Anime", kind: "Public", hint: "Public anime RSS feed — no API key required." },
+    { proto: "torznab", name: "Custom (Torznab)", url: "", category: "Custom", kind: "Torznab", hint: "Enter your Torznab endpoint and API key (e.g. Jackett or Prowlarr)." },
+    { proto: "newznab", name: "Custom (Newznab)", url: "", category: "Custom", kind: "Newznab", hint: "Enter your Newznab endpoint and API key." },
+  ];
+  const PRESETS = Object.fromEntries(INDEXER_CATALOG.filter(x => x.url).map(x => [x.proto, x]));
 
   function renderMetrics() {
     const enabledCount = allIndexers.filter(i => i.enabled).length;
@@ -255,8 +245,41 @@
   }
 
   const protoEl = document.getElementById("ix-proto");
+  const selectorSectionEl = document.getElementById("ix-selector-section");
+  const catalogSearchEl = document.getElementById("ix-catalog-search");
+  const catalogListEl = document.getElementById("ix-catalog-list");
   const customFieldsEl = document.getElementById("ix-custom-fields");
-  const presetInfoEl = document.getElementById("ix-preset-info");
+
+  function renderCatalogList() {
+    const query = (catalogSearchEl.value || "").trim().toLowerCase();
+    const selectedProto = protoEl.value;
+    const matches = INDEXER_CATALOG.filter(item => {
+      if (!query) return true;
+      return `${item.name} ${item.proto} ${item.category} ${item.kind} ${item.hint}`.toLowerCase().includes(query);
+    });
+
+    if (!matches.length) {
+      catalogListEl.innerHTML = `<div class="ix-catalog-empty">No matching indexers. Clear search or choose Custom (Torznab).</div>`;
+      return;
+    }
+
+    catalogListEl.innerHTML = matches.map(item => {
+      const isSelected = item.proto === selectedProto;
+      const alreadyAdded = Boolean(item.url) && allIndexers.some(i => i.name === item.name || i.protocol === item.proto);
+      return `
+        <button type="button" class="ix-catalog-item${isSelected ? " active" : ""}" data-select-proto="${esc(item.proto)}" role="option" aria-selected="${isSelected}">
+          <div class="ix-catalog-main">
+            <div class="ix-catalog-title">${esc(item.name)}</div>
+            <div class="ix-catalog-desc">${esc(item.hint)}</div>
+          </div>
+          <div class="ix-catalog-meta">
+            ${alreadyAdded ? '<span class="badge badge-ok">Added</span>' : ""}
+            <span class="badge badge-neutral">${esc(item.kind)}</span>
+          </div>
+        </button>
+      `;
+    }).join("");
+  }
 
   function syncIndexerFormMode() {
     const proto = protoEl.value;
@@ -267,17 +290,15 @@
     const hintEl = document.getElementById("ix-proto-hint");
     const isEditing = editingIndexerId !== null;
 
+    selectorSectionEl.hidden = isEditing;
+    if (!isEditing) renderCatalogList();
+
     if (preset) {
       if (!isEditing) {
         nameEl.value = preset.name;
         urlEl.value = preset.url;
         keyEl.value = "";
       }
-      const alreadyAdded = !isEditing && allIndexers.some(i => i.name === preset.name || i.protocol === proto);
-      presetInfoEl.textContent = alreadyAdded
-        ? `${preset.hint} (Already configured)`
-        : preset.hint;
-      presetInfoEl.hidden = false;
       customFieldsEl.hidden = !isEditing;
       nameEl.required = isEditing;
       urlEl.required = isEditing;
@@ -286,8 +307,6 @@
         if (Object.values(PRESETS).some(p => p.name === nameEl.value)) nameEl.value = "";
         if (Object.values(PRESETS).some(p => p.url === urlEl.value)) urlEl.value = "";
       }
-      presetInfoEl.textContent = "";
-      presetInfoEl.hidden = true;
       customFieldsEl.hidden = false;
       nameEl.required = true;
       urlEl.required = true;
@@ -295,11 +314,19 @@
     }
   }
 
-  protoEl.addEventListener("change", syncIndexerFormMode);
+  catalogSearchEl.addEventListener("input", renderCatalogList);
+
+  catalogListEl.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-select-proto]");
+    if (!btn) return;
+    protoEl.value = btn.dataset.selectProto;
+    syncIndexerFormMode();
+  });
 
   document.getElementById("btn-open-add-idx").addEventListener("click", () => {
     editingIndexerId = null;
     document.getElementById("add-idx-form").reset();
+    catalogSearchEl.value = "";
     const configuredProtos = new Set(allIndexers.map(i => i.protocol));
     const nextPreset = Object.keys(PRESETS).find(k => !configuredProtos.has(k)) || "yts";
     protoEl.value = nextPreset;
@@ -307,6 +334,7 @@
     document.getElementById("ix-save-btn").textContent = "Add Indexer";
     syncIndexerFormMode();
     document.getElementById("add-idx-dialog").showModal();
+    catalogSearchEl.focus();
   });
 
   document.getElementById("add-idx-form").addEventListener("submit", async (e) => {

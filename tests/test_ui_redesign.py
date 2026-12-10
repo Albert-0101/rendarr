@@ -483,10 +483,11 @@ async def test_indexers_page_uses_indexer_selector_for_adding(app_client):
     html = resp.text
     for marker in [
         'id="ix-proto"',
-        '<optgroup label="Built-in Indexers">',
-        '<optgroup label="Custom Endpoint">',
+        'id="ix-selector-section"',
+        'id="ix-catalog-search"',
+        'id="ix-catalog-list"',
         'id="ix-custom-fields" hidden',
-        'id="ix-preset-info"',
+        "renderCatalogList",
         "syncIndexerFormMode",
     ]:
         assert marker in html
