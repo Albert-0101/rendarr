@@ -485,8 +485,13 @@ async def test_indexers_page_uses_indexer_selector_for_adding(app_client):
         'id="ix-proto"',
         'id="ix-selector-section"',
         'id="ix-catalog-search"',
+        'id="ix-filter-pills"',
         'id="ix-catalog-list"',
         'id="ix-custom-fields" hidden',
+        "NZBgeek",
+        "TorrentLeech",
+        "1337x",
+        "Prowlarr",
         "renderCatalogList",
         "syncIndexerFormMode",
     ]:

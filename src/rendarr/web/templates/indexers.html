@@ -44,20 +44,29 @@
   </div>
 </div>
 
-<dialog class="modal" id="add-idx-dialog">
+<dialog class="modal modal-wide" id="add-idx-dialog">
   <form id="add-idx-form">
     <div class="modal-header">
       <div>
         <h2 class="modal-title">Add Indexer</h2>
-        <div class="modal-sub">Search and select an indexer to add, or choose Custom for Torznab / Newznab.</div>
+        <div class="modal-sub">Search and select an indexer from the list, just like Prowlarr.</div>
       </div>
       <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('add-idx-dialog').close()" aria-label="Close">&times;</button>
     </div>
     <div class="modal-body">
       <input type="hidden" id="ix-proto" value="yts">
       <div class="field" id="ix-selector-section">
-        <label for="ix-catalog-search">Search Indexers</label>
-        <input class="input" id="ix-catalog-search" type="search" placeholder="Search indexers (e.g. YTS, EZTV, Knaben, Anime, Torznab)..." autocomplete="off">
+        <label for="ix-catalog-search">Indexer Search</label>
+        <div class="ix-catalog-toolbar">
+          <input class="input" id="ix-catalog-search" type="search" placeholder="Search indexers (e.g. YTS, 1337x, Nyaa, NZBgeek, TorrentLeech, Jackett)..." autocomplete="off">
+          <div class="ix-filter-pills" id="ix-filter-pills" role="tablist" aria-label="Filter indexers">
+            <button type="button" class="ix-filter-pill active" data-ix-filter="all">All</button>
+            <button type="button" class="ix-filter-pill" data-ix-filter="Public">Public</button>
+            <button type="button" class="ix-filter-pill" data-ix-filter="Private">Private</button>
+            <button type="button" class="ix-filter-pill" data-ix-filter="Torrent">Torrent</button>
+            <button type="button" class="ix-filter-pill" data-ix-filter="Usenet">Usenet</button>
+          </div>
+        </div>
         <div class="ix-catalog-list" id="ix-catalog-list" role="listbox" aria-label="Available indexers"></div>
       </div>
       <div id="ix-custom-fields" hidden>
@@ -103,18 +112,65 @@
   let lastSearchType = "search";
   let editingIndexerId = null;
 
+  let selectedCatalogId = "yts";
+  let activeCatalogFilter = "all";
+
   const INDEXER_CATALOG = [
-    { proto: "yts", name: "YTS (Movies)", url: "https://yts.bz/api/v2", category: "Movies", kind: "Public", hint: "Public movie tracker — no API key required." },
-    { proto: "eztv", name: "EZTV (TV Series)", url: "https://eztvx.to/api", category: "TV Series", kind: "Public", hint: "Public TV tracker — no API key required." },
-    { proto: "apibay", name: "APIBay (Movies & TV)", url: "https://apibay.org", category: "Movies & TV", kind: "Public", hint: "Public tracker — no API key required." },
-    { proto: "knaben", name: "Knaben (Movies & TV)", url: "https://api.knaben.org/v1", category: "Movies & TV", kind: "Public", hint: "Public multi-tracker JSON API — no API key required." },
-    { proto: "torrentscsv", name: "Torrents-CSV (Movies & TV)", url: "https://torrents-csv.com/service/search", category: "Movies & TV", kind: "Public", hint: "Public torrent search API — no API key required." },
-    { proto: "bitsearch", name: "Bitsearch (Movies & TV)", url: "https://bitsearch.to/api/v1", category: "Movies & TV", kind: "Public", hint: "Public tracker — no API key required." },
-    { proto: "subsplease", name: "SubsPlease (1080p Anime)", url: "https://subsplease.org/rss/?r=1080", category: "Anime", kind: "Public", hint: "Public anime RSS feed — no API key required." },
-    { proto: "torznab", name: "Custom (Torznab)", url: "", category: "Custom", kind: "Torznab", hint: "Enter your Torznab endpoint and API key (e.g. Jackett or Prowlarr)." },
-    { proto: "newznab", name: "Custom (Newznab)", url: "", category: "Custom", kind: "Newznab", hint: "Enter your Newznab endpoint and API key." },
+    // Built-in Public Torrent Indexers (no API key required)
+    { id: "yts", proto: "yts", name: "YTS (Movies)", url: "https://yts.bz/api/v2", transport: "Torrent", privacy: "Public", category: "Movies", needsKey: false, hint: "Public movie tracker — ready to use, no API key required." },
+    { id: "eztv", proto: "eztv", name: "EZTV (TV Series)", url: "https://eztvx.to/api", transport: "Torrent", privacy: "Public", category: "TV Series", needsKey: false, hint: "Public TV tracker — ready to use, no API key required." },
+    { id: "apibay", proto: "apibay", name: "APIBay (The Pirate Bay)", url: "https://apibay.org", transport: "Torrent", privacy: "Public", category: "Movies / TV", needsKey: false, hint: "Public tracker — ready to use, no API key required." },
+    { id: "knaben", proto: "knaben", name: "Knaben", url: "https://api.knaben.org/v1", transport: "Torrent", privacy: "Public", category: "Movies / TV / Anime", needsKey: false, hint: "Public multi-tracker JSON API — no API key required." },
+    { id: "torrentscsv", proto: "torrentscsv", name: "Torrents-CSV", url: "https://torrents-csv.com/service/search", transport: "Torrent", privacy: "Public", category: "Movies / TV", needsKey: false, hint: "Public torrent search API — no API key required." },
+    { id: "bitsearch", proto: "bitsearch", name: "Bitsearch", url: "https://bitsearch.to/api/v1", transport: "Torrent", privacy: "Public", category: "Movies / TV", needsKey: false, hint: "Public tracker — no API key required." },
+    { id: "subsplease", proto: "subsplease", name: "SubsPlease (1080p Anime)", url: "https://subsplease.org/rss/?r=1080", transport: "Torrent", privacy: "Public", category: "Anime", needsKey: false, hint: "Public anime RSS feed — no API key required." },
+    { id: "1337x", proto: "1337x", name: "1337x", url: "https://1337x.to", transport: "Torrent", privacy: "Public", category: "Movies / TV / General", needsKey: false, hint: "Public torrent site — direct HTML parser, no API key required." },
+    { id: "nyaa", proto: "nyaa", name: "Nyaa.si", url: "https://nyaa.si/?page=rss", transport: "Torrent", privacy: "Public", category: "Anime", needsKey: false, hint: "Public anime torrent RSS feed — no API key required." },
+    { id: "animetosho", proto: "animetosho", name: "AnimeTosho", url: "https://feed.animetosho.org/json", transport: "Torrent", privacy: "Public", category: "Anime", needsKey: false, hint: "Public anime JSON feed — no API key required." },
+    { id: "solidtorrents", proto: "solidtorrents", name: "SolidTorrents", url: "https://solidtorrents.to/api/v1", transport: "Torrent", privacy: "Public", category: "Movies / TV / General", needsKey: false, hint: "Public torrent search API — no API key required." },
+    { id: "archive", proto: "archive", name: "Internet Archive", url: "https://archive.org/advancedsearch.php", transport: "Torrent", privacy: "Public", category: "Movies / Archive", needsKey: false, hint: "Public domain media archive — no API key required." },
+
+    // Usenet Indexers (Newznab)
+    { id: "nzbgeek", proto: "newznab", name: "NZBgeek", url: "https://api.nzbgeek.info", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your NZBgeek API key." },
+    { id: "nzbplanet", proto: "newznab", name: "NZBPlanet", url: "https://api.nzbplanet.net", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your NZBPlanet API key." },
+    { id: "drunkenslug", proto: "newznab", name: "DrunkenSlug", url: "https://drunkenslug.com", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your DrunkenSlug API key." },
+    { id: "nzbfinder", proto: "newznab", name: "NZBFinder", url: "https://nzbfinder.ws", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your NZBFinder API key." },
+    { id: "nzbsu", proto: "newznab", name: "NZB.su", url: "https://api.nzb.su", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your NZB.su API key." },
+    { id: "dognzb", proto: "newznab", name: "DogNZB", url: "https://api.dognzb.cr", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your DogNZB API key." },
+    { id: "abnzb", proto: "newznab", name: "abNZB", url: "https://www.abnzb.com", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your abNZB API key." },
+    { id: "althub", proto: "newznab", name: "altHUB", url: "https://api.althub.co.za", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your altHUB API key." },
+    { id: "tabularasa", proto: "newznab", name: "Tabula Rasa", url: "https://www.tabula-rasa.pw", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your Tabula Rasa API key." },
+    { id: "scenenzbs", proto: "newznab", name: "SceneNZBs", url: "https://scenenzbs.com", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your SceneNZBs API key." },
+    { id: "ninjacentral", proto: "newznab", name: "NinjaCentral", url: "https://ninjacentral.co.za", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your NinjaCentral API key." },
+    { id: "omgwtfnzbs", proto: "newznab", name: "omgwtfnzbs", url: "https://api.omgwtfnzbs.org", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your omgwtfnzbs API key." },
+
+    // Torznab Aggregators & Trackers (via Prowlarr / Jackett)
+    { id: "prowlarr-all", proto: "torznab", name: "Prowlarr (All Indexers)", url: "http://localhost:9696/1/api", transport: "Torrent", privacy: "Public", category: "Aggregator", needsKey: true, hint: "Prowlarr Torznab endpoint — enter your Prowlarr API key." },
+    { id: "jackett-all", proto: "torznab", name: "Jackett (All Indexers)", url: "http://localhost:9117/api/v2.0/indexers/all/results/torznab", transport: "Torrent", privacy: "Public", category: "Aggregator", needsKey: true, hint: "Jackett Torznab endpoint — enter your Jackett API key." },
+    { id: "torrentgalaxy", proto: "torznab", name: "TorrentGalaxy (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/torrentgalaxy/results/torznab", transport: "Torrent", privacy: "Public", category: "Movies / TV", needsKey: true, hint: "Via Jackett Torznab — enter your Jackett API key." },
+    { id: "rutracker", proto: "torznab", name: "RuTracker (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/rutracker/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV / Music", needsKey: true, hint: "Semi-private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "torrentleech", proto: "torznab", name: "TorrentLeech (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/torrentleech/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "iptorrents", proto: "torznab", name: "IPTorrents (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/iptorrents/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "blutopia", proto: "torznab", name: "Blutopia (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/blutopia/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private HD tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "beyondhd", proto: "torznab", name: "BeyondHD (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/beyondhd/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private HD tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "hdbits", proto: "torznab", name: "HDBits (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/hdbits/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private HD tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "ptp", proto: "torznab", name: "PassThePopcorn (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/passthepopcorn/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies", needsKey: true, hint: "Private movie tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "btn", proto: "torznab", name: "BroadcastTheNet (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/broadcasthenet/results/torznab", transport: "Torrent", privacy: "Private", category: "TV", needsKey: true, hint: "Private TV tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "filelist", proto: "torznab", name: "FileList (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/filelist/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "privatehd", proto: "torznab", name: "PrivateHD (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/privatehd/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private HD tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "avistaz", proto: "torznab", name: "AvistaZ (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/avistaz/results/torznab", transport: "Torrent", privacy: "Private", category: "Asian Movies / TV", needsKey: true, hint: "Private Asian tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "cinemaz", proto: "torznab", name: "CinemaZ (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/cinemaz/results/torznab", transport: "Torrent", privacy: "Private", category: "World Cinema", needsKey: true, hint: "Private cinema tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "aither", proto: "torznab", name: "Aither (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/aither/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "hdtorrents", proto: "torznab", name: "HD-Torrents (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/hdtorrents/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private HD tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "alpharatio", proto: "torznab", name: "AlphaRatio (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/alpharatio/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "milkie", proto: "torznab", name: "Milkie (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/milkie/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "mam", proto: "torznab", name: "MyAnonamouse (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/myanonamouse/results/torznab", transport: "Torrent", privacy: "Private", category: "Books / Audio", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+
+    // Generic Custom Endpoints
+    { id: "custom-torznab", proto: "torznab", name: "Custom (Torznab)", url: "", transport: "Torrent", privacy: "Private", category: "Custom", needsKey: true, hint: "Enter a custom Torznab endpoint and API key." },
+    { id: "custom-newznab", proto: "newznab", name: "Custom (Newznab)", url: "", transport: "Usenet", privacy: "Private", category: "Custom", needsKey: true, hint: "Enter a custom Newznab endpoint and API key." },
   ];
-  const PRESETS = Object.fromEntries(INDEXER_CATALOG.filter(x => x.url).map(x => [x.proto, x]));
+  const CATALOG_BY_ID = Object.fromEntries(INDEXER_CATALOG.map(x => [x.id, x]));
 
   function renderMetrics() {
     const enabledCount = allIndexers.filter(i => i.enabled).length;
@@ -248,33 +304,37 @@
   const selectorSectionEl = document.getElementById("ix-selector-section");
   const catalogSearchEl = document.getElementById("ix-catalog-search");
   const catalogListEl = document.getElementById("ix-catalog-list");
+  const filterPillsEl = document.getElementById("ix-filter-pills");
   const customFieldsEl = document.getElementById("ix-custom-fields");
 
   function renderCatalogList() {
     const query = (catalogSearchEl.value || "").trim().toLowerCase();
-    const selectedProto = protoEl.value;
     const matches = INDEXER_CATALOG.filter(item => {
+      if (activeCatalogFilter !== "all") {
+        if (item.privacy !== activeCatalogFilter && item.transport !== activeCatalogFilter) return false;
+      }
       if (!query) return true;
-      return `${item.name} ${item.proto} ${item.category} ${item.kind} ${item.hint}`.toLowerCase().includes(query);
+      return `${item.name} ${item.proto} ${item.category} ${item.transport} ${item.privacy} ${item.hint}`.toLowerCase().includes(query);
     });
 
     if (!matches.length) {
-      catalogListEl.innerHTML = `<div class="ix-catalog-empty">No matching indexers. Clear search or choose Custom (Torznab).</div>`;
+      catalogListEl.innerHTML = `<div class="ix-catalog-empty">No matching indexers. Try another search or choose Custom (Torznab).</div>`;
       return;
     }
 
     catalogListEl.innerHTML = matches.map(item => {
-      const isSelected = item.proto === selectedProto;
-      const alreadyAdded = Boolean(item.url) && allIndexers.some(i => i.name === item.name || i.protocol === item.proto);
+      const isSelected = item.id === selectedCatalogId;
+      const alreadyAdded = Boolean(item.url) && allIndexers.some(i => i.name === item.name || i.base_url === item.url);
       return `
-        <button type="button" class="ix-catalog-item${isSelected ? " active" : ""}" data-select-proto="${esc(item.proto)}" role="option" aria-selected="${isSelected}">
+        <button type="button" class="ix-catalog-item${isSelected ? " active" : ""}" data-select-catalog="${esc(item.id)}" role="option" aria-selected="${isSelected}">
           <div class="ix-catalog-main">
             <div class="ix-catalog-title">${esc(item.name)}</div>
-            <div class="ix-catalog-desc">${esc(item.hint)}</div>
+            <div class="ix-catalog-desc">${esc(item.category)} &middot; ${esc(item.hint)}</div>
           </div>
           <div class="ix-catalog-meta">
             ${alreadyAdded ? '<span class="badge badge-ok">Added</span>' : ""}
-            <span class="badge badge-neutral">${esc(item.kind)}</span>
+            <span class="badge badge-neutral">${esc(item.transport)}</span>
+            <span class="badge badge-neutral">${esc(item.privacy)}</span>
           </div>
         </button>
       `;
@@ -282,8 +342,7 @@
   }
 
   function syncIndexerFormMode() {
-    const proto = protoEl.value;
-    const preset = PRESETS[proto];
+    const item = CATALOG_BY_ID[selectedCatalogId];
     const nameEl = document.getElementById("ix-name");
     const urlEl = document.getElementById("ix-url");
     const keyEl = document.getElementById("ix-key");
@@ -293,33 +352,43 @@
     selectorSectionEl.hidden = isEditing;
     if (!isEditing) renderCatalogList();
 
-    if (preset) {
-      if (!isEditing) {
-        nameEl.value = preset.name;
-        urlEl.value = preset.url;
-        keyEl.value = "";
-      }
-      customFieldsEl.hidden = !isEditing;
-      nameEl.required = isEditing;
-      urlEl.required = isEditing;
-    } else {
-      if (!isEditing) {
-        if (Object.values(PRESETS).some(p => p.name === nameEl.value)) nameEl.value = "";
-        if (Object.values(PRESETS).some(p => p.url === urlEl.value)) urlEl.value = "";
-      }
+    if (isEditing) {
       customFieldsEl.hidden = false;
       nameEl.required = true;
       urlEl.required = true;
-      hintEl.textContent = "Enter your Torznab/Newznab endpoint and API key.";
+      hintEl.textContent = "Edit indexer endpoint and credentials.";
+      return;
+    }
+
+    if (item) {
+      protoEl.value = item.proto;
+      nameEl.value = item.url ? item.name : "";
+      urlEl.value = item.url || "";
+      keyEl.value = "";
+      const showFields = item.needsKey || !item.url;
+      customFieldsEl.hidden = !showFields;
+      nameEl.required = showFields;
+      urlEl.required = showFields;
+      hintEl.textContent = item.hint;
     }
   }
 
   catalogSearchEl.addEventListener("input", renderCatalogList);
 
+  filterPillsEl.addEventListener("click", (e) => {
+    const pill = e.target.closest("[data-ix-filter]");
+    if (!pill) return;
+    activeCatalogFilter = pill.dataset.ixFilter;
+    filterPillsEl.querySelectorAll(".ix-filter-pill").forEach(btn => {
+      btn.classList.toggle("active", btn === pill);
+    });
+    renderCatalogList();
+  });
+
   catalogListEl.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-select-proto]");
+    const btn = e.target.closest("[data-select-catalog]");
     if (!btn) return;
-    protoEl.value = btn.dataset.selectProto;
+    selectedCatalogId = btn.dataset.selectCatalog;
     syncIndexerFormMode();
   });
 
@@ -327,9 +396,15 @@
     editingIndexerId = null;
     document.getElementById("add-idx-form").reset();
     catalogSearchEl.value = "";
-    const configuredProtos = new Set(allIndexers.map(i => i.protocol));
-    const nextPreset = Object.keys(PRESETS).find(k => !configuredProtos.has(k)) || "yts";
-    protoEl.value = nextPreset;
+    activeCatalogFilter = "all";
+    filterPillsEl.querySelectorAll(".ix-filter-pill").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.ixFilter === "all");
+    });
+    const configuredNames = new Set(allIndexers.map(i => i.name));
+    const configuredUrls = new Set(allIndexers.map(i => i.base_url));
+    const nextItem = INDEXER_CATALOG.find(x => x.url && !configuredNames.has(x.name) && !configuredUrls.has(x.url)) || INDEXER_CATALOG[0];
+    selectedCatalogId = nextItem.id;
+    protoEl.value = nextItem.proto;
     document.querySelector("#add-idx-dialog .modal-title").textContent = "Add Indexer";
     document.getElementById("ix-save-btn").textContent = "Add Indexer";
     syncIndexerFormMode();

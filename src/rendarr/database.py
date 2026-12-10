@@ -56,17 +56,6 @@ class DatabaseManager:
                     "WHERE protocol = 'eztv' AND base_url LIKE 'https://eztv.re/%'"
                 )
             )
-            await conn.execute(
-                text(
-                    "DELETE FROM indexers WHERE base_url IN ("
-                    "'https://1337x.to', "
-                    "'https://nyaa.si/?page=rss', "
-                    "'https://feed.animetosho.org/json', "
-                    "'https://solidtorrents.to/api/v1', "
-                    "'https://archive.org/advancedsearch.php'"
-                    ")"
-                )
-            )
 
         async with self.session_factory() as session:
             await _seed_defaults(session, data_dir)
