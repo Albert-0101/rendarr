@@ -195,11 +195,11 @@
       }
     }
     const actionBtns = st.actions
-      ? `${st.actions}${streamBtn}`
+      ? `${streamBtn}${st.actions}`
       : `
+      ${streamBtn}
       <button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>
       <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add to Library</button>
-      ${streamBtn}
     `;
     const metaFacts = [
       item.media_type === "movie" ? "Movie" : "TV Series",
@@ -293,7 +293,9 @@
     const st = itemStatusHtml(item);
     const actions = st.actions || `
       <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add</button>
-      <button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>
+      ${item.media_type === "movie"
+        ? `<button type="button" class="btn btn-live btn-sm" data-stream-idx="${idx}">Live Stream</button>`
+        : `<button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>`}
     `;
     const metaLine = `${item.year ? item.year : ""}${item.year ? " · " : ""}${item.media_type === "movie" ? "Movie" : "TV Series"}`;
     return `
