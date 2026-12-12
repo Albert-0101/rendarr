@@ -2204,6 +2204,19 @@ dialog.modal::backdrop {
   background: #000;
 }
 
+.jf-player-shell iframe {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 68vh;
+  border: 0;
+  display: block;
+  background: #000;
+}
+
+.jf-player-shell [hidden] {
+  display: none;
+}
+
 /* Season Accordions & Timeline */
 .season-block {
   background: var(--bg-surface);

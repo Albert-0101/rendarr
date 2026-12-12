@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rendarr"
-version = "0.1.18"
+version = "0.1.19"
 description = "Unified Python media automation and streaming stack for movies, TV shows, indexers, subtitles, and requests."
 readme = "README.md"
 requires-python = ">=3.11"

@@ -36,7 +36,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, withBusyButton, esc, starIcon, emptyState, refreshNavBadges } = window.Rentarr;
+  const { api, toast, withBusyButton, esc, starIcon, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
   let currentItems = [];
   let requestSeq = 0;
   let searchDebounce = null;
@@ -154,6 +154,17 @@
     grid.innerHTML = items.map((item, idx) => renderCardHtml(item, idx)).join("");
   }
 
+  function buildMovieEmbedSources(item) {
+    const id = item?.imdb_id || (item?.tmdb_id ? String(item.tmdb_id) : "");
+    if (!id) return [];
+    const enc = encodeURIComponent(id);
+    return [
+      { label: "VidSrc.cc", url: `https://vidsrc.cc/v2/embed/movie/${enc}` },
+      { label: "VidSrc.xyz", url: `https://vidsrc.xyz/embed/movie/${enc}` },
+      { label: "2Embed", url: `https://www.2embed.cc/embed/${enc}` },
+    ];
+  }
+
   function renderDetailModal(item, idx, loading = false, detailNote = "") {
     document.getElementById("dd-title").textContent = `${item.title}${item.year ? ` (${item.year})` : ""}`;
     const bgStyle = item.backdrop_url || item.poster_url
@@ -161,7 +172,16 @@
       : "";
     const genres = (item.genres || []).join(", ");
     const eps = item.episodes || [];
+    const lib = findLibraryMatch(item);
     const st = itemStatusHtml(item);
+    let streamBtn = "";
+    if (item.media_type === "movie") {
+      if (lib?.stream_url || item.imdb_id || item.tmdb_id) {
+        streamBtn = `<button type="button" class="btn btn-live btn-sm" data-stream-idx="${idx}">Live Stream</button>`;
+      } else if (loading) {
+        streamBtn = `<button type="button" class="btn btn-live btn-sm" disabled>Loading Stream...</button>`;
+      }
+    }
     const actionBtns = st.actions || `
       <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add to Library</button>
       <button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>
@@ -209,7 +229,7 @@
               <span class="dim tabular" style="font-size:12.5px">${esc(metaFacts)}</span>
             </div>
             <p class="muted" style="margin:0 0 14px;line-height:1.55">${esc(item.overview || (loading ? "Loading overview..." : "No overview available."))}</p>
-            <div class="btn-row">${actionBtns}</div>
+            <div class="btn-row">${streamBtn}${actionBtns}</div>
           </div>
         </div>
       </div>
@@ -609,6 +629,38 @@
         } catch (err) {
           if (err.name !== "AbortError") toast(err.message, "error");
         }
+      });
+      return;
+    }
+
+    const streamBtn = e.target.closest("[data-stream-idx]");
+    if (streamBtn) {
+      e.stopPropagation();
+      const idx = Number(streamBtn.dataset.streamIdx);
+      const item = currentItems[idx];
+      if (!item || item.media_type !== "movie") return;
+      const title = `${item.title}${item.year ? ` (${item.year})` : ""}`;
+      const lib = findLibraryMatch(item);
+      if (lib?.stream_url) {
+        openPlayerModal({
+          url: lib.stream_url,
+          title,
+          subtitle: lib.is_live_stream ? "Live stream" : "Library stream",
+          mediaType: "movie",
+          mediaId: lib.id,
+        });
+        return;
+      }
+      const embedSources = buildMovieEmbedSources(item);
+      if (!embedSources.length) {
+        toast("No IMDb or TMDB ID available to stream this movie.", "error");
+        return;
+      }
+      openPlayerModal({
+        embedSources,
+        title,
+        subtitle: "Live stream · No download",
+        mediaType: "movie",
       });
       return;
     }

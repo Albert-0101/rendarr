@@ -183,6 +183,7 @@
         <div class="modal-sub" id="sp-subtitle"></div>
       </div>
       <div class="player-sub-bar">
+        <select class="select player-sub-select" id="sp-embed-source" aria-label="Stream source" hidden></select>
         <select class="select player-sub-select" id="sp-sub-select" aria-label="Subtitle track"></select>
         <span class="player-sub-bar" id="sp-sub-sync" hidden></span>
         <button type="button" class="btn btn-secondary btn-sm" id="sp-sub-fetch" hidden>Fetch</button>
@@ -196,6 +197,7 @@
       </div>
       <div class="jf-player-shell" style="margin-bottom:0">
         <video id="sp-video" controls playsinline crossorigin="anonymous"></video>
+        <iframe id="sp-embed" title="Live stream player" allowfullscreen referrerpolicy="origin" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" hidden></iframe>
       </div>
     </div>
   </dialog>

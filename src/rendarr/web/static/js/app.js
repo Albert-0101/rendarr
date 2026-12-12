@@ -596,6 +596,8 @@ window.Rendarr = (() => {
   function closePlayerModal() {
     const dlg = document.getElementById("shared-player-dialog");
     const video = document.getElementById("sp-video");
+    const embed = document.getElementById("sp-embed");
+    const sourceSelect = document.getElementById("sp-embed-source");
     if (!dlg || !video) return;
     lastPlayerOpts = null;
     setPlayerStatus("");
@@ -603,18 +605,83 @@ window.Rendarr = (() => {
     video.removeAttribute("src");
     video.querySelectorAll("track").forEach(tr => tr.remove());
     video.load();
+    video.hidden = false;
+    if (embed) {
+      embed.removeAttribute("src");
+      embed.hidden = true;
+    }
+    if (sourceSelect) {
+      sourceSelect.innerHTML = "";
+      sourceSelect.hidden = true;
+    }
     if (dlg.open) dlg.close();
   }
 
-  function openPlayerModal({ url, title, subtitle = "", mediaType, mediaId }) {
+  function openPlayerModal({ url, embedUrl, embedSources, title, subtitle = "", mediaType, mediaId }) {
     const dlg = document.getElementById("shared-player-dialog");
     const video = document.getElementById("sp-video");
+    const embed = document.getElementById("sp-embed");
+    const sourceSelect = document.getElementById("sp-embed-source");
+    const subSelect = document.getElementById("sp-sub-select");
+    const subSync = document.getElementById("sp-sub-sync");
+    const subFetch = document.getElementById("sp-sub-fetch");
     if (!dlg || !video) return;
-    lastPlayerOpts = { url, title, subtitle, mediaType, mediaId };
+
+    const sources = Array.isArray(embedSources) && embedSources.length
+      ? embedSources
+      : (embedUrl ? [{ label: "Default", url: embedUrl }] : []);
+    const isEmbed = sources.length > 0;
+
+    lastPlayerOpts = { url, embedUrl, embedSources: sources, title, subtitle, mediaType, mediaId };
     setPlayerStatus("");
     document.getElementById("sp-title").textContent = title || "Now Playing";
     const subEl = document.getElementById("sp-subtitle");
     if (subEl) subEl.textContent = subtitle || "";
+
+    if (isEmbed && embed) {
+      video.pause();
+      video.removeAttribute("src");
+      video.querySelectorAll("track").forEach(tr => tr.remove());
+      video.load();
+      video.hidden = true;
+      embed.hidden = false;
+      if (subSelect) {
+        subSelect.innerHTML = "";
+        subSelect.hidden = true;
+      }
+      if (subSync) subSync.hidden = true;
+      if (subFetch) subFetch.hidden = true;
+
+      if (sourceSelect) {
+        if (sourceSelect.dataset.bound !== "1") {
+          sourceSelect.dataset.bound = "1";
+          sourceSelect.addEventListener("change", () => {
+            if (embed && sourceSelect.value) {
+              embed.src = sourceSelect.value;
+            }
+          });
+        }
+        sourceSelect.innerHTML = sources
+          .map((s) => `<option value="${esc(s.url)}">${esc(s.label)}</option>`)
+          .join("");
+        sourceSelect.hidden = sources.length <= 1;
+      }
+
+      embed.src = sources[0].url;
+      dlg.showModal();
+      return;
+    }
+
+    if (embed) {
+      embed.removeAttribute("src");
+      embed.hidden = true;
+    }
+    if (sourceSelect) {
+      sourceSelect.innerHTML = "";
+      sourceSelect.hidden = true;
+    }
+    video.hidden = false;
+    if (subSelect) subSelect.hidden = false;
 
     if (video.dataset.spPolishBound !== "1") {
       video.dataset.spPolishBound = "1";
