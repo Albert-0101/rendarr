@@ -154,12 +154,32 @@
     grid.innerHTML = items.map((item, idx) => renderCardHtml(item, idx)).join("");
   }
 
-  function buildMovieEmbedSources(item) {
+  function buildEmbedSources(item, season = null, episode = null) {
     const imdb = item?.imdb_id ? String(item.imdb_id) : "";
     const tmdb = item?.tmdb_id ? String(item.tmdb_id) : "";
     const id = imdb || tmdb;
     if (!id) return [];
+    const isSeries = item?.media_type === "series" && season != null && episode != null;
     const sources = [];
+    if (isSeries) {
+      const s = Number(season);
+      const e = Number(episode);
+      if (tmdb) {
+        sources.push({ label: "VidLink", url: `https://vidlink.pro/tv/${encodeURIComponent(tmdb)}/${s}/${e}` });
+      }
+      sources.push({ label: "2Embed", url: `https://www.2embed.cc/embedtv/${encodeURIComponent(id)}&s=${s}&e=${e}` });
+      sources.push({
+        label: "MultiEmbed",
+        url: `https://multiembed.mov/?video_id=${encodeURIComponent(id)}${!imdb && tmdb ? "&tmdb=1" : ""}&s=${s}&e=${e}`,
+      });
+      sources.push({
+        label: "VidSrc",
+        url: imdb
+          ? `https://vidsrc.me/embed/tv?imdb=${encodeURIComponent(imdb)}&season=${s}&episode=${e}`
+          : `https://vidsrc.me/embed/tv?tmdb=${encodeURIComponent(tmdb)}&season=${s}&episode=${e}`,
+      });
+      return sources;
+    }
     if (tmdb) {
       sources.push({ label: "VidLink", url: `https://vidlink.pro/movie/${encodeURIComponent(tmdb)}` });
     }
@@ -187,12 +207,10 @@
     const lib = findLibraryMatch(item);
     const st = itemStatusHtml(item);
     let streamBtn = "";
-    if (item.media_type === "movie") {
-      if (lib?.stream_url || item.imdb_id || item.tmdb_id) {
-        streamBtn = `<button type="button" class="btn btn-live btn-sm" data-stream-idx="${idx}">Live Stream</button>`;
-      } else if (loading) {
-        streamBtn = `<button type="button" class="btn btn-live btn-sm" disabled>Loading Stream...</button>`;
-      }
+    if (lib?.stream_url || item.imdb_id || item.tmdb_id) {
+      streamBtn = `<button type="button" class="btn btn-live btn-sm" data-stream-idx="${idx}">Live Stream</button>`;
+    } else if (loading) {
+      streamBtn = `<button type="button" class="btn btn-live btn-sm" disabled>Loading Stream...</button>`;
     }
     const actionBtns = st.actions
       ? `${streamBtn}${st.actions}`
@@ -220,7 +238,7 @@
                     <table><thead><tr><th>Ep</th><th>Title</th><th>Air Date</th><th></th></tr></thead><tbody>
                       ${eps.map(e => {
                         const epTag = `S${String(e.season_number).padStart(2, "0")}E${String(e.episode_number).padStart(2, "0")}`;
-                        return `<tr><td class="tabular muted">${epTag}</td><td>${esc(e.title)}</td><td class="tabular muted">${e.air_date || "TBA"}</td><td style="text-align:right"><button type="button" class="btn btn-secondary btn-sm" data-req-ep-idx="${idx}" data-s="${e.season_number}" data-e="${e.episode_number}">Request</button></td></tr>`;
+                        return `<tr><td class="tabular muted">${epTag}</td><td>${esc(e.title)}</td><td class="tabular muted">${e.air_date || "TBA"}</td><td style="text-align:right"><div class="btn-row" style="justify-content:flex-end"><button type="button" class="btn btn-live btn-sm" data-stream-ep-idx="${idx}" data-s="${e.season_number}" data-e="${e.episode_number}">Live Stream</button><button type="button" class="btn btn-secondary btn-sm" data-req-ep-idx="${idx}" data-s="${e.season_number}" data-e="${e.episode_number}">Request</button></div></td></tr>`;
                       }).join("")}
                     </tbody></table>
                   </div>
@@ -293,9 +311,7 @@
     const st = itemStatusHtml(item);
     const actions = st.actions || `
       <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add</button>
-      ${item.media_type === "movie"
-        ? `<button type="button" class="btn btn-live btn-sm" data-stream-idx="${idx}">Live Stream</button>`
-        : `<button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>`}
+      <button type="button" class="btn btn-live btn-sm" data-stream-idx="${idx}">Live Stream</button>
     `;
     const metaLine = `${item.year ? item.year : ""}${item.year ? " · " : ""}${item.media_type === "movie" ? "Movie" : "TV Series"}`;
     return `
@@ -650,34 +666,76 @@
       return;
     }
 
+    const streamEpBtn = e.target.closest("[data-stream-ep-idx]");
+    if (streamEpBtn) {
+      e.stopPropagation();
+      const idx = Number(streamEpBtn.dataset.streamEpIdx);
+      const s = Number(streamEpBtn.dataset.s);
+      const epNum = Number(streamEpBtn.dataset.e);
+      const item = currentItems[idx];
+      if (!item) return;
+      const epTag = `S${String(s).padStart(2, "0")}E${String(epNum).padStart(2, "0")}`;
+      const epObj = (item.episodes || []).find(ep => ep.season_number === s && ep.episode_number === epNum);
+      const embedSources = buildEmbedSources(item, s, epNum);
+      if (!embedSources.length) {
+        toast("No IMDb or TMDB ID available to stream this episode.", "error");
+        return;
+      }
+      openPlayerModal({
+        embedSources,
+        title: `${item.title} · ${epTag}`,
+        subtitle: epObj?.title ? `${epObj.title} · Live stream · No download` : "Live stream · No download",
+        mediaType: "series",
+      });
+      return;
+    }
+
     const streamBtn = e.target.closest("[data-stream-idx]");
     if (streamBtn) {
       e.stopPropagation();
       const idx = Number(streamBtn.dataset.streamIdx);
       const item = currentItems[idx];
-      if (!item || item.media_type !== "movie") return;
+      if (!item) return;
       const title = `${item.title}${item.year ? ` (${item.year})` : ""}`;
-      const lib = findLibraryMatch(item);
-      if (lib?.stream_url) {
+      if (item.media_type === "movie") {
+        const lib = findLibraryMatch(item);
+        if (lib?.stream_url) {
+          openPlayerModal({
+            url: lib.stream_url,
+            title,
+            subtitle: lib.is_live_stream ? "Live stream" : "Library stream",
+            mediaType: "movie",
+            mediaId: lib.id,
+          });
+          return;
+        }
+        const embedSources = buildEmbedSources(item);
+        if (!embedSources.length) {
+          toast("No IMDb or TMDB ID available to stream this movie.", "error");
+          return;
+        }
         openPlayerModal({
-          url: lib.stream_url,
+          embedSources,
           title,
-          subtitle: lib.is_live_stream ? "Live stream" : "Library stream",
+          subtitle: "Live stream · No download",
           mediaType: "movie",
-          mediaId: lib.id,
         });
         return;
       }
-      const embedSources = buildMovieEmbedSources(item);
+      const firstEp = (item.episodes || [])[0];
+      const s = firstEp?.season_number || 1;
+      const epNum = firstEp?.episode_number || 1;
+      const epTag = `S${String(s).padStart(2, "0")}E${String(epNum).padStart(2, "0")}`;
+      const embedSources = buildEmbedSources(item, s, epNum);
       if (!embedSources.length) {
-        toast("No IMDb or TMDB ID available to stream this movie.", "error");
+        toast("No IMDb or TMDB ID available to stream this series.", "error");
         return;
       }
       openPlayerModal({
         embedSources,
-        title,
-        subtitle: "Live stream · No download",
-        mediaType: "movie",
+        title: `${item.title} · ${epTag}`,
+        subtitle: firstEp?.title ? `${firstEp.title} · Live stream · No download` : "Live stream · No download",
+        mediaType: "series",
       });
       return;
     }

@@ -1,3 +1,3 @@
 """Rendarr: Unified media automation and streaming stack."""
 
-__version__ = "0.1.22"
+__version__ = "0.1.23"
