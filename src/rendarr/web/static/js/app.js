@@ -664,7 +664,8 @@ window.Rendarr = (() => {
         sourceSelect.innerHTML = sources
           .map((s) => `<option value="${esc(s.url)}">${esc(s.label)}</option>`)
           .join("");
-        sourceSelect.hidden = sources.length <= 1;
+        const { showSwitcher } = getLiveStreamPreferences();
+        sourceSelect.hidden = !showSwitcher || sources.length <= 1;
       }
 
       embed.src = sources[0].url;
@@ -777,6 +778,26 @@ window.Rendarr = (() => {
       };
     } catch {
       return { subtitleLang: "", quality: "auto", autoplayNext: false };
+    }
+  }
+
+  function getLiveStreamPreferences() {
+    try {
+      return {
+        provider: localStorage.getItem("rentarr-ls-provider") || "auto",
+        preferLibrary: localStorage.getItem("rentarr-ls-prefer-library") !== "false",
+        showOnCards: localStorage.getItem("rentarr-ls-show-on-cards") !== "false",
+        showSwitcher: localStorage.getItem("rentarr-ls-show-switcher") !== "false",
+        customUrl: localStorage.getItem("rentarr-ls-custom-url") || "",
+      };
+    } catch {
+      return {
+        provider: "auto",
+        preferLibrary: true,
+        showOnCards: true,
+        showSwitcher: true,
+        customUrl: "",
+      };
     }
   }
 
@@ -1429,6 +1450,7 @@ window.Rendarr = (() => {
     applyTheme,
     applyDensity,
     getPlayerPreferences,
+    getLiveStreamPreferences,
     refreshNavBadges,
     attachPlayerSubtitles,
     bindVideoErrorHandler,

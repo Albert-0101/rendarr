@@ -115,12 +115,12 @@ async def test_settings_page_renders_tabs_and_new_controls(app_client):
     assert resp.status_code == 200
     html = resp.text
     assert 'id="topbar-settings-btn"' in html
-    assert '<span>Settings</span>' not in html
+    assert '<span>Settings</span>' in html
     assert 'id="settings-dialog"' in html
     assert 'st-advanced-mode' not in html
     assert 'advanced-only' not in html
     assert "settings-modal-sidebar" in html
-    for tab in ("general", "automation", "downloads", "appearance", "danger"):
+    for tab in ("general", "automation", "downloads", "livestream", "appearance", "danger"):
         assert f'data-settings-tab="{tab}"' in html
         assert f'data-settings-panel="{tab}"' in html
     for control_id in (
@@ -133,6 +133,11 @@ async def test_settings_page_renders_tabs_and_new_controls(app_client):
         "st-rss-min",
         "st-dl-sec",
         "st-sub-min",
+        "st-ls-provider",
+        "st-ls-custom-url",
+        "st-ls-prefer-library",
+        "st-ls-show-on-cards",
+        "st-ls-show-switcher",
         "st-scan-min",
         "st-import-mode",
         "st-min-seeders",
