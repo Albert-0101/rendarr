@@ -155,14 +155,26 @@
   }
 
   function buildMovieEmbedSources(item) {
-    const id = item?.imdb_id || (item?.tmdb_id ? String(item.tmdb_id) : "");
+    const imdb = item?.imdb_id ? String(item.imdb_id) : "";
+    const tmdb = item?.tmdb_id ? String(item.tmdb_id) : "";
+    const id = imdb || tmdb;
     if (!id) return [];
-    const enc = encodeURIComponent(id);
-    return [
-      { label: "VidSrc.cc", url: `https://vidsrc.cc/v2/embed/movie/${enc}` },
-      { label: "VidSrc.xyz", url: `https://vidsrc.xyz/embed/movie/${enc}` },
-      { label: "2Embed", url: `https://www.2embed.cc/embed/${enc}` },
-    ];
+    const sources = [];
+    if (tmdb) {
+      sources.push({ label: "VidLink", url: `https://vidlink.pro/movie/${encodeURIComponent(tmdb)}` });
+    }
+    sources.push({ label: "2Embed", url: `https://www.2embed.cc/embed/${encodeURIComponent(id)}` });
+    sources.push({
+      label: "MultiEmbed",
+      url: `https://multiembed.mov/?video_id=${encodeURIComponent(id)}${!imdb && tmdb ? "&tmdb=1" : ""}`,
+    });
+    sources.push({
+      label: "VidSrc",
+      url: imdb
+        ? `https://vidsrc.me/embed/movie?imdb=${encodeURIComponent(imdb)}`
+        : `https://vidsrc.me/embed/movie?tmdb=${encodeURIComponent(tmdb)}`,
+    });
+    return sources;
   }
 
   function renderDetailModal(item, idx, loading = false, detailNote = "") {
