@@ -194,9 +194,12 @@
         streamBtn = `<button type="button" class="btn btn-live btn-sm" disabled>Loading Stream...</button>`;
       }
     }
-    const actionBtns = st.actions || `
-      <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add to Library</button>
+    const actionBtns = st.actions
+      ? `${st.actions}${streamBtn}`
+      : `
       <button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>
+      <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add to Library</button>
+      ${streamBtn}
     `;
     const metaFacts = [
       item.media_type === "movie" ? "Movie" : "TV Series",
@@ -241,7 +244,7 @@
               <span class="dim tabular" style="font-size:12.5px">${esc(metaFacts)}</span>
             </div>
             <p class="muted" style="margin:0 0 14px;line-height:1.55">${esc(item.overview || (loading ? "Loading overview..." : "No overview available."))}</p>
-            <div class="btn-row">${streamBtn}${actionBtns}</div>
+            <div class="btn-row">${actionBtns}</div>
           </div>
         </div>
       </div>

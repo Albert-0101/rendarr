@@ -467,8 +467,8 @@ async def test_ui_hardening_semantics_and_edge_cases(app_client):
     assert "openPlayerModal" in base.text or "shared-player-dialog" in base.text
     actions_block = discover_resp.text.split("const actions = st.actions || `", 1)[1].split("`;", 1)[0]
     assert 'data-add-idx="${idx}"' in actions_block
-    add_pos = discover_resp.text.index('data-add-idx="${idx}"')
-    req_pos = discover_resp.text.index('data-req-idx="${idx}"')
+    add_pos = actions_block.index('data-add-idx="${idx}"')
+    req_pos = actions_block.index('data-req-idx="${idx}"')
     assert add_pos < req_pos
     assert "st-mfmt-preview" in (await client.get("/settings")).text
     assert "season-actions" in detail_resp.text
