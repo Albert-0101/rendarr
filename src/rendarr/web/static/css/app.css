@@ -510,6 +510,11 @@ textarea {
   min-width: 0;
 }
 
+.topbar-right .btn,
+.topbar-right .icon-btn {
+  height: 40px;
+}
+
 .topbar-search {
   position: relative;
   display: flex;
@@ -2380,9 +2385,14 @@ dialog.modal::backdrop {
     min-height: 42px;
   }
 
+  .icon-btn,
+  .topbar-right .btn,
+  .topbar-right .icon-btn {
+    height: 42px;
+  }
+
   .icon-btn {
     width: 42px;
-    height: 42px;
   }
 
   .status-ledger {
