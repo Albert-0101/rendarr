@@ -24,7 +24,7 @@
 <div class="section-head">
   <div>
     <h2 class="section-title">Download Clients</h2>
-    <p class="section-sub">Built-in torrent engine, qBittorrent WebUI, or Transmission JSON-RPC.</p>
+    <p class="section-sub">Built-in torrent engine, qBittorrent, Transmission, Deluge, aria2, rTorrent, SABnzbd, or NZBGet.</p>
   </div>
   <button type="button" class="btn btn-primary btn-sm" id="btn-open-add-dc">+ Add Client</button>
 </div>
@@ -123,8 +123,13 @@
           <label for="dc-type">Client Type</label>
           <select class="select" id="dc-type">
             <option value="builtin">Built-in Torrent Downloader</option>
-            <option value="qbittorrent">qBittorrent</option>
-            <option value="transmission">Transmission</option>
+            <option value="qbittorrent">qBittorrent (WebUI)</option>
+            <option value="transmission">Transmission (RPC)</option>
+            <option value="deluge">Deluge (WebUI)</option>
+            <option value="aria2">aria2 (JSON-RPC)</option>
+            <option value="rtorrent">rTorrent / ruTorrent (XML-RPC)</option>
+            <option value="sabnzbd">SABnzbd (Usenet)</option>
+            <option value="nzbget">NZBGet (Usenet)</option>
           </select>
         </div>
       </div>
@@ -141,16 +146,27 @@
         </div>
         <div class="form-grid-2">
           <div class="field">
-            <label for="dc-user">Username</label>
+            <label for="dc-user" id="dc-user-label">Username</label>
             <input class="input" id="dc-user" placeholder="admin">
           </div>
           <div class="field">
-            <label for="dc-pass">Password</label>
+            <label for="dc-pass" id="dc-pass-label">Password / API Key</label>
             <input class="input" id="dc-pass" type="password">
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="dc-url-base">URL Base / Path (Optional)</label>
+            <input class="input mono" id="dc-url-base" placeholder="/ or /RPC2 or /jsonrpc">
+          </div>
+          <div class="field">
+            <label for="dc-priority">Priority</label>
+            <input class="input tabular" id="dc-priority" type="number" value="1" min="1" max="100">
           </div>
         </div>
         <div class="field">
           <label class="checkbox-row"><input type="checkbox" id="dc-ssl"> Use HTTPS / SSL</label>
+          <span class="field-hint" id="dc-type-hint"></span>
         </div>
       </div>
       <div class="form-grid-2">
@@ -403,18 +419,39 @@
     }
   }
 
+  const DC_PRESETS = {
+    builtin: { name: "Built-in Torrent Downloader", port: "6881", urlBase: "", passLabel: "Password", hint: "" },
+    qbittorrent: { name: "qBittorrent", port: "8080", urlBase: "", passLabel: "Password", hint: "qBittorrent WebUI v2 API." },
+    transmission: { name: "Transmission", port: "9091", urlBase: "", passLabel: "Password", hint: "Transmission RPC endpoint (/transmission/rpc)." },
+    deluge: { name: "Deluge", port: "8112", urlBase: "", passLabel: "WebUI Password", hint: "Deluge WebUI JSON-RPC (/json)." },
+    aria2: { name: "aria2", port: "6800", urlBase: "/jsonrpc", passLabel: "RPC Secret Token", hint: "aria2 JSON-RPC 2.0 endpoint (put --rpc-secret in Secret Token)." },
+    rtorrent: { name: "rTorrent", port: "8080", urlBase: "/RPC2", passLabel: "Password", hint: "rTorrent / ruTorrent XML-RPC endpoint (e.g. /RPC2 or /plugins/rpc/rpc.php)." },
+    sabnzbd: { name: "SABnzbd", port: "8080", urlBase: "", passLabel: "API Key", hint: "SABnzbd Usenet API (enter your SABnzbd API Key in Password / API Key)." },
+    nzbget: { name: "NZBGet", port: "6789", urlBase: "", passLabel: "Control Password", hint: "NZBGet Usenet JSON-RPC (/jsonrpc)." },
+  };
+
   const dcTypeEl = document.getElementById("dc-type");
   const dcExtEl = document.getElementById("dc-external-fields");
-  const syncDcFields = () => {
+  const syncDcFields = (resetDefaults = true) => {
     const val = dcTypeEl.value;
+    const preset = DC_PRESETS[val] || DC_PRESETS.qbittorrent;
     dcExtEl.hidden = val === "builtin";
-    document.getElementById("dc-port").value = val === "transmission" ? "9091" : (val === "builtin" ? "6881" : "8080");
-    if (val === "builtin" && !document.getElementById("dc-name").value.trim()) {
-      document.getElementById("dc-name").value = "Built-in Torrent Downloader";
+    if (resetDefaults) {
+      document.getElementById("dc-port").value = preset.port;
+      document.getElementById("dc-url-base").value = preset.urlBase;
+      const nameInput = document.getElementById("dc-name");
+      const knownPresetNames = new Set(Object.values(DC_PRESETS).map(p => p.name));
+      if (!nameInput.value.trim() || knownPresetNames.has(nameInput.value.trim())) {
+        nameInput.value = preset.name;
+      }
     }
+    const passLabel = document.getElementById("dc-pass-label");
+    if (passLabel) passLabel.textContent = preset.passLabel;
+    const hintEl = document.getElementById("dc-type-hint");
+    if (hintEl) hintEl.textContent = preset.hint;
   };
-  dcTypeEl.addEventListener("change", syncDcFields);
-  syncDcFields();
+  dcTypeEl.addEventListener("change", () => syncDcFields(true));
+  syncDcFields(true);
 
   document.getElementById("btn-open-add-dc").addEventListener("click", () => {
     document.getElementById("add-dc-form").reset();
@@ -475,6 +512,8 @@
           port: Number(document.getElementById("dc-port").value),
           username: document.getElementById("dc-user").value.trim(),
           password: document.getElementById("dc-pass").value,
+          url_base: document.getElementById("dc-url-base").value.trim(),
+          priority: Math.max(1, Number(document.getElementById("dc-priority").value) || 1),
           category_movies: document.getElementById("dc-cat-m").value.trim(),
           category_tv: document.getElementById("dc-cat-t").value.trim(),
           use_ssl: document.getElementById("dc-ssl").checked,

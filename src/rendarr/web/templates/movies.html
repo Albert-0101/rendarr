@@ -136,7 +136,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, withBusyButton, confirm, formatBytes, esc, emptyState, refreshNavBadges, attachPlayerSubtitles, bindVideoErrorHandler, openPlayerModal } = window.Rentarr;
+  const { api, toast, withBusyButton, confirm, grabReleaseWithGuard, autoGrabWithGuard, formatBytes, esc, emptyState, refreshNavBadges, attachPlayerSubtitles, bindVideoErrorHandler, openPlayerModal } = window.Rentarr;
   let allMovies = [];
   let viewMode = "grid";
   let movieTab = new URLSearchParams(window.location.search).get("tab") === "watch" ? "watch" : "all";
@@ -556,13 +556,15 @@
       autoBtn.disabled = true;
       autoBtn.textContent = "Searching...";
       try {
-        const res = await api(`/api/movies/${autoBtn.dataset.autoMovie}/search`, { method: "POST" });
-        toast(
-          res.grabbed ? "Best matching release sent to download queue" : "No matching release grabbed — try Search Releases to inspect all results",
-          res.grabbed ? "ok" : "warn",
-        );
-        if (res.grabbed) await loadMovies();
-        refreshNavBadges();
+        const res = await autoGrabWithGuard(`/api/movies/${autoBtn.dataset.autoMovie}/search`);
+        if (!res.cancelled) {
+          toast(
+            res.grabbed ? "Best matching release sent to download queue" : "No matching release grabbed — try Search Releases to inspect all results",
+            res.grabbed ? "ok" : "warn",
+          );
+          if (res.grabbed) await loadMovies();
+          refreshNavBadges();
+        }
       } catch (err) {
         toast(err.message, "error");
       } finally {
@@ -667,18 +669,20 @@
               btn.disabled = true;
               btn.textContent = "Grabbing...";
               try {
-                await api("/api/indexers/grab", {
-                  method: "POST",
-                  body: JSON.stringify({
-                    indexer_id: rel.indexer_id,
-                    title: rel.title,
-                    download_url: rel.download_url,
-                    media_type: "movie",
-                    movie_id: id,
-                    info_hash: rel.info_hash,
-                    size_bytes: rel.size_bytes,
-                  }),
+                const grabRes = await grabReleaseWithGuard({
+                  indexer_id: rel.indexer_id,
+                  title: rel.title,
+                  download_url: rel.download_url,
+                  media_type: "movie",
+                  movie_id: id,
+                  info_hash: rel.info_hash,
+                  size_bytes: rel.size_bytes,
                 });
+                if (grabRes.cancelled) {
+                  btn.disabled = false;
+                  btn.textContent = "Grab";
+                  return;
+                }
                 btn.textContent = "Queued";
                 toast("Sent release to download queue");
                 refreshNavBadges();

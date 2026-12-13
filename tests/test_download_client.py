@@ -250,3 +250,143 @@ async def test_queue_pause_and_resume_endpoints(app_client, monkeypatch):
     assert resumed["status"] == "queued"
 
     assert calls == [("pause", "hash-pause-1"), ("resume", "hash-pause-1")]
+
+
+@pytest.mark.asyncio
+async def test_additional_download_clients_and_api_creation(app_client, monkeypatch: pytest.MonkeyPatch):
+    from rendarr.services.download_client import (
+        Aria2Client,
+        DelugeClient,
+        NzbgetClient,
+        RTorrentClient,
+        SabnzbdClient,
+        get_download_client,
+    )
+
+    _, app_http, _ = app_client
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/json":
+            body = json.loads(request.content.decode())
+            m = body["method"]
+            if m == "auth.login":
+                return httpx.Response(200, json={"result": True, "error": None})
+            if m == "daemon.info":
+                return httpx.Response(200, json={"result": "2.1.1", "error": None})
+            if m == "core.add_torrent_magnet":
+                return httpx.Response(200, json={"result": "deluge-hash-1", "error": None})
+            if m == "web.update_ui":
+                return httpx.Response(
+                    200,
+                    json={
+                        "result": {
+                            "torrents": {
+                                "deluge-hash-1": {
+                                    "name": "Dune.2021",
+                                    "state": "Downloading",
+                                    "progress": 50.0,
+                                    "total_size": 2_000_000_000,
+                                    "eta": 60,
+                                    "download_payload_rate": 1_000_000,
+                                    "save_path": "/dl",
+                                    "label": "rendarr-movies",
+                                }
+                            }
+                        },
+                        "error": None,
+                    },
+                )
+            return httpx.Response(200, json={"result": None, "error": None})
+
+        if path == "/jsonrpc":
+            body = json.loads(request.content.decode())
+            m = body["method"]
+            if m == "aria2.getVersion":
+                return httpx.Response(200, json={"result": {"version": "1.37.0"}})
+            if m == "aria2.addUri":
+                return httpx.Response(200, json={"result": "gid-1"})
+            if m == "version":
+                return httpx.Response(200, json={"result": "21.1"})
+            return httpx.Response(200, json={"result": []})
+
+        if path == "/RPC2":
+            return httpx.Response(
+                200,
+                text=(
+                    '<?xml version="1.0"?><methodResponse><params>'
+                    "<param><value><string>0.9.8</string></value></param>"
+                    "</params></methodResponse>"
+                ),
+            )
+
+        if path == "/api":
+            mode = request.url.params.get("mode")
+            if mode == "version":
+                return httpx.Response(200, json={"version": "4.2.1"})
+            if mode == "addurl":
+                return httpx.Response(200, json={"status": True, "nzo_ids": ["SABnzbd_nzo_1"]})
+            return httpx.Response(200, json={"queue": {"slots": []}, "history": {"slots": []}})
+
+        return httpx.Response(200, json={})
+
+    transport = httpx.MockTransport(handler)
+    orig_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda *a, **kw: orig_client(*a, **{**kw, "transport": transport}),
+    )
+
+    deluge = get_download_client(
+        DownloadClient(name="Deluge", client_type="deluge", host="localhost", port=8112, password="pw")
+    )
+    assert isinstance(deluge, DelugeClient)
+    assert (await deluge.test_connection())["version"] == "2.1.1"
+    assert await deluge.add_torrent("magnet:?xt=urn:btih:deluge-hash-1", "rendarr-movies") == "deluge-hash-1"
+    assert (await deluge.list_torrents("rendarr-movies"))[0].status == "downloading"
+
+    aria2 = get_download_client(
+        DownloadClient(name="Aria2", client_type="aria2", host="localhost", port=6800, password="tok")
+    )
+    assert isinstance(aria2, Aria2Client)
+    assert (await aria2.test_connection())["version"] == "1.37.0"
+    assert await aria2.add_torrent("magnet:?xt=urn:btih:abc") == "gid-1"
+
+    rt = get_download_client(
+        DownloadClient(name="rTorrent", client_type="rtorrent", host="localhost", port=8080)
+    )
+    assert isinstance(rt, RTorrentClient)
+    assert (await rt.test_connection())["version"] == "0.9.8"
+
+    sab = get_download_client(
+        DownloadClient(name="SABnzbd", client_type="sabnzbd", host="localhost", port=8080, password="key")
+    )
+    assert isinstance(sab, SabnzbdClient)
+    assert (await sab.test_connection())["version"] == "4.2.1"
+    assert await sab.add_torrent("https://nzb.example/1.nzb", "movies") == "SABnzbd_nzo_1"
+
+    nzb = get_download_client(
+        DownloadClient(name="NZBGet", client_type="nzbget", host="localhost", port=6789)
+    )
+    assert isinstance(nzb, NzbgetClient)
+    assert (await nzb.test_connection())["version"] == "21.1"
+
+    # Verify API accepts all new client types and /downloads page renders them
+    client_ports = [
+        ("deluge", 8112),
+        ("aria2", 6800),
+        ("rtorrent", 8080),
+        ("sabnzbd", 8080),
+        ("nzbget", 6789),
+    ]
+    for c_type, port in client_ports:
+        resp = await app_http.post(
+            "/api/download-clients",
+            json={"name": f"Test-{c_type}", "client_type": c_type, "host": "localhost", "port": port},
+        )
+        assert resp.status_code == 201, resp.text
+
+    dl_html = (await app_http.get("/downloads")).text
+    for c_type in ("deluge", "aria2", "rtorrent", "sabnzbd", "nzbget"):
+        assert f'value="{c_type}"' in dl_html

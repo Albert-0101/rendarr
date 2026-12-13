@@ -106,6 +106,61 @@ LANGUAGE_ALIASES: dict[str, str] = {
     "hi": "hi",
     "hin": "hi",
     "hindi": "hi",
+    "uk": "uk",
+    "ukr": "uk",
+    "ukrainian": "uk",
+    "cs": "cs",
+    "cze": "cs",
+    "ces": "cs",
+    "czech": "cs",
+    "el": "el",
+    "gre": "el",
+    "ell": "el",
+    "greek": "el",
+    "he": "he",
+    "heb": "he",
+    "hebrew": "he",
+    "id": "id",
+    "ind": "id",
+    "indonesian": "id",
+    "vi": "vi",
+    "vie": "vi",
+    "vietnamese": "vi",
+    "th": "th",
+    "tha": "th",
+    "thai": "th",
+    "ro": "ro",
+    "rum": "ro",
+    "ron": "ro",
+    "romanian": "ro",
+    "hu": "hu",
+    "hun": "hu",
+    "hungarian": "hu",
+    "bn": "bn",
+    "ben": "bn",
+    "bengali": "bn",
+    "fa": "fa",
+    "per": "fa",
+    "fas": "fa",
+    "persian": "fa",
+    "farsi": "fa",
+    "bg": "bg",
+    "bul": "bg",
+    "bulgarian": "bg",
+    "hr": "hr",
+    "hrv": "hr",
+    "croatian": "hr",
+    "sr": "sr",
+    "srp": "sr",
+    "serbian": "sr",
+    "sk": "sk",
+    "slo": "sk",
+    "slk": "sk",
+    "slovak": "sk",
+    "ms": "ms",
+    "may": "ms",
+    "msa": "ms",
+    "malay": "ms",
     "und": "und",
 }
 
@@ -129,6 +184,22 @@ LANGUAGE_LABELS: dict[str, str] = {
     "pl": "Polish",
     "tr": "Turkish",
     "hi": "Hindi",
+    "uk": "Ukrainian",
+    "cs": "Czech",
+    "el": "Greek",
+    "he": "Hebrew",
+    "id": "Indonesian",
+    "vi": "Vietnamese",
+    "th": "Thai",
+    "ro": "Romanian",
+    "hu": "Hungarian",
+    "bn": "Bengali",
+    "fa": "Persian",
+    "bg": "Bulgarian",
+    "hr": "Croatian",
+    "sr": "Serbian",
+    "sk": "Slovak",
+    "ms": "Malay",
     "und": "Default",
 }
 
@@ -811,6 +882,7 @@ async def scan_library(session: AsyncSession) -> dict[str, int]:
     default_sp_id = (await session.execute(select(SubtitleProfile.id).limit(1))).scalar_one_or_none()
 
     effective = await get_effective_settings(session)
+    auto_add_on_scan = bool(effective.get("auto_add_on_scan", True))
     meta = MetadataService.from_settings(effective)
     meta.timeout = min(meta.timeout, 5.0)
 
@@ -905,6 +977,9 @@ async def scan_library(session: AsyncSession) -> dict[str, int]:
                         claimed_movie_dirs.add(_canonical_path(file_path.parent))
                     continue
 
+                if not auto_add_on_scan:
+                    continue
+
                 details = await _lookup_media_metadata(meta, "movie", title, year)
                 if details is not None:
                     matched_existing = (
@@ -988,6 +1063,8 @@ async def scan_library(session: AsyncSession) -> dict[str, int]:
                     continue
 
                 matched_series = series_by_norm.get(norm)
+                if matched_series is None and not auto_add_on_scan:
+                    continue
                 if matched_series is None:
                     details = await _lookup_media_metadata(meta, "series", series_title, series_year)
                     if details is not None:

@@ -158,7 +158,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, withBusyButton, confirm, formatBytes, esc, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
+  const { api, toast, withBusyButton, confirm, autoGrabWithGuard, formatBytes, esc, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
   let allMovies = [];
   let allSeries = [];
   const libParams = new URLSearchParams(window.location.search);
@@ -480,9 +480,11 @@
     }
     document.getElementById("lmd-auto-btn").addEventListener("click", async () => {
       try {
-        const res = await api(`/api/movies/${m.id}/search`, { method: "POST" });
-        toast(res.grabbed ? "Release grabbed" : "No matching release found", res.grabbed ? "success" : "info");
-        loadLibrary();
+        const res = await autoGrabWithGuard(`/api/movies/${m.id}/search`);
+        if (!res.cancelled) {
+          toast(res.grabbed ? "Release grabbed" : "No matching release found", res.grabbed ? "success" : "info");
+          loadLibrary();
+        }
       } catch (err) {
         toast(err.message, "error");
       }
@@ -762,9 +764,11 @@
     if (autoM) {
       await withBusyButton(autoM, "Searching...", async ({ signal }) => {
         try {
-          const res = await api(`/api/movies/${autoM.dataset.autoLibMovie}/search`, { method: "POST", signal });
-          toast(res.grabbed ? "Release grabbed" : "No matching release found", res.grabbed ? "success" : "info");
-          loadLibrary();
+          const res = await autoGrabWithGuard(`/api/movies/${autoM.dataset.autoLibMovie}/search`, { signal });
+          if (!res.cancelled) {
+            toast(res.grabbed ? "Release grabbed" : "No matching release found", res.grabbed ? "success" : "info");
+            loadLibrary();
+          }
         } catch (err) {
           if (err.name !== "AbortError") toast(err.message, "error");
         }

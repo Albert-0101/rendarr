@@ -42,6 +42,7 @@ from rendarr.schemas import (
 )
 from rendarr.services.onboarding import complete_onboarding, get_onboarding_status, skip_onboarding
 from rendarr.services.qr import get_mobile_access_info
+from rendarr.services.requests_service import evaluate_download_size_guard
 from rendarr.services.reset import reset_application
 from rendarr.services.scheduler import AutomationScheduler
 from rendarr.services.settings_store import get_effective_settings, redact_default_keys, upsert_settings
@@ -156,7 +157,20 @@ async def update_settings(
 ) -> dict[str, Any]:
     updated = await upsert_settings(session, payload.model_dump(exclude_unset=True))
     await scheduler.apply_runtime_settings(updated)
+    level_name = str(updated.get("log_level", "info")).upper()
+    level = getattr(logging, level_name, logging.INFO)
+    logging.getLogger("rendarr").setLevel(level)
     return redact_default_keys(updated)
+
+
+@router.get("/download-guard")
+async def check_download_guard(
+    size_bytes: int = Query(default=0, ge=0),
+    media_type: str = Query(default="movie"),
+    session: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Evaluate whether a release triggers size or storage confirmation."""
+    return await evaluate_download_size_guard(session, size_bytes, media_type)
 
 
 @router.post("/reset")

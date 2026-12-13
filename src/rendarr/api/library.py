@@ -45,9 +45,10 @@ from rendarr.services.importer import (
 )
 from rendarr.services.metadata import MetadataService
 from rendarr.services.requests_service import (
-    auto_search_and_grab_episode,
     auto_search_and_grab_movie,
     auto_search_and_grab_series,
+    auto_search_episode_with_guard,
+    auto_search_movie_with_guard,
     search_all_missing,
 )
 from rendarr.services.settings_store import get_effective_settings
@@ -293,12 +294,16 @@ async def delete_movie(movie_id: int, session: AsyncSession = Depends(get_db)) -
 
 
 @router.post("/movies/{movie_id}/search")
-async def search_movie_releases(movie_id: int, session: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def search_movie_releases(
+    movie_id: int,
+    check_size: bool = Query(default=False),
+    session: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     movie = await session.get(Movie, movie_id)
     if not movie:
         raise HTTPException(status_code=404, detail="Movie not found")
-    grabbed = await auto_search_and_grab_movie(session, movie)
-    return {"movie_id": movie.id, "grabbed": grabbed}
+    res = await auto_search_movie_with_guard(session, movie, check_size=check_size)
+    return {"movie_id": movie.id, **res}
 
 
 @router.post("/library/search-missing")
@@ -546,15 +551,19 @@ async def toggle_episode_monitored(
 
 
 @router.post("/episodes/{episode_id}/search")
-async def search_episode_releases(episode_id: int, session: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def search_episode_releases(
+    episode_id: int,
+    check_size: bool = Query(default=False),
+    session: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
     ep = await session.get(Episode, episode_id)
     if not ep:
         raise HTTPException(status_code=404, detail="Episode not found")
     series = await session.get(Series, ep.series_id)
     if not series:
         raise HTTPException(status_code=404, detail="Series not found")
-    grabbed = await auto_search_and_grab_episode(session, series, ep)
-    return {"episode_id": ep.id, "grabbed": grabbed}
+    res = await auto_search_episode_with_guard(session, series, ep, check_size=check_size)
+    return {"episode_id": ep.id, **res}
 
 
 # --- Calendar & Discovery ---

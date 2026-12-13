@@ -106,7 +106,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, renderErrorBanner, withBusyButton, confirm, formatBytes, esc, emptyState, refreshNavBadges } = window.Rentarr;
+  const { api, toast, renderErrorBanner, withBusyButton, confirm, grabReleaseWithGuard, formatBytes, esc, emptyState, refreshNavBadges } = window.Rentarr;
   let allIndexers = [];
   let lastReleases = [];
   let lastSearchType = "search";
@@ -143,28 +143,67 @@
     { id: "scenenzbs", proto: "newznab", name: "SceneNZBs", url: "https://scenenzbs.com", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your SceneNZBs API key." },
     { id: "ninjacentral", proto: "newznab", name: "NinjaCentral", url: "https://ninjacentral.co.za", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your NinjaCentral API key." },
     { id: "omgwtfnzbs", proto: "newznab", name: "omgwtfnzbs", url: "https://api.omgwtfnzbs.org", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your omgwtfnzbs API key." },
+    { id: "nzbcat", proto: "newznab", name: "NZB.cat", url: "https://nzb.cat", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your NZB.cat API key." },
+    { id: "nzbgrabit", proto: "newznab", name: "NZBGrabit", url: "https://www.nzbgrabit.sx", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your NZBGrabit API key." },
+    { id: "nzbking", proto: "newznab", name: "NZBKing", url: "https://nzbking.com", transport: "Usenet", privacy: "Public", category: "Movies / TV", needsKey: false, hint: "Public Usenet Newznab bridge (via Prowlarr/NZBHydra2)." },
+    { id: "miatrix", proto: "newznab", name: "Miatrix", url: "https://www.miatrix.com", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your Miatrix API key." },
+    { id: "gingadaddy", proto: "newznab", name: "GingaDaddy", url: "https://www.gingadaddy.com", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your GingaDaddy API key." },
+    { id: "usenet-crawler", proto: "newznab", name: "Usenet-Crawler", url: "https://www.usenet-crawler.com", transport: "Usenet", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Newznab Usenet indexer — enter your Usenet-Crawler API key." },
+    { id: "animenzb", proto: "newznab", name: "AnimeNZB", url: "https://animenzb.com", transport: "Usenet", privacy: "Public", category: "Anime", needsKey: true, hint: "Anime Usenet Newznab indexer — enter your AnimeNZB API key." },
+    { id: "nzbhydra2", proto: "newznab", name: "NZBHydra2 (Aggregator)", url: "http://localhost:5076/api", transport: "Usenet", privacy: "Private", category: "Aggregator", needsKey: true, hint: "NZBHydra2 Newznab meta-search endpoint — enter your NZBHydra2 API key." },
 
     // Torznab Aggregators & Trackers (via Prowlarr / Jackett)
     { id: "prowlarr-all", proto: "torznab", name: "Prowlarr (All Indexers)", url: "http://localhost:9696/1/api", transport: "Torrent", privacy: "Public", category: "Aggregator", needsKey: true, hint: "Prowlarr Torznab endpoint — enter your Prowlarr API key." },
     { id: "jackett-all", proto: "torznab", name: "Jackett (All Indexers)", url: "http://localhost:9117/api/v2.0/indexers/all/results/torznab", transport: "Torrent", privacy: "Public", category: "Aggregator", needsKey: true, hint: "Jackett Torznab endpoint — enter your Jackett API key." },
     { id: "torrentgalaxy", proto: "torznab", name: "TorrentGalaxy (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/torrentgalaxy/results/torznab", transport: "Torrent", privacy: "Public", category: "Movies / TV", needsKey: true, hint: "Via Jackett Torznab — enter your Jackett API key." },
+    { id: "limetorrents", proto: "torznab", name: "LimeTorrents (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/limetorrents/results/torznab", transport: "Torrent", privacy: "Public", category: "Movies / TV / General", needsKey: true, hint: "Via Jackett Torznab — enter your Jackett API key." },
+    { id: "torrentdownloads", proto: "torznab", name: "TorrentDownloads (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/torrentdownloads/results/torznab", transport: "Torrent", privacy: "Public", category: "Movies / TV", needsKey: true, hint: "Via Jackett Torznab — enter your Jackett API key." },
+    { id: "kickasstorrents", proto: "torznab", name: "KickassTorrents (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/kickasstorrents-to/results/torznab", transport: "Torrent", privacy: "Public", category: "Movies / TV", needsKey: true, hint: "Via Jackett Torznab — enter your Jackett API key." },
+    { id: "magnetdl", proto: "torznab", name: "MagnetDL (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/magnetdl/results/torznab", transport: "Torrent", privacy: "Public", category: "Movies / TV", needsKey: true, hint: "Via Jackett Torznab — enter your Jackett API key." },
+    { id: "glodls", proto: "torznab", name: "GloDLS (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/glodls/results/torznab", transport: "Torrent", privacy: "Public", category: "Movies / TV", needsKey: true, hint: "Via Jackett Torznab — enter your Jackett API key." },
+    { id: "therarbg", proto: "torznab", name: "TheRARBG (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/therarbg/results/torznab", transport: "Torrent", privacy: "Public", category: "Movies / TV", needsKey: true, hint: "Via Jackett Torznab — enter your Jackett API key." },
+    { id: "uindex", proto: "torznab", name: "UIndex (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/uindex/results/torznab", transport: "Torrent", privacy: "Public", category: "Movies / TV", needsKey: true, hint: "Via Jackett Torznab — enter your Jackett API key." },
+    { id: "exttorrents", proto: "torznab", name: "EXT Torrents (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/exttorrents/results/torznab", transport: "Torrent", privacy: "Public", category: "Movies / TV", needsKey: true, hint: "Via Jackett Torznab — enter your Jackett API key." },
+    { id: "tokyotosho", proto: "torznab", name: "Tokyo Toshokan (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/tokyotosho/results/torznab", transport: "Torrent", privacy: "Public", category: "Anime", needsKey: true, hint: "Anime tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "anidex", proto: "torznab", name: "AniDex (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/anidex/results/torznab", transport: "Torrent", privacy: "Public", category: "Anime", needsKey: true, hint: "Anime tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "rutor", proto: "torznab", name: "RuTor (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/rutor/results/torznab", transport: "Torrent", privacy: "Public", category: "Movies / TV", needsKey: true, hint: "Public tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "oxtorrent", proto: "torznab", name: "OxTorrent (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/oxtorrent/results/torznab", transport: "Torrent", privacy: "Public", category: "Movies / TV (FR)", needsKey: true, hint: "French tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "yggtorrent", proto: "torznab", name: "YGGTorrent (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/yggtorrent/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV (FR)", needsKey: true, hint: "French private tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "rutracker", proto: "torznab", name: "RuTracker (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/rutracker/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV / Music", needsKey: true, hint: "Semi-private tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "torrentleech", proto: "torznab", name: "TorrentLeech (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/torrentleech/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "iptorrents", proto: "torznab", name: "IPTorrents (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/iptorrents/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "torrentday", proto: "torznab", name: "TorrentDay (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/torrentday/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "ncore", proto: "torznab", name: "nCore (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/ncore/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "blutopia", proto: "torznab", name: "Blutopia (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/blutopia/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private HD tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "beyondhd", proto: "torznab", name: "BeyondHD (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/beyondhd/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private HD tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "hdbits", proto: "torznab", name: "HDBits (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/hdbits/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private HD tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "ptp", proto: "torznab", name: "PassThePopcorn (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/passthepopcorn/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies", needsKey: true, hint: "Private movie tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "btn", proto: "torznab", name: "BroadcastTheNet (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/broadcasthenet/results/torznab", transport: "Torrent", privacy: "Private", category: "TV", needsKey: true, hint: "Private TV tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "morethantv", proto: "torznab", name: "MoreThanTV (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/morethantv/results/torznab", transport: "Torrent", privacy: "Private", category: "TV / Movies", needsKey: true, hint: "Private TV tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "nebulance", proto: "torznab", name: "Nebulance (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/nebulance/results/torznab", transport: "Torrent", privacy: "Private", category: "TV", needsKey: true, hint: "Private TV tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "filelist", proto: "torznab", name: "FileList (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/filelist/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "privatehd", proto: "torznab", name: "PrivateHD (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/privatehd/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private HD tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "avistaz", proto: "torznab", name: "AvistaZ (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/avistaz/results/torznab", transport: "Torrent", privacy: "Private", category: "Asian Movies / TV", needsKey: true, hint: "Private Asian tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "cinemaz", proto: "torznab", name: "CinemaZ (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/cinemaz/results/torznab", transport: "Torrent", privacy: "Private", category: "World Cinema", needsKey: true, hint: "Private cinema tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "exoticaz", proto: "torznab", name: "ExoticaZ (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/exoticaz/results/torznab", transport: "Torrent", privacy: "Private", category: "Adult", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "aither", proto: "torznab", name: "Aither (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/aither/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "fearnopeer", proto: "torznab", name: "FearNoPeer (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/fearnopeer/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "digitalcore", proto: "torznab", name: "DigitalCore (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/digitalcore/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "seedpool", proto: "torznab", name: "Seedpool (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/seedpool/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "onlyencodes", proto: "torznab", name: "OnlyEncodes (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/onlyencodes/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private x265/AV1 tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "hawkeuno", proto: "torznab", name: "Hawke-Uno (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/hawkeuno/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "lst", proto: "torznab", name: "LST.gg (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/lst/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "speedcd", proto: "torznab", name: "Speed.cd (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/speedcd/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "torrentbytes", proto: "torznab", name: "TorrentBytes (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/torrentbytes/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "hdspace", proto: "torznab", name: "HD-Space (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/hdspace/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private HD tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "uhdbits", proto: "torznab", name: "UHDBits (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/uhdbits/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private HD tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "hdtorrents", proto: "torznab", name: "HD-Torrents (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/hdtorrents/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private HD tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "alpharatio", proto: "torznab", name: "AlphaRatio (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/alpharatio/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "milkie", proto: "torznab", name: "Milkie (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/milkie/results/torznab", transport: "Torrent", privacy: "Private", category: "Movies / TV", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "animebytes", proto: "torznab", name: "AnimeBytes (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/animebytes/results/torznab", transport: "Torrent", privacy: "Private", category: "Anime", needsKey: true, hint: "Private anime tracker via Jackett Torznab — enter your Jackett API key." },
     { id: "mam", proto: "torznab", name: "MyAnonamouse (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/myanonamouse/results/torznab", transport: "Torrent", privacy: "Private", category: "Books / Audio", needsKey: true, hint: "Private tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "redacted", proto: "torznab", name: "Redacted (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/redacted/results/torznab", transport: "Torrent", privacy: "Private", category: "Music", needsKey: true, hint: "Private music tracker via Jackett Torznab — enter your Jackett API key." },
+    { id: "orpheus", proto: "torznab", name: "Orpheus (Jackett)", url: "http://localhost:9117/api/v2.0/indexers/orpheus/results/torznab", transport: "Torrent", privacy: "Private", category: "Music", needsKey: true, hint: "Private music tracker via Jackett Torznab — enter your Jackett API key." },
 
     // Generic Custom Endpoints
     { id: "custom-torznab", proto: "torznab", name: "Custom (Torznab)", url: "", transport: "Torrent", privacy: "Private", category: "Custom", needsKey: true, hint: "Enter a custom Torznab endpoint and API key." },
@@ -276,17 +315,17 @@
         const r = sorted[Number(btn.dataset.grabRes)];
         withBusyButton(btn, "Grabbing...", async () => {
           try {
-            await api("/api/indexers/grab", {
-              method: "POST",
-              body: JSON.stringify({
-                indexer_id: r.indexer_id,
-                title: r.title,
-                download_url: r.download_url,
-                media_type: lastSearchType === "tv" ? "episode" : "movie",
-                info_hash: r.info_hash,
-                size_bytes: r.size_bytes,
-              }),
+            const grabRes = await grabReleaseWithGuard({
+              indexer_id: r.indexer_id,
+              title: r.title,
+              download_url: r.download_url,
+              media_type: lastSearchType === "tv" ? "episode" : "movie",
+              info_hash: r.info_hash,
+              size_bytes: r.size_bytes,
             });
+            if (grabRes.cancelled) {
+              return { keepDisabled: false };
+            }
             toast("Release sent to download queue");
             refreshNavBadges();
             setTimeout(() => { btn.textContent = "Queued"; }, 0);

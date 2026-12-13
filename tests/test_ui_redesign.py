@@ -124,7 +124,7 @@ async def test_redesigned_ui_shell_and_pages(app_client):
     settings = await client.get("/settings")
     assert settings.status_code == 200
     assert "data-toggle-secret" in settings.text
-    assert "data-set-theme" in settings.text
+    assert 'id="st-theme"' in settings.text
 
 
 @pytest.mark.asyncio

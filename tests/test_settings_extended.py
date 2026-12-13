@@ -120,7 +120,7 @@ async def test_settings_page_renders_tabs_and_new_controls(app_client):
     assert 'st-advanced-mode' not in html
     assert 'advanced-only' not in html
     assert "settings-modal-sidebar" in html
-    for tab in ("general", "automation", "downloads", "livestream", "appearance", "danger"):
+    for tab in ("general", "automation", "downloads", "livestream", "appearance", "miscellaneous", "danger"):
         assert f'data-settings-tab="{tab}"' in html
         assert f'data-settings-panel="{tab}"' in html
     for control_id in (
@@ -143,18 +143,102 @@ async def test_settings_page_renders_tabs_and_new_controls(app_client):
         "st-min-seeders",
         "st-seed-ratio",
         "st-seed-time",
+        "st-preferred-size-mb",
+        "st-max-storage-gb",
+        "st-confirm-large-dl",
         "st-remove-completed",
+        "st-theme",
         "st-density",
         "st-landing-page",
         "st-player-quality",
         "st-autoplay-next",
+        "st-auto-add-scan",
+        "st-log-level",
+        "st-history-days",
+        "st-default-req-user",
     ):
         assert f'id="{control_id}"' in html
     assert html.count("function bindLocalPref(") == 1
     assert '"livestream"' in html
     assert "syncFallbackCard" in html
+    for lang_code in ("uk", "pl", "ru", "tr", "sv", "bn", "fa"):
+        assert f'data-sp-chip="{lang_code}"' in html
 
     css_resp = await client.get("/static/css/app.css")
     assert css_resp.status_code == 200
     assert '[aria-label^="Close"]' in css_resp.text
     assert "font-size: 24px;" in css_resp.text
+    assert "themeCircleReveal" in css_resp.text
+    assert ':root[data-density="compact"] .topbar' in css_resp.text
+
+
+@pytest.mark.asyncio
+async def test_download_size_guard_and_misc_settings(app_client, monkeypatch):
+    from rendarr.schemas import ReleaseResult
+    from rendarr.services.indexer import IndexerService
+
+    _, client, _ = app_client
+
+    upd = await client.put(
+        "/api/system/settings",
+        json={
+            "preferred_size_mb": 1000,
+            "max_storage_gb": 10.0,
+            "confirm_large_downloads": True,
+            "auto_add_on_scan": False,
+            "log_level": "debug",
+            "history_retention_days": 30,
+            "default_request_user": "family",
+        },
+    )
+    assert upd.status_code == 200, upd.text
+    cfg = upd.json()
+    assert cfg["preferred_size_mb"] == 1000
+    assert cfg["max_storage_gb"] == 10.0
+    assert cfg["auto_add_on_scan"] is False
+    assert cfg["log_level"] == "debug"
+    assert cfg["history_retention_days"] == 30
+    assert cfg["default_request_user"] == "family"
+
+    # Below both thresholds (1 GB < 2 GB preferred*2, < 5 GB storage*0.5)
+    g_ok = (await client.get("/api/system/download-guard?size_bytes=1073741824&media_type=movie")).json()
+    assert g_ok["needs_confirmation"] is False
+
+    # 2.5 GB >= 2x preferred (2000 MB) -> triggers confirmation
+    g_pref = (await client.get("/api/system/download-guard?size_bytes=2684354560&media_type=movie")).json()
+    assert g_pref["needs_confirmation"] is True
+    assert any("preferred size" in r for r in g_pref["reasons"])
+
+    # 6 GB >= 50% of 10 GB max storage -> triggers confirmation
+    g_stor = (await client.get("/api/system/download-guard?size_bytes=6442450944&media_type=movie")).json()
+    assert g_stor["needs_confirmation"] is True
+    assert any("max storage" in r for r in g_stor["reasons"])
+
+    # Auto-search with check_size=true returns candidate for confirmation instead of grabbing
+    await client.post(
+        "/api/indexers",
+        json={"name": "GuardIdx", "protocol": "torznab", "base_url": "http://localhost:9117/api"},
+    )
+    movie = (await client.post("/api/movies", json={"title": "Huge Movie", "year": 2024})).json()
+
+    async def _mock_search_all(self, indexers, **kwargs):
+        return [
+            ReleaseResult(
+                indexer_id=1,
+                indexer_name="GuardIdx",
+                protocol="torznab",
+                title="Huge.Movie.2024.2160p.REMUX.mkv",
+                guid="huge-1",
+                download_url="magnet:?xt=urn:btih:huge1",
+                size_bytes=6 * 1024 * 1024 * 1024,
+                seeders=25,
+                score=500,
+                accepted=True,
+            )
+        ]
+
+    monkeypatch.setattr(IndexerService, "search_all", _mock_search_all)
+    search_res = (await client.post(f"/api/movies/{movie['id']}/search?check_size=true")).json()
+    assert search_res["grabbed"] is False
+    assert search_res["confirmation_required"] is True
+    assert search_res["candidate"]["title"] == "Huge.Movie.2024.2160p.REMUX.mkv"

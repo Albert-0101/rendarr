@@ -13,6 +13,7 @@ from rendarr.models import AppSetting
 DEFAULT_MOVIE_FORMAT = "{Movie Title} ({Release Year})"
 DEFAULT_SERIES_FORMAT = "{Series Title}/Season {season:00}/{Series Title} - S{season:00}E{episode:00}"
 VALID_IMPORT_MODES = {"hardlink", "copy", "move"}
+VALID_LOG_LEVELS = {"debug", "info", "warning", "error"}
 
 
 def _parse_bool(raw: str | None, default: bool) -> bool:
@@ -54,6 +55,11 @@ async def get_effective_settings(session: AsyncSession) -> dict[str, object]:
     import_mode = (rows.get("file_import_mode") or "hardlink").strip().lower()
     if import_mode not in VALID_IMPORT_MODES:
         import_mode = "hardlink"
+    log_level = (rows.get("log_level") or "info").strip().lower()
+    if log_level not in VALID_LOG_LEVELS:
+        log_level = "info"
+    auto_add_on_scan = _parse_bool(rows.get("auto_add_on_scan"), True)
+    confirm_large_downloads = _parse_bool(rows.get("confirm_large_downloads"), True)
 
     sub_providers_raw = rows.get("subtitle_providers")
     sub_providers = ["opensubtitles", "subdl", "podnapisi"]
@@ -89,6 +95,14 @@ async def get_effective_settings(session: AsyncSession) -> dict[str, object]:
         "remove_completed_downloads": remove_completed_downloads,
         "seed_ratio_limit": _parse_float(rows.get("seed_ratio_limit"), 0.0, minimum=0.0),
         "seed_time_limit_minutes": _parse_int(rows.get("seed_time_limit_minutes"), 0, minimum=0),
+        "preferred_size_mb": _parse_int(rows.get("preferred_size_mb"), 2048, minimum=0),
+        "max_storage_gb": _parse_float(rows.get("max_storage_gb"), 0.0, minimum=0.0),
+        "confirm_large_downloads": confirm_large_downloads,
+        # Miscellaneous
+        "auto_add_on_scan": auto_add_on_scan,
+        "log_level": log_level,
+        "history_retention_days": _parse_int(rows.get("history_retention_days"), 90, minimum=0),
+        "default_request_user": (rows.get("default_request_user") or "admin").strip() or "admin",
     }
 
 

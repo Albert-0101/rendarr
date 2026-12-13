@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import shutil
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rendarr.config import settings
 from rendarr.models import (
     DownloadClient,
     DownloadQueueItem,
@@ -137,16 +140,15 @@ async def _failed_release_keys(
     return hashes, titles
 
 
-async def _grab_best_candidate(
+async def _select_best_candidate(
     session: AsyncSession,
     releases: list[Any],
     *,
-    media_type: str,
     movie_id: int | None = None,
     episode_id: int | None = None,
     min_seeders: int = 0,
-) -> bool:
-    """Try grabbing accepted releases in ranked order, skipping 0-peer and failed ones."""
+) -> list[Any]:
+    """Return ordered accepted releases skipping previously failed hashes/titles."""
     failed_hashes, failed_titles = await _failed_release_keys(
         session, movie_id=movie_id, episode_id=episode_id
     )
@@ -160,11 +162,95 @@ async def _grab_best_candidate(
         and r.title.lower() not in failed_titles
     ]
     if not candidates:
-        return False
+        return []
 
     with_peers = [r for r in candidates if (r.seeders or 0) > 0 or (r.peers or 0) > 0]
-    ordered = with_peers if with_peers else candidates
+    return with_peers if with_peers else candidates
 
+
+def _format_size_human(num_bytes: int) -> str:
+    if num_bytes >= 1024**3:
+        return f"{num_bytes / (1024**3):.2f} GB"
+    if num_bytes >= 1024**2:
+        return f"{num_bytes / (1024**2):.0f} MB"
+    return f"{num_bytes} B"
+
+
+async def evaluate_download_size_guard(
+    session: AsyncSession, size_bytes: int, media_type: str = "movie"
+) -> dict[str, Any]:
+    """Check whether a release exceeds 50% of max storage or 2x preferred size."""
+    effective = await get_effective_settings(session)
+    confirm_enabled = bool(effective.get("confirm_large_downloads", True))
+    preferred_size_mb = int(effective.get("preferred_size_mb", 2048) or 0)
+    max_storage_gb = float(effective.get("max_storage_gb", 0.0) or 0.0)
+
+    rf_type = "series" if media_type in {"tv", "series", "episode"} else "movie"
+    rf = (
+        await session.execute(
+            select(RootFolder)
+            .where(RootFolder.media_type == rf_type)
+            .order_by(RootFolder.is_default.desc(), RootFolder.id.asc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if rf is None:
+        rf = (await session.execute(select(RootFolder).limit(1))).scalar_one_or_none()
+
+    usage_path = Path(rf.path) if rf and Path(rf.path).exists() else settings.data_dir
+    free_bytes: int | None = None
+    if usage_path.exists():
+        free_bytes = int(shutil.disk_usage(usage_path).free)
+
+    if max_storage_gb > 0:
+        configured_bytes = int(max_storage_gb * (1024**3))
+        max_storage_bytes = min(configured_bytes, free_bytes) if free_bytes is not None else configured_bytes
+    else:
+        max_storage_bytes = free_bytes or 0
+
+    preferred_bytes = preferred_size_mb * 1024 * 1024
+    reasons: list[str] = []
+    if confirm_enabled and size_bytes > 0:
+        if max_storage_bytes > 0 and size_bytes >= (max_storage_bytes * 0.5):
+            pct = (size_bytes / max_storage_bytes) * 100.0
+            reasons.append(
+                f"Uses {pct:.0f}% of max storage "
+                f"({_format_size_human(size_bytes)} of {_format_size_human(max_storage_bytes)})"
+            )
+        if preferred_bytes > 0 and size_bytes >= (preferred_bytes * 2):
+            ratio = size_bytes / preferred_bytes
+            reasons.append(
+                f"Is {ratio:.1f}x your preferred size "
+                f"({_format_size_human(size_bytes)} vs {_format_size_human(preferred_bytes)})"
+            )
+
+    return {
+        "needs_confirmation": bool(reasons),
+        "reasons": reasons,
+        "size_bytes": size_bytes,
+        "preferred_size_mb": preferred_size_mb,
+        "max_storage_bytes": max_storage_bytes,
+        "free_space_bytes": free_bytes,
+    }
+
+
+async def _grab_best_candidate(
+    session: AsyncSession,
+    releases: list[Any],
+    *,
+    media_type: str,
+    movie_id: int | None = None,
+    episode_id: int | None = None,
+    min_seeders: int = 0,
+) -> bool:
+    """Try grabbing accepted releases in ranked order, skipping 0-peer and failed ones."""
+    ordered = await _select_best_candidate(
+        session,
+        releases,
+        movie_id=movie_id,
+        episode_id=episode_id,
+        min_seeders=min_seeders,
+    )
     for candidate in ordered:
         q_item = await grab_release_to_client(
             session,
@@ -215,11 +301,12 @@ async def _search_and_grab_with_fallback(
     tmdb_id: int | None = None,
     movie_id: int | None = None,
     episode_id: int | None = None,
-) -> bool:
-    """Search indexers for the preferred profile, falling back to other profiles only if none grab."""
+    check_size: bool = False,
+) -> dict[str, Any]:
+    """Search indexers for the preferred profile, optionally checking size guard before grabbing."""
     indexers = list((await session.execute(select(Indexer))).scalars().all())
     if not indexers:
-        return False
+        return {"grabbed": False, "confirmation_required": False, "candidate": None, "reasons": []}
 
     profiles = await _ordered_quality_profiles(session, preferred_profile_id)
     primary_qp = profiles[0] if profiles else None
@@ -234,38 +321,76 @@ async def _search_and_grab_with_fallback(
         quality_profile=primary_qp,
     )
     if not releases:
-        return False
+        return {"grabbed": False, "confirmation_required": False, "candidate": None, "reasons": []}
 
     effective = await get_effective_settings(session)
     global_min_seeders = int(effective.get("minimum_seeders", 1) or 0)
 
-    if await _grab_best_candidate(
+    ordered = await _select_best_candidate(
         session,
         releases,
-        media_type=media_type,
         movie_id=movie_id,
         episode_id=episode_id,
         min_seeders=global_min_seeders,
-    ):
-        return True
+    )
+    if not ordered:
+        min_seeders_map = {idx.id: max(idx.min_seeders, global_min_seeders) for idx in indexers}
+        for fallback_qp in profiles[1:]:
+            rescored = rescore_releases(releases, fallback_qp, min_seeders_by_indexer=min_seeders_map)
+            ordered = await _select_best_candidate(
+                session,
+                rescored,
+                movie_id=movie_id,
+                episode_id=episode_id,
+                min_seeders=global_min_seeders,
+            )
+            if ordered:
+                break
 
-    min_seeders_map = {idx.id: max(idx.min_seeders, global_min_seeders) for idx in indexers}
-    for fallback_qp in profiles[1:]:
-        rescored = rescore_releases(releases, fallback_qp, min_seeders_by_indexer=min_seeders_map)
-        if await _grab_best_candidate(
+    if not ordered:
+        return {"grabbed": False, "confirmation_required": False, "candidate": None, "reasons": []}
+
+    if check_size:
+        best = ordered[0]
+        guard = await evaluate_download_size_guard(session, best.size_bytes, media_type)
+        if guard["needs_confirmation"]:
+            return {
+                "grabbed": False,
+                "confirmation_required": True,
+                "reasons": guard["reasons"],
+                "candidate": {
+                    "indexer_id": best.indexer_id,
+                    "title": best.title,
+                    "download_url": best.download_url,
+                    "media_type": media_type,
+                    "movie_id": movie_id,
+                    "episode_id": episode_id,
+                    "info_hash": best.info_hash,
+                    "size_bytes": best.size_bytes,
+                },
+            }
+
+    for candidate in ordered:
+        q_item = await grab_release_to_client(
             session,
-            rescored,
+            title=candidate.title,
+            download_url=candidate.download_url,
             media_type=media_type,
             movie_id=movie_id,
             episode_id=episode_id,
-            min_seeders=global_min_seeders,
-        ):
-            return True
-    return False
+            indexer_id=candidate.indexer_id,
+            info_hash=candidate.info_hash,
+            size_bytes=candidate.size_bytes,
+        )
+        if q_item.status != "failed":
+            return {"grabbed": True, "confirmation_required": False, "candidate": None, "reasons": []}
+    return {"grabbed": False, "confirmation_required": False, "candidate": None, "reasons": []}
 
 
-async def auto_search_and_grab_movie(session: AsyncSession, movie: Movie) -> bool:
-    """Search indexers for a movie and grab the highest-scored accepted release."""
+async def auto_search_movie_with_guard(
+    session: AsyncSession, movie: Movie, *, check_size: bool = False
+) -> dict[str, Any]:
+    """Search indexers for a movie and grab (or return confirmation details if oversized)."""
     query = f"{movie.title} {movie.year}" if movie.year else movie.title
     return await _search_and_grab_with_fallback(
         session,
@@ -276,11 +401,20 @@ async def auto_search_and_grab_movie(session: AsyncSession, movie: Movie) -> boo
         imdb_id=movie.imdb_id,
         tmdb_id=movie.tmdb_id,
         movie_id=movie.id,
+        check_size=check_size,
     )
 
 
-async def auto_search_and_grab_episode(session: AsyncSession, series: Series, episode: Episode) -> bool:
-    """Search indexers for a TV episode and grab the highest-scored accepted release."""
+async def auto_search_and_grab_movie(session: AsyncSession, movie: Movie) -> bool:
+    """Search indexers for a movie and grab the highest-scored accepted release."""
+    res = await auto_search_movie_with_guard(session, movie, check_size=False)
+    return bool(res["grabbed"])
+
+
+async def auto_search_episode_with_guard(
+    session: AsyncSession, series: Series, episode: Episode, *, check_size: bool = False
+) -> dict[str, Any]:
+    """Search indexers for an episode and grab (or return confirmation details if oversized)."""
     tag = f"S{episode.season_number:02d}E{episode.episode_number:02d}"
     return await _search_and_grab_with_fallback(
         session,
@@ -292,7 +426,14 @@ async def auto_search_and_grab_episode(session: AsyncSession, series: Series, ep
         episode=episode.episode_number,
         imdb_id=series.imdb_id,
         episode_id=episode.id,
+        check_size=check_size,
     )
+
+
+async def auto_search_and_grab_episode(session: AsyncSession, series: Series, episode: Episode) -> bool:
+    """Search indexers for a TV episode and grab the highest-scored accepted release."""
+    res = await auto_search_episode_with_guard(session, series, episode, check_size=False)
+    return bool(res["grabbed"])
 
 
 async def auto_search_and_grab_series(session: AsyncSession, series: Series, episodes: list[Episode]) -> bool:
@@ -301,14 +442,16 @@ async def auto_search_and_grab_series(session: AsyncSession, series: Series, epi
     if target_ep is not None:
         return await auto_search_and_grab_episode(session, series, target_ep)
 
-    return await _search_and_grab_with_fallback(
+    res = await _search_and_grab_with_fallback(
         session,
         preferred_profile_id=series.quality_profile_id,
         query=series.title,
         search_type="tvsearch",
         media_type="episode",
         imdb_id=series.imdb_id,
+        check_size=False,
     )
+    return bool(res["grabbed"])
 
 
 async def search_missing_movies(session: AsyncSession) -> dict[str, int]:

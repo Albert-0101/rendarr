@@ -325,6 +325,49 @@ window.Rendarr = (() => {
     window.dispatchEvent(new CustomEvent("rentarr:theme-change", { detail: { theme: next } }));
   }
 
+  let themeTransitionTimer = null;
+
+  function switchThemeWithAnimation(nextTheme, triggerEl = null) {
+    const root = document.documentElement;
+    const reduced = typeof window.matchMedia === "function"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (triggerEl) {
+      triggerEl.classList.remove("is-switching");
+      void triggerEl.offsetWidth;
+      triggerEl.classList.add("is-switching");
+      setTimeout(() => triggerEl.classList.remove("is-switching"), 460);
+    }
+
+    if (reduced) {
+      applyTheme(nextTheme);
+      return;
+    }
+
+    if (triggerEl && typeof triggerEl.getBoundingClientRect === "function") {
+      const rect = triggerEl.getBoundingClientRect();
+      root.style.setProperty("--theme-toggle-x", `${Math.round(rect.left + rect.width / 2)}px`);
+      root.style.setProperty("--theme-toggle-y", `${Math.round(rect.top + rect.height / 2)}px`);
+    } else {
+      root.style.removeProperty("--theme-toggle-x");
+      root.style.removeProperty("--theme-toggle-y");
+    }
+
+    if (typeof document.startViewTransition === "function") {
+      document.startViewTransition(() => {
+        applyTheme(nextTheme);
+      });
+      return;
+    }
+
+    root.classList.add("theme-transitioning");
+    clearTimeout(themeTransitionTimer);
+    applyTheme(nextTheme);
+    themeTransitionTimer = setTimeout(() => {
+      root.classList.remove("theme-transitioning");
+    }, 400);
+  }
+
   function initTheme() {
     const raw = document.documentElement.dataset.theme || "dark";
     const current = THEMES.includes(raw) ? raw : "dark";
@@ -333,7 +376,7 @@ window.Rendarr = (() => {
     if (btn) {
       btn.addEventListener("click", () => {
         const active = document.documentElement.dataset.theme === "light" ? "light" : "dark";
-        applyTheme(active === "light" ? "dark" : "light");
+        switchThemeWithAnimation(active === "light" ? "dark" : "light", btn);
       });
     }
     document.addEventListener("click", (e) => {
@@ -1465,6 +1508,62 @@ window.Rendarr = (() => {
     return banner;
   }
 
+  async function confirmLargeDownload(title, sizeBytes, reasons = []) {
+    const detailLines = (reasons || []).map(r => `• ${r}`).join("\n");
+    const sizeText = sizeBytes ? ` (${formatBytes(sizeBytes)})` : "";
+    const msg = `"${title}"${sizeText} exceeds your download size threshold:\n\n${detailLines}\n\nDo you still want to download this file?`;
+    return confirm({
+      title: "Large Download Confirmation",
+      message: msg,
+      confirmLabel: "Download Anyway",
+      danger: false,
+    });
+  }
+
+  async function grabReleaseWithGuard(payload, { signal = null } = {}) {
+    const sizeBytes = Number(payload?.size_bytes || 0);
+    if (sizeBytes > 0) {
+      try {
+        const guard = await api(
+          `/api/system/download-guard?size_bytes=${encodeURIComponent(sizeBytes)}&media_type=${encodeURIComponent(payload.media_type || "movie")}`,
+          signal ? { signal } : {},
+        );
+        if (guard?.needs_confirmation) {
+          const ok = await confirmLargeDownload(payload.title || "Release", sizeBytes, guard.reasons || []);
+          if (!ok) return { cancelled: true };
+        }
+      } catch (err) {
+        if (err.name === "AbortError") throw err;
+      }
+    }
+    const data = await api("/api/indexers/grab", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      ...(signal ? { signal } : {}),
+    });
+    return { cancelled: false, data };
+  }
+
+  async function autoGrabWithGuard(searchUrl, { signal = null } = {}) {
+    const sep = searchUrl.includes("?") ? "&" : "?";
+    const res = await api(`${searchUrl}${sep}check_size=true`, {
+      method: "POST",
+      ...(signal ? { signal } : {}),
+    });
+    if (res?.confirmation_required && res?.candidate) {
+      const cand = res.candidate;
+      const ok = await confirmLargeDownload(cand.title || "Release", cand.size_bytes || 0, res.reasons || []);
+      if (!ok) return { grabbed: false, cancelled: true };
+      await api("/api/indexers/grab", {
+        method: "POST",
+        body: JSON.stringify(cand),
+        ...(signal ? { signal } : {}),
+      });
+      return { grabbed: true, cancelled: false };
+    }
+    return { grabbed: Boolean(res?.grabbed), cancelled: false };
+  }
+
   return {
     api,
     toast,
@@ -1473,6 +1572,8 @@ window.Rendarr = (() => {
     hideLoading,
     withBusyButton,
     confirm,
+    grabReleaseWithGuard,
+    autoGrabWithGuard,
     formatBytes,
     formatSpeed,
     formatEta,

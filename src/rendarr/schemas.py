@@ -291,7 +291,16 @@ class GrabReleaseIn(BaseModel):
 
 class DownloadClientIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    client_type: Literal["qbittorrent", "transmission", "builtin"]
+    client_type: Literal[
+        "qbittorrent",
+        "transmission",
+        "builtin",
+        "deluge",
+        "aria2",
+        "rtorrent",
+        "sabnzbd",
+        "nzbget",
+    ]
     host: str = "localhost"
     port: int = Field(ge=1, le=65535, default=8080)
     use_ssl: bool = False
@@ -445,6 +454,13 @@ class SettingsUpdate(BaseModel):
     remove_completed_downloads: bool | None = None
     seed_ratio_limit: float | None = Field(default=None, ge=0.0, le=100.0)
     seed_time_limit_minutes: int | None = Field(default=None, ge=0, le=43200)
+    preferred_size_mb: int | None = Field(default=None, ge=0, le=1_000_000)
+    max_storage_gb: float | None = Field(default=None, ge=0.0, le=100_000.0)
+    confirm_large_downloads: bool | None = None
+    auto_add_on_scan: bool | None = None
+    log_level: Literal["debug", "info", "warning", "error"] | None = None
+    history_retention_days: int | None = Field(default=None, ge=0, le=3650)
+    default_request_user: str | None = Field(default=None, min_length=1, max_length=100)
 
 
 class ResetApplicationIn(BaseModel):

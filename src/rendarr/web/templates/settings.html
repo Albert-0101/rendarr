@@ -22,6 +22,7 @@
       <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="downloads">Downloads</button>
       <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="livestream">Live Stream</button>
       <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="appearance">Appearance</button>
+      <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="miscellaneous">Miscellaneous</button>
       <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="danger">Danger Zone</button>
     </nav>
     <div class="settings-modal-content">
@@ -244,6 +245,22 @@
             <label for="st-seed-time">Seed Time Limit (minutes, 0 = unlimited)</label>
             <input class="input tabular" id="st-seed-time" type="number" min="0" max="43200" required>
           </div>
+          <div class="field">
+            <label for="st-preferred-size-mb">Preferred Download Size (MB)</label>
+            <input class="input tabular" id="st-preferred-size-mb" type="number" min="0" max="1000000" required>
+            <span class="field-hint">Popup confirms downloads &ge; 2&times; this size (0 = disabled).</span>
+          </div>
+          <div class="field">
+            <label for="st-max-storage-gb">Max Storage Limit (GB, 0 = auto free disk)</label>
+            <input class="input tabular" id="st-max-storage-gb" type="number" min="0" max="100000" step="0.5" required>
+            <span class="field-hint">Popup confirms downloads using &ge; 50% of max storage.</span>
+          </div>
+        </div>
+        <div class="field">
+          <label class="checkbox-row">
+            <input type="checkbox" id="st-confirm-large-dl">
+            Confirm before grabbing downloads &ge; 50% of max storage or &ge; 2&times; preferred size
+          </label>
         </div>
         <div class="field">
           <label class="checkbox-row">
@@ -341,15 +358,15 @@
       </div>
       <div class="panel panel-pad" style="margin-bottom:20px">
         <div class="field">
-          <label>Color Theme</label>
-          <div class="jf-tabs" role="radiogroup" aria-label="Color theme" style="flex-wrap:wrap">
-            <button type="button" class="jf-tab" data-set-theme="dark">Cinema Dark</button>
-            <button type="button" class="jf-tab" data-set-theme="light">Archival Paper</button>
-            <button type="button" class="jf-tab" data-set-theme="midnight">Midnight</button>
-            <button type="button" class="jf-tab" data-set-theme="nord">Nord</button>
-            <button type="button" class="jf-tab" data-set-theme="dracula">Dracula</button>
-            <button type="button" class="jf-tab" data-set-theme="forest">Forest</button>
-          </div>
+          <label for="st-theme">Color Theme</label>
+          <select class="select" id="st-theme" aria-label="Color theme">
+            <option value="dark">Cinema Dark</option>
+            <option value="light">Archival Paper</option>
+            <option value="midnight">Midnight</option>
+            <option value="nord">Nord</option>
+            <option value="dracula">Dracula</option>
+            <option value="forest">Forest</option>
+          </select>
         </div>
         <div class="form-grid-2">
           <div class="field">
@@ -397,6 +414,13 @@
             <option value="ko">Korean (ko)</option>
             <option value="zh">Chinese (zh)</option>
             <option value="ar">Arabic (ar)</option>
+            <option value="ru">Russian (ru)</option>
+            <option value="nl">Dutch (nl)</option>
+            <option value="pl">Polish (pl)</option>
+            <option value="tr">Turkish (tr)</option>
+            <option value="hi">Hindi (hi)</option>
+            <option value="sv">Swedish (sv)</option>
+            <option value="uk">Ukrainian (uk)</option>
           </select>
         </div>
         <div class="field">
@@ -414,6 +438,76 @@
             <input type="checkbox" id="st-autoplay-next">
             Autoplay next episode when current episode finishes
           </label>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB: MISCELLANEOUS -->
+<div class="settings-tab-panel" data-settings-panel="miscellaneous" hidden>
+  <div class="panel-grid">
+    <div>
+      <div class="section-head" style="margin-top:0">
+        <h2 class="section-title">Miscellaneous</h2>
+      </div>
+      <form class="panel panel-pad" id="settings-form-misc">
+        <div class="field">
+          <label class="checkbox-row">
+            <input type="checkbox" id="st-auto-add-scan">
+            Automatically add missing movies and TV series found on disk during Disk Scan
+          </label>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="st-log-level">Application Log Level</label>
+            <select class="select" id="st-log-level">
+              <option value="debug">Debug (Verbose)</option>
+              <option value="info">Info (Default)</option>
+              <option value="warning">Warning</option>
+              <option value="error">Error</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="st-history-days">History Retention (days, 0 = forever)</label>
+            <input class="input tabular" id="st-history-days" type="number" min="0" max="3650" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="st-default-req-user">Default Request Username</label>
+          <input class="input" id="st-default-req-user" maxlength="100" placeholder="admin" required>
+          <span class="field-hint">Default requester name used for new media requests.</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" type="submit" id="st-save-misc-btn">Save Miscellaneous Settings</button>
+        </div>
+      </form>
+    </div>
+
+    <div>
+      <div class="section-head" style="margin-top:0">
+        <h2 class="section-title">Utilities &amp; Diagnostics</h2>
+      </div>
+      <div class="panel panel-pad">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px">
+          <span class="muted" style="font-size:13px">Rendarr Version</span>
+          <span class="badge badge-neutral tabular" id="st-misc-version">—</span>
+        </div>
+        <div class="danger-zone-list" style="border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden">
+          <div class="danger-zone-row">
+            <div class="danger-zone-meta">
+              <div class="danger-zone-title">Run Library Disk Scan</div>
+              <div class="danger-zone-desc">Reconcile files on disk and auto-add untracked media.</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-misc-scan">Scan Disk</button>
+          </div>
+          <div class="danger-zone-row">
+            <div class="danger-zone-meta">
+              <div class="danger-zone-title">Export Settings Backup</div>
+              <div class="danger-zone-desc">Download non-secret runtime settings as JSON.</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-export-settings">Export JSON</button>
+          </div>
         </div>
       </div>
     </div>
@@ -557,6 +651,26 @@
           <button type="button" class="chip-toggle" data-sp-chip="ko" aria-pressed="false">Korean (ko)</button>
           <button type="button" class="chip-toggle" data-sp-chip="zh" aria-pressed="false">Chinese (zh)</button>
           <button type="button" class="chip-toggle" data-sp-chip="ar" aria-pressed="false">Arabic (ar)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="ru" aria-pressed="false">Russian (ru)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="nl" aria-pressed="false">Dutch (nl)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="pl" aria-pressed="false">Polish (pl)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="tr" aria-pressed="false">Turkish (tr)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="hi" aria-pressed="false">Hindi (hi)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="sv" aria-pressed="false">Swedish (sv)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="no" aria-pressed="false">Norwegian (no)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="da" aria-pressed="false">Danish (da)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="fi" aria-pressed="false">Finnish (fi)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="uk" aria-pressed="false">Ukrainian (uk)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="cs" aria-pressed="false">Czech (cs)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="el" aria-pressed="false">Greek (el)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="he" aria-pressed="false">Hebrew (he)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="id" aria-pressed="false">Indonesian (id)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="vi" aria-pressed="false">Vietnamese (vi)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="th" aria-pressed="false">Thai (th)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="ro" aria-pressed="false">Romanian (ro)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="hu" aria-pressed="false">Hungarian (hu)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="bn" aria-pressed="false">Bengali (bn)</button>
+          <button type="button" class="chip-toggle" data-sp-chip="fa" aria-pressed="false">Persian (fa)</button>
         </div>
         <div class="toolbar-left" style="margin-top:8px">
           <input class="input" id="sp-custom-code" placeholder="Other ISO-639-1 code (e.g. nl)" style="max-width:220px" maxlength="8">
@@ -657,7 +771,7 @@
   initSettingsMobileCard();
 
   // Category tabs
-  const validTabs = ["general", "automation", "downloads", "livestream", "appearance", "danger"];
+  const validTabs = ["general", "automation", "downloads", "livestream", "appearance", "miscellaneous", "danger"];
   function activateSettingsTab(tabName) {
     const target = validTabs.includes(tabName) ? tabName : "general";
     document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
@@ -818,20 +932,20 @@
     });
   }
 
-  function syncThemeButtons() {
-    const active = document.documentElement.dataset.theme || "dark";
-    document.querySelectorAll("[data-set-theme]").forEach(btn => {
-      const isMatch = btn.dataset.setTheme === active;
-      btn.classList.toggle("active", isMatch);
-      btn.setAttribute("aria-checked", isMatch ? "true" : "false");
-    });
+  const themeSelectEl = document.getElementById("st-theme");
+  function syncThemeDropdown() {
+    if (!themeSelectEl) return;
+    themeSelectEl.value = document.documentElement.dataset.theme || "dark";
   }
 
-  document.querySelectorAll("[data-set-theme]").forEach(btn => {
-    btn.addEventListener("click", () => applyTheme(btn.dataset.setTheme));
-  });
-  window.addEventListener("rentarr:theme-change", syncThemeButtons);
-  syncThemeButtons();
+  if (themeSelectEl) {
+    themeSelectEl.addEventListener("change", () => {
+      applyTheme(themeSelectEl.value);
+      toast("Color theme updated");
+    });
+  }
+  window.addEventListener("rentarr:theme-change", syncThemeDropdown);
+  syncThemeDropdown();
 
   document.querySelectorAll("[data-toggle-secret]").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -922,10 +1036,20 @@
       document.getElementById("st-min-seeders").value = cfg.minimum_seeders ?? 1;
       document.getElementById("st-seed-ratio").value = cfg.seed_ratio_limit ?? 0;
       document.getElementById("st-seed-time").value = cfg.seed_time_limit_minutes ?? 0;
+      document.getElementById("st-preferred-size-mb").value = cfg.preferred_size_mb ?? 2048;
+      document.getElementById("st-max-storage-gb").value = cfg.max_storage_gb ?? 0;
+      document.getElementById("st-confirm-large-dl").checked = cfg.confirm_large_downloads !== false;
       document.getElementById("st-remove-completed").checked = Boolean(cfg.remove_completed_downloads);
       document.getElementById("st-mfmt").value = cfg.movie_naming_format || "";
       document.getElementById("st-sfmt").value = cfg.series_naming_format || "";
       updateNamingPreviews();
+
+      document.getElementById("st-auto-add-scan").checked = cfg.auto_add_on_scan !== false;
+      document.getElementById("st-log-level").value = cfg.log_level || "info";
+      document.getElementById("st-history-days").value = cfg.history_retention_days ?? 90;
+      document.getElementById("st-default-req-user").value = cfg.default_request_user || "admin";
+      const miscVerEl = document.getElementById("st-misc-version");
+      if (miscVerEl && status?.version) miscVerEl.textContent = `v${status.version}`;
       const activeSubProviders = Array.isArray(cfg.subtitle_providers)
         ? cfg.subtitle_providers
         : ["opensubtitles", "subdl", "podnapisi"];
@@ -1027,12 +1151,63 @@
         minimum_seeders: Math.max(0, Number(document.getElementById("st-min-seeders").value) || 0),
         seed_ratio_limit: Math.max(0, Number(document.getElementById("st-seed-ratio").value) || 0),
         seed_time_limit_minutes: Math.max(0, Number(document.getElementById("st-seed-time").value) || 0),
+        preferred_size_mb: Math.max(0, Number(document.getElementById("st-preferred-size-mb").value) || 0),
+        max_storage_gb: Math.max(0, Number(document.getElementById("st-max-storage-gb").value) || 0),
+        confirm_large_downloads: document.getElementById("st-confirm-large-dl").checked,
         remove_completed_downloads: document.getElementById("st-remove-completed").checked,
         movie_naming_format: document.getElementById("st-mfmt").value.trim(),
         series_naming_format: document.getElementById("st-sfmt").value.trim(),
       },
       "Download settings saved"
     );
+  });
+
+  document.getElementById("settings-form-misc").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await saveServerSettings(
+      document.getElementById("st-save-misc-btn"),
+      {
+        auto_add_on_scan: document.getElementById("st-auto-add-scan").checked,
+        log_level: document.getElementById("st-log-level").value,
+        history_retention_days: Math.max(0, Number(document.getElementById("st-history-days").value) || 0),
+        default_request_user: document.getElementById("st-default-req-user").value.trim() || "admin",
+      },
+      "Miscellaneous settings saved"
+    );
+  });
+
+  document.getElementById("btn-misc-scan").addEventListener("click", (e) => {
+    withBusyButton(e.currentTarget, "Scanning...", async () => {
+      try {
+        const res = await api("/api/system/tasks/library_scan/run", { method: "POST" });
+        const r = res.result || {};
+        toast(`Scan complete: ${r.movies_added || 0} movie(s) added, ${r.series_added || 0} series added, ${r.movies_updated || 0} movie(s) updated`);
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+  });
+
+  document.getElementById("btn-export-settings").addEventListener("click", async () => {
+    try {
+      const cfg = await api("/api/system/settings");
+      const redacted = { ...cfg };
+      ["tmdb_api_key", "opensubtitles_api_key", "subdl_api_key"].forEach((k) => {
+        if (redacted[k]) redacted[k] = "***REDACTED***";
+      });
+      const blob = new Blob([JSON.stringify(redacted, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "rendarr-settings-backup.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast("Settings backup exported");
+    } catch (err) {
+      toast(err.message, "error");
+    }
   });
 
   function updateNamingPreviews() {
@@ -1438,7 +1613,7 @@
   });
 
   document.addEventListener("DOMContentLoaded", () => {
-    syncThemeButtons();
+    syncThemeDropdown();
     loadSettings();
   });
 })();

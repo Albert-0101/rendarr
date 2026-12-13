@@ -31,7 +31,7 @@
 <script>
 (() => {
   const SERIES_ID = {{ series_id }};
-  const { api, toast, confirm, formatBytes, esc, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
+  const { api, toast, confirm, grabReleaseWithGuard, autoGrabWithGuard, formatBytes, esc, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
   let seriesData = null;
 
   function openEpisodePlayer(epId, label, hasFile) {
@@ -336,18 +336,20 @@
               btn.disabled = true;
               btn.textContent = "Grabbing...";
               try {
-                await api("/api/indexers/grab", {
-                  method: "POST",
-                  body: JSON.stringify({
-                    indexer_id: rel.indexer_id,
-                    title: rel.title,
-                    download_url: rel.download_url,
-                    media_type: "tv",
-                    episode_id: epId,
-                    info_hash: rel.info_hash,
-                    size_bytes: rel.size_bytes,
-                  }),
+                const grabRes = await grabReleaseWithGuard({
+                  indexer_id: rel.indexer_id,
+                  title: rel.title,
+                  download_url: rel.download_url,
+                  media_type: "episode",
+                  episode_id: epId,
+                  info_hash: rel.info_hash,
+                  size_bytes: rel.size_bytes,
                 });
+                if (grabRes.cancelled) {
+                  btn.disabled = false;
+                  btn.textContent = "Grab";
+                  return;
+                }
                 btn.textContent = "Queued";
                 toast(`Sent ${tag} release to download queue`);
                 refreshNavBadges();
@@ -379,14 +381,16 @@
       searchBtn.disabled = true;
       searchBtn.textContent = "Searching...";
       try {
-        const res = await api(`/api/episodes/${epId}/search`, { method: "POST" });
-        toast(
-          res.grabbed ? `Best matching release for ${tag} sent to download queue` : `No matching release found for ${tag}`,
-          res.grabbed ? "ok" : "warn",
-        );
-        if (res.grabbed) {
-          await loadDetail();
-          refreshNavBadges();
+        const res = await autoGrabWithGuard(`/api/episodes/${epId}/search`);
+        if (!res.cancelled) {
+          toast(
+            res.grabbed ? `Best matching release for ${tag} sent to download queue` : `No matching release found for ${tag}`,
+            res.grabbed ? "ok" : "warn",
+          );
+          if (res.grabbed) {
+            await loadDetail();
+            refreshNavBadges();
+          }
         }
       } catch (err) {
         toast(err.message, "error");
