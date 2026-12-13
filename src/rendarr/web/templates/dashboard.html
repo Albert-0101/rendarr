@@ -153,7 +153,7 @@
 
     if (isInteractionActive(qEl)) return;
 
-    qEl.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Release</th><th>Status</th><th>Progress</th><th>Speed / ETA</th><th></th></tr></thead><tbody>${
+    qEl.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Release</th><th>Status</th><th>Progress</th><th class="col-hide-mobile">Speed / ETA</th><th></th></tr></thead><tbody>${
       slice.map(item => {
         const stream = item.movie_id
           ? playable.movieMap.get(item.movie_id)
@@ -166,9 +166,9 @@
               <div class="progress-track"><div class="progress-fill ${item.progress >= 100 ? 'done' : ''}" data-q-bar style="width:${item.progress}%"></div></div>
               <span class="dim" data-q-pct style="font-size:11.5px">${item.progress}%</span>
             </td>
-            <td class="tabular muted" data-q-speed>${formatSpeed(item.download_speed)} · ${formatEta(item.eta_seconds)}</td>
-            <td>
-              ${stream ? `<button type="button" class="btn btn-live btn-sm" data-dash-stream='${esc(JSON.stringify(stream))}'>Watch Live</button>` : `<span class="dim tabular">${formatBytes(item.size_bytes)}</span>`}
+            <td class="tabular muted col-hide-mobile" data-q-speed>${formatSpeed(item.download_speed)} · ${formatEta(item.eta_seconds)}</td>
+            <td class="nowrap">
+              ${stream ? `<button type="button" class="btn btn-live btn-sm" data-dash-stream='${esc(JSON.stringify(stream))}'>Watch Live</button>` : `<span class="dim tabular nowrap">${formatBytes(item.size_bytes)}</span>`}
             </td>
           </tr>
         `;

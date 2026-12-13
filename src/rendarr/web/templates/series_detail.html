@@ -177,10 +177,15 @@
                         <td>${(ep.subtitles_found || []).map(l => `<span class="badge badge-neutral">${esc(l)}</span>`).join(" ") || '<span class="dim">—</span>'}</td>
                         <td class="btn-row">
                           ${(ep.playable || ep.has_file) ? `<button type="button" class="btn ${ep.is_live_download && !ep.has_file ? 'btn-live' : 'btn-primary'} btn-sm" data-ep-watch="${ep.id}" data-has-file="${ep.has_file ? 'true' : 'false'}" data-label="${esc(tag + " - " + ep.title)}">${ep.is_live_download && !ep.has_file ? "Watch Live" : "Watch"}</button>` : ""}
-                          ${!ep.has_file ? `<button type="button" class="btn btn-secondary btn-sm" data-ep-request="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Request</button>` : ""}
-                          <button type="button" class="btn btn-ghost btn-sm" data-ep-mon="${ep.id}" data-val="${!ep.monitored}">${ep.monitored ? "Unmonitor" : "Monitor"}</button>
                           <button type="button" class="btn btn-secondary btn-sm" data-ep-search="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Auto-Grab</button>
                           <button type="button" class="btn btn-ghost btn-sm" data-ep-releases="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Releases</button>
+                          <details class="inline-actions-more">
+                            <summary class="btn btn-ghost btn-sm">More</summary>
+                            <span class="inline-actions-items">
+                              <button type="button" class="btn btn-ghost btn-sm" data-ep-mon="${ep.id}" data-val="${!ep.monitored}">${ep.monitored ? "Unmonitor" : "Monitor"}</button>
+                              ${!ep.has_file ? `<button type="button" class="btn btn-secondary btn-sm" data-ep-request="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Request</button>` : ""}
+                            </span>
+                          </details>
                         </td>
                       </tr>
                     `;

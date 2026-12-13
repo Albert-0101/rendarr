@@ -377,14 +377,17 @@
           });
         } else {
           cEl.innerHTML = `<div class="table-wrap"><table>
-            <thead><tr><th>Name</th><th>Type</th><th>Endpoint</th><th>Categories</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Name</th><th class="col-hide-mobile">Type</th><th>Endpoint</th><th class="col-hide-mobile">Categories</th><th>Actions</th></tr></thead>
             <tbody>
               ${clients.map(c => `
                 <tr>
-                  <td><strong>${esc(c.name)}</strong></td>
-                  <td><span class="badge badge-neutral">${esc(c.client_type)}</span></td>
+                  <td>
+                    <strong>${esc(c.name)}</strong>
+                    <div class="dim" style="font-size:11.5px">${esc(c.client_type)}</div>
+                  </td>
+                  <td class="col-hide-mobile"><span class="badge badge-neutral">${esc(c.client_type)}</span></td>
                   <td class="mono muted">${c.client_type === "builtin" ? "Built-in (local)" : `${c.use_ssl ? "https" : "http"}://${esc(c.host)}:${c.port}`}</td>
-                  <td class="muted">${esc(c.category_movies)} / ${esc(c.category_tv)}</td>
+                  <td class="muted col-hide-mobile">${esc(c.category_movies)} / ${esc(c.category_tv)}</td>
                   <td class="btn-row">
                     <button type="button" class="btn btn-secondary btn-sm" data-test-dc="${c.id}">Test</button>
                     <button type="button" class="btn btn-danger btn-sm" data-del-dc="${c.id}" data-dc-name="${esc(c.name)}">Delete</button>

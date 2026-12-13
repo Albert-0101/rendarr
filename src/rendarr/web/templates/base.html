@@ -23,7 +23,7 @@
       } catch {}
     })();
   </script>
-  <link rel="stylesheet" href="/static/css/app.css?v=3">
+  <link rel="stylesheet" href="/static/css/app.css?v=4">
 </head>
 <body>
   <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
@@ -198,7 +198,10 @@
     <div class="modal-body" style="padding:12px">
       <div class="player-status-banner" id="sp-status-banner" role="status" aria-live="polite" hidden>
         <span class="player-status-text" id="sp-status-text"></span>
-        <button type="button" class="btn btn-secondary btn-sm" id="sp-retry-btn" hidden>Retry Stream</button>
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary btn-sm" id="sp-scan-btn" hidden>Scan Disk</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="sp-retry-btn" hidden>Retry Stream</button>
+        </div>
       </div>
       <div class="jf-player-shell" style="margin-bottom:0">
         <video id="sp-video" controls playsinline crossorigin="anonymous"></video>
@@ -426,7 +429,7 @@
     </form>
   </dialog>
 
-  <script src="/static/js/app.js?v=3"></script>
+  <script src="/static/js/app.js?v=4"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

@@ -140,7 +140,9 @@
   function renderGrid(items, sourceLabel, tmdbConfigured) {
     currentItems = items;
     const srcEl = document.getElementById("discover-source");
-    srcEl.textContent = "Source: IMDb";
+    srcEl.textContent = tmdbConfigured
+      ? "Source: TMDb + IMDb"
+      : `Source: ${sourceLabel || "IMDb"}`;
 
     const grid = document.getElementById("discover-grid");
     if (!items.length) {
@@ -233,17 +235,19 @@
     const lib = findLibraryMatch(item);
     const st = itemStatusHtml(item);
     let streamBtn = "";
-    if (lib?.stream_url || item.imdb_id || item.tmdb_id) {
-      streamBtn = `<button type="button" class="btn btn-live btn-sm" data-stream-idx="${idx}">Live Stream</button>`;
+    if (lib?.stream_url) {
+      streamBtn = `<button type="button" class="btn btn-live btn-sm" data-stream-idx="${idx}">Watch Live</button>`;
+    } else if (item.imdb_id || item.tmdb_id) {
+      streamBtn = `<button type="button" class="btn btn-embed btn-sm" data-stream-idx="${idx}" title="Stream via external third-party embed (no local subtitle sync)">Stream (Embed)</button>`;
     } else if (loading) {
-      streamBtn = `<button type="button" class="btn btn-live btn-sm" disabled>Loading Stream...</button>`;
+      streamBtn = `<button type="button" class="btn btn-embed btn-sm" disabled>Loading Stream...</button>`;
     }
     const actionBtns = st.actions
       ? `${streamBtn}${st.actions}`
       : `
+      <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add to Library</button>
       ${streamBtn}
       <button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>
-      <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add to Library</button>
     `;
     const metaFacts = [
       item.media_type === "movie" ? "Movie" : "TV Series",
@@ -264,7 +268,7 @@
                     <table><thead><tr><th>Ep</th><th>Title</th><th>Air Date</th><th></th></tr></thead><tbody>
                       ${eps.map(e => {
                         const epTag = `S${String(e.season_number).padStart(2, "0")}E${String(e.episode_number).padStart(2, "0")}`;
-                        return `<tr><td class="tabular muted">${epTag}</td><td>${esc(e.title)}</td><td class="tabular muted">${e.air_date || "TBA"}</td><td style="text-align:right"><div class="btn-row" style="justify-content:flex-end"><button type="button" class="btn btn-live btn-sm" data-stream-ep-idx="${idx}" data-s="${e.season_number}" data-e="${e.episode_number}">Live Stream</button><button type="button" class="btn btn-secondary btn-sm" data-req-ep-idx="${idx}" data-s="${e.season_number}" data-e="${e.episode_number}">Request</button></div></td></tr>`;
+                        return `<tr><td class="tabular muted">${epTag}</td><td>${esc(e.title)}</td><td class="tabular muted">${e.air_date || "TBA"}</td><td style="text-align:right"><div class="btn-row" style="justify-content:flex-end"><button type="button" class="btn btn-embed btn-sm" data-stream-ep-idx="${idx}" data-s="${e.season_number}" data-e="${e.episode_number}" title="Stream via external embed">Stream (Embed)</button><button type="button" class="btn btn-secondary btn-sm" data-req-ep-idx="${idx}" data-s="${e.season_number}" data-e="${e.episode_number}">Request</button></div></td></tr>`;
                       }).join("")}
                     </tbody></table>
                   </div>
@@ -339,7 +343,7 @@
     const actions = st.actions || `
       <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add</button>
       ${showOnCards
-        ? `<button type="button" class="btn btn-live btn-sm" data-stream-idx="${idx}">Live Stream</button>`
+        ? `<button type="button" class="btn btn-embed btn-sm" data-stream-idx="${idx}" title="Stream via external third-party embed">Stream (Embed)</button>`
         : `<button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>`}
     `;
     const metaLine = `${item.year ? item.year : ""}${item.year ? " · " : ""}${item.media_type === "movie" ? "Movie" : "TV Series"}`;
@@ -713,7 +717,7 @@
       openPlayerModal({
         embedSources,
         title: `${item.title} · ${epTag}`,
-        subtitle: epObj?.title ? `${epObj.title} · Live stream · No download` : "Live stream · No download",
+        subtitle: epObj?.title ? `${epObj.title} · External embed (no local subtitle sync)` : "External embed · no local subtitle sync",
         mediaType: "series",
       });
       return;
@@ -747,7 +751,7 @@
         openPlayerModal({
           embedSources,
           title,
-          subtitle: "Live stream · No download",
+          subtitle: "External embed (no local subtitle sync)",
           mediaType: "movie",
         });
         return;
@@ -764,7 +768,7 @@
       openPlayerModal({
         embedSources,
         title: `${item.title} · ${epTag}`,
-        subtitle: firstEp?.title ? `${firstEp.title} · Live stream · No download` : "Live stream · No download",
+        subtitle: firstEp?.title ? `${firstEp.title} · External embed (no local subtitle sync)` : "External embed (no local subtitle sync)",
         mediaType: "series",
       });
       return;

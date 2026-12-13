@@ -575,21 +575,24 @@ window.Rendarr = (() => {
 
   let lastPlayerOpts = null;
 
-  function setPlayerStatus(text = "", { kind = "", showRetry = false } = {}) {
+  function setPlayerStatus(text = "", { kind = "", showRetry = false, showScan = false } = {}) {
     const banner = document.getElementById("sp-status-banner");
     const textEl = document.getElementById("sp-status-text");
     const retryBtn = document.getElementById("sp-retry-btn");
+    const scanBtn = document.getElementById("sp-scan-btn");
     if (!banner || !textEl) return;
     if (!text) {
       banner.hidden = true;
       banner.className = "player-status-banner";
       textEl.textContent = "";
       if (retryBtn) retryBtn.hidden = true;
+      if (scanBtn) scanBtn.hidden = true;
       return;
     }
     banner.className = `player-status-banner${kind ? ` ${kind}` : ""}`;
     textEl.textContent = text;
     if (retryBtn) retryBtn.hidden = !showRetry;
+    if (scanBtn) scanBtn.hidden = !showScan;
     banner.hidden = false;
   }
 
@@ -697,8 +700,8 @@ window.Rendarr = (() => {
         const isLive = Boolean(lastPlayerOpts?.subtitle && /live|download/i.test(lastPlayerOpts.subtitle));
         const msg = isLive
           ? "Stream not ready yet — active torrent downloads need a few sequential pieces before playback starts."
-          : "Failed to load media stream. Verify the file exists on disk or retry.";
-        setPlayerStatus(msg, { kind: "error", showRetry: true });
+          : "Stream file unavailable on disk. Run Scan Disk to refresh library paths or retry.";
+        setPlayerStatus(msg, { kind: "error", showRetry: true, showScan: !isLive });
       });
       const retryBtn = document.getElementById("sp-retry-btn");
       if (retryBtn) {
@@ -709,6 +712,25 @@ window.Rendarr = (() => {
           video.src = `${lastPlayerOpts.url}${sep}_t=${Date.now()}`;
           video.load();
           video.play().catch(() => {});
+        });
+      }
+      const scanBtn = document.getElementById("sp-scan-btn");
+      if (scanBtn) {
+        scanBtn.addEventListener("click", async () => {
+          await withBusyButton(scanBtn, "Scanning...", async () => {
+            try {
+              await api("/api/system/tasks/library_scan/run", { method: "POST" });
+              if (lastPlayerOpts?.url) {
+                setPlayerStatus("Disk scanned — retrying stream...", { kind: "buffering" });
+                const sep = lastPlayerOpts.url.includes("?") ? "&" : "?";
+                video.src = `${lastPlayerOpts.url}${sep}_t=${Date.now()}`;
+                video.load();
+                video.play().catch(() => {});
+              }
+            } catch (err) {
+              toast(err.message, "error");
+            }
+          });
         });
       }
       dlg.addEventListener("keydown", (e) => {
@@ -890,11 +912,23 @@ window.Rendarr = (() => {
           !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
         ) {
           e.preventDefault();
-          topSearchInput.focus();
-          topSearchInput.select();
+          requestAnimationFrame(() => {
+            topSearchInput.focus();
+            topSearchInput.select();
+          });
         }
       });
     }
+
+    document.addEventListener("error", (e) => {
+      const img = e.target;
+      if (!(img instanceof HTMLImageElement)) return;
+      if (!img.closest(".poster-box, .jf-hero-poster")) return;
+      const fallback = document.createElement("div");
+      fallback.className = "poster-fallback";
+      fallback.textContent = img.getAttribute("alt") || "No Poster";
+      img.replaceWith(fallback);
+    }, true);
 
     refreshNavBadges();
     initMobileInstall();

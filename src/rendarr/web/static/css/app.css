@@ -873,6 +873,22 @@ tbody tr:hover {
   color: var(--text);
 }
 
+.btn-embed {
+  background: var(--info-soft);
+  border-color: var(--info-border);
+  color: var(--info-text);
+  font-weight: 600;
+}
+
+.btn-embed:hover:not(:disabled) {
+  background: var(--info-border);
+  color: var(--text);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
 .btn-secondary {
   background: var(--bg-elevated);
   border-color: var(--border-strong);
@@ -1507,6 +1523,33 @@ td.btn-row > :last-child {
   width: 100%;
 }
 
+.inline-actions-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inline-actions-more > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.inline-actions-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.inline-actions-more[open] > summary {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.inline-actions-items {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 /* Empty & Skeleton States */
 .empty-state {
   padding: 40px 24px;
@@ -2064,6 +2107,33 @@ dialog.modal::backdrop {
   pointer-events: none;
 }
 
+.poster-box .badge {
+  background: rgba(11, 12, 14, 0.88);
+  color: #f4f3ef;
+  border-color: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(4px);
+}
+
+.poster-box .badge-ok {
+  color: #6ee7a8;
+  border-color: rgba(110, 231, 168, 0.45);
+}
+
+.poster-box .badge-live {
+  color: #5eead4;
+  border-color: rgba(45, 212, 191, 0.55);
+}
+
+.poster-box .badge-warn {
+  color: #fcd34d;
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.poster-box .badge-info {
+  color: #93c5fd;
+  border-color: rgba(96, 165, 250, 0.45);
+}
+
 .jf-play-overlay {
   position: absolute;
   inset: 0;
@@ -2419,8 +2489,59 @@ dialog.modal::backdrop {
     padding: 0 14px;
   }
 
+  #topbar-settings-btn {
+    display: none;
+  }
+
+  .modal-header > .btn-ghost.btn-sm,
+  .modal-header .player-sub-bar > .btn-ghost.btn-sm {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
   .content {
     padding: 16px;
+  }
+}
+
+@media (max-width: 720px) {
+  .topbar {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    gap: 10px;
+  }
+
+  .topbar-left {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .topbar-right {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+
+  .topbar-search {
+    max-width: none;
+    flex: 1 1 auto;
+  }
+
+  #discover-form {
+    flex-wrap: wrap;
+    max-width: none !important;
+    flex: 1 1 100% !important;
+  }
+
+  #discover-form .input {
+    flex: 1 1 100% !important;
+    min-width: 0 !important;
+  }
+
+  #discover-form .select {
+    flex: 1 1 0 !important;
+    width: auto !important;
+    min-width: 0;
   }
 }
 
