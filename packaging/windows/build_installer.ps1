@@ -34,9 +34,10 @@ $PayloadZip = Join-Path $env:TEMP ("rentarr-payload-" + [Guid]::NewGuid().ToStri
 
 try {
     Write-Host "Compiling Rendarr.exe..."
-    & $Csc /nologo /optimize+ /target:winexe /win32icon:$IconPath /out:$DesktopExeTemp `
+    & $Csc /nologo /optimize+ /target:winexe /win32icon:$IconPath /resource:"$IconPath,rendarr.ico" /out:$DesktopExeTemp `
         /reference:System.dll `
         /reference:System.Drawing.dll `
+        /reference:System.Web.Extensions.dll `
         /reference:System.Windows.Forms.dll `
         (Join-Path $PSScriptRoot "RendarrDesktop.cs")
     if ($LASTEXITCODE -ne 0) { throw "Failed to compile Rendarr.exe" }

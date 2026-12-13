@@ -27,6 +27,8 @@ async def test_pwa_manifest_and_service_worker(app_client):
     assert "rendarr-pwa-v1" in sw_resp.text
 
     for icon_path in (
+        "/favicon.ico",
+        "/static/icons/favicon.ico",
         "/static/icons/icon.svg",
         "/static/icons/icon-180.png",
         "/static/icons/icon-192.png",
@@ -40,6 +42,7 @@ async def test_pwa_manifest_and_service_worker(app_client):
     page_resp = await client.get("/")
     assert page_resp.status_code == 200
     assert '<link rel="manifest" href="/manifest.webmanifest">' in page_resp.text
+    assert '<link rel="icon" href="/favicon.ico"' in page_resp.text
     assert 'navigator.serviceWorker.register("/sw.js"' in page_resp.text
     assert 'id="android-install-banner"' in page_resp.text
     assert 'id="mobile-install-dialog"' in page_resp.text

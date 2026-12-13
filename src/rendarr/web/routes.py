@@ -110,6 +110,14 @@ async def pwa_manifest() -> FileResponse:
     )
 
 
+@router.get("/favicon.ico")
+async def favicon() -> FileResponse:
+    return FileResponse(
+        STATIC_DIR / "icons" / "favicon.ico",
+        media_type="image/x-icon",
+    )
+
+
 @router.get("/sw.js")
 async def pwa_service_worker() -> FileResponse:
     return FileResponse(

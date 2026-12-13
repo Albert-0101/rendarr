@@ -4,6 +4,8 @@ using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -11,6 +13,8 @@ namespace RendarrInstaller
 {
     internal static class Program
     {
+        [DllImport("shell32.dll")]
+        private static extern void SHChangeNotify(int wEventId, int uFlags, IntPtr dwItem1, IntPtr dwItem2);
         [STAThread]
         private static int Main(string[] args)
         {
@@ -131,7 +135,8 @@ namespace RendarrInstaller
 
                 if (progressCallback != null) progressCallback(85, "Creating shortcuts and uninstaller...");
                 string exePath = Path.Combine(installDir, "Rendarr.exe");
-                string iconLocation = exePath + ",0";
+                string icoPath = Path.Combine(installDir, "rendarr.ico");
+                string iconLocation = File.Exists(icoPath) ? icoPath + ",0" : exePath + ",0";
                 if (desktopShortcut)
                 {
                     string desktopLnk = Path.Combine(
@@ -142,19 +147,23 @@ namespace RendarrInstaller
                 }
                 if (startMenuShortcut)
                 {
-                    string startMenuDir = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.Programs),
-                        "Rendarr"
-                    );
-                    Directory.CreateDirectory(startMenuDir);
+                    string programsDir = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+                    string startMenuRootLnk = Path.Combine(programsDir, "Rendarr.lnk");
                     CreateShortcut(
-                        Path.Combine(startMenuDir, "Rendarr.lnk"),
+                        startMenuRootLnk,
                         exePath,
                         installDir,
                         "Rendarr Media Automation Desktop",
                         iconLocation
                     );
+                    string startMenuDir = Path.Combine(programsDir, "Rendarr");
+                    if (Directory.Exists(startMenuDir))
+                    {
+                        try { Directory.Delete(startMenuDir, true); } catch { }
+                    }
                 }
+
+                try { SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero); } catch { }
 
                 WriteUninstallMetadata(installDir);
                 if (progressCallback != null) progressCallback(100, "Installation complete!");
@@ -204,6 +213,25 @@ namespace RendarrInstaller
             catch { }
         }
 
+        private static string ReadInstalledVersion(string installDir)
+        {
+            try
+            {
+                string pyproject = Path.Combine(installDir, "pyproject.toml");
+                if (File.Exists(pyproject))
+                {
+                    string text = File.ReadAllText(pyproject);
+                    Match m = Regex.Match(text, @"^\s*version\s*=\s*""([^""]+)""", RegexOptions.Multiline);
+                    if (m.Success && !string.IsNullOrWhiteSpace(m.Groups[1].Value))
+                    {
+                        return m.Groups[1].Value.Trim();
+                    }
+                }
+            }
+            catch { }
+            return "0.2.0";
+        }
+
         private static void WriteUninstallMetadata(string installDir)
         {
             string uninstallBat = Path.Combine(installDir, "Uninstall.bat");
@@ -211,21 +239,26 @@ namespace RendarrInstaller
                 Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                 "Rendarr.lnk"
             );
-            string startMenuDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.Programs),
-                "Rendarr"
-            );
+            string programsDir = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+            string startMenuLnk = Path.Combine(programsDir, "Rendarr.lnk");
+            string startMenuDir = Path.Combine(programsDir, "Rendarr");
 
             string batContent = string.Join("\r\n", new string[]
             {
                 "@echo off",
                 "taskkill /F /IM Rendarr.exe >nul 2>&1",
                 string.Format("if exist \"{0}\" del /Q \"{0}\"", desktopLnk),
+                string.Format("if exist \"{0}\" del /Q \"{0}\"", startMenuLnk),
                 string.Format("if exist \"{0}\" rmdir /S /Q \"{0}\"", startMenuDir),
                 "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Rendarr\" /f >nul 2>&1",
                 string.Format("start \"\" /B cmd /c \"ping 127.0.0.1 -n 2 >nul & rmdir /S /Q \"\"{0}\"\"\"", installDir)
             });
             File.WriteAllText(uninstallBat, batContent);
+
+            string installedVersion = ReadInstalledVersion(installDir);
+            string exePath = Path.Combine(installDir, "Rendarr.exe");
+            string icoPath = Path.Combine(installDir, "rendarr.ico");
+            string displayIcon = File.Exists(icoPath) ? icoPath + ",0" : exePath + ",0";
 
             try
             {
@@ -236,9 +269,9 @@ namespace RendarrInstaller
                     if (key != null)
                     {
                         key.SetValue("DisplayName", "Rendarr");
-                        key.SetValue("DisplayVersion", "0.1.1");
+                        key.SetValue("DisplayVersion", installedVersion);
                         key.SetValue("Publisher", "Rendarr");
-                        key.SetValue("DisplayIcon", Path.Combine(installDir, "Rendarr.exe") + ",0");
+                        key.SetValue("DisplayIcon", displayIcon);
                         key.SetValue("InstallLocation", installDir);
                         key.SetValue("UninstallString", "\"" + uninstallBat + "\"");
                         key.SetValue("NoModify", 1, RegistryValueKind.DWord);
@@ -255,12 +288,13 @@ namespace RendarrInstaller
                 Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                 "Rendarr.lnk"
             );
-            string startMenuDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.Programs),
-                "Rendarr"
-            );
+            string programsDir = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+            string startMenuLnk = Path.Combine(programsDir, "Rendarr.lnk");
+            string startMenuDir = Path.Combine(programsDir, "Rendarr");
             try { if (File.Exists(desktopLnk)) File.Delete(desktopLnk); } catch { }
+            try { if (File.Exists(startMenuLnk)) File.Delete(startMenuLnk); } catch { }
             try { if (Directory.Exists(startMenuDir)) Directory.Delete(startMenuDir, true); } catch { }
+            try { SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero); } catch { }
             try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Rendarr", false); } catch { }
             try { if (Directory.Exists(installDir)) Directory.Delete(installDir, true); } catch { }
             if (!silent)
