@@ -9,6 +9,7 @@ build/
 .pytest_cache/
 .ruff_cache/
 data/
+*.code-workspace
 *.db
 *.db-wal
 *.db-shm
