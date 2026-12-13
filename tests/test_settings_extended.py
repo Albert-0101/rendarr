@@ -150,3 +150,6 @@ async def test_settings_page_renders_tabs_and_new_controls(app_client):
         "st-autoplay-next",
     ):
         assert f'id="{control_id}"' in html
+    assert html.count("function bindLocalPref(") == 1
+    assert '"livestream"' in html
+    assert "syncFallbackCard" in html

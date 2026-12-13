@@ -578,19 +578,28 @@
   const { api, toast, withBusyButton, confirm, formatBytes, relativeTime, esc, applyTheme, refreshNavBadges, emptyState, copyText, getMobileAccessInfo, triggerPwaInstall, isStandalonePwa, openOnboardingWizard } = window.Rentarr;
 
   const settingsDlg = document.getElementById("settings-dialog");
+  const fallbackCard = document.getElementById("settings-fallback-card");
   const openSettingsBtn = document.getElementById("btn-open-settings-modal");
   const closeSettingsBtn = document.getElementById("btn-close-settings-modal");
+
+  function syncFallbackCard() {
+    if (fallbackCard) {
+      fallbackCard.hidden = Boolean(settingsDlg && settingsDlg.open);
+    }
+  }
 
   function openSettingsModal() {
     if (settingsDlg && !settingsDlg.open && typeof settingsDlg.showModal === "function") {
       settingsDlg.showModal();
     }
+    syncFallbackCard();
   }
 
   function closeSettingsModal() {
     if (settingsDlg && settingsDlg.open) {
       settingsDlg.close();
     }
+    syncFallbackCard();
     if (window.history.length > 1 && document.referrer && new URL(document.referrer).origin === window.location.origin) {
       window.history.back();
     } else {
@@ -601,6 +610,7 @@
   if (openSettingsBtn) openSettingsBtn.addEventListener("click", openSettingsModal);
   if (closeSettingsBtn) closeSettingsBtn.addEventListener("click", closeSettingsModal);
   if (settingsDlg) {
+    settingsDlg.addEventListener("close", syncFallbackCard);
     settingsDlg.addEventListener("cancel", (e) => {
       e.preventDefault();
       closeSettingsModal();
@@ -609,6 +619,8 @@
       if (e.target === settingsDlg) closeSettingsModal();
     });
     openSettingsModal();
+  } else {
+    syncFallbackCard();
   }
 
   async function initSettingsMobileCard() {
@@ -645,7 +657,7 @@
   initSettingsMobileCard();
 
   // Category tabs
-  const validTabs = ["general", "automation", "downloads", "appearance", "danger"];
+  const validTabs = ["general", "automation", "downloads", "livestream", "appearance", "danger"];
   function activateSettingsTab(tabName) {
     const target = validTabs.includes(tabName) ? tabName : "general";
     document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
@@ -667,38 +679,8 @@
         // ignore
       }
     });
-  }
+  });
 
-  function bindLocalPref(elId, storageKey, defaultVal, toastLabel, isCheckbox = false) {
-    const el = document.getElementById(elId);
-    if (!el) return null;
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (isCheckbox) {
-        el.checked = raw === null ? Boolean(defaultVal) : raw === "true";
-      } else {
-        el.value = raw ?? defaultVal;
-      }
-    } catch {
-      if (isCheckbox) el.checked = Boolean(defaultVal);
-      else el.value = defaultVal;
-    }
-    el.addEventListener("change", () => {
-      try {
-        localStorage.setItem(storageKey, isCheckbox ? String(el.checked) : String(el.value || defaultVal).trim());
-        if (toastLabel) toast(toastLabel);
-      } catch {
-        // ignore
-      }
-    });
-    return el;
-  }
-
-  const lsProviderEl = bindLocalPref("st-ls-provider", "rentarr-ls-provider", "auto", "Default live stream provider updated");
-  const lsCustomUrlEl = bindLocalPref("st-ls-custom-url", "rentarr-ls-custom-url", "", "Custom embed URL updated");
-  const lsPreferLibEl = bindLocalPref("st-ls-prefer-library", "rentarr-ls-prefer-library", true, "Live stream library preference updated", true);
-  const lsShowCardsEl = bindLocalPref("st-ls-show-on-cards", "rentarr-ls-show-on-cards", true, "Discover card Live Stream button preference updated", true);
-  const lsShowSwitcherEl = bindLocalPref("st-ls-show-switcher", "rentarr-ls-show-switcher", true, "Player provider switcher preference updated", true););
   const initialHash = (window.location.hash || "").replace("#", "").toLowerCase();
   activateSettingsTab(validTabs.includes(initialHash) ? initialHash : "general");
 
@@ -742,37 +724,6 @@
     });
   }
 
-  function bindLocalPref(elId, storageKey, defaultVal, toastLabel, isCheckbox = false) {
-    const el = document.getElementById(elId);
-    if (!el) return null;
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (isCheckbox) {
-        el.checked = raw === null ? Boolean(defaultVal) : raw === "true";
-      } else {
-        el.value = raw ?? defaultVal;
-      }
-    } catch {
-      if (isCheckbox) el.checked = Boolean(defaultVal);
-      else el.value = defaultVal;
-    }
-    el.addEventListener("change", () => {
-      try {
-        localStorage.setItem(storageKey, isCheckbox ? String(el.checked) : String(el.value || defaultVal).trim());
-        if (toastLabel) toast(toastLabel);
-      } catch {
-        // ignore
-      }
-    });
-    return el;
-  }
-
-  const lsProviderEl = bindLocalPref("st-ls-provider", "rentarr-ls-provider", "auto", "Default live stream provider updated");
-  const lsCustomUrlEl = bindLocalPref("st-ls-custom-url", "rentarr-ls-custom-url", "", "Custom embed URL updated");
-  const lsPreferLibEl = bindLocalPref("st-ls-prefer-library", "rentarr-ls-prefer-library", true, "Live stream library preference updated", true);
-  const lsShowCardsEl = bindLocalPref("st-ls-show-on-cards", "rentarr-ls-show-on-cards", true, "Discover card Live Stream button preference updated", true);
-  const lsShowSwitcherEl = bindLocalPref("st-ls-show-switcher", "rentarr-ls-show-switcher", true, "Player provider switcher preference updated", true);
-
   const playerQualityEl = document.getElementById("st-player-quality");
   if (playerQualityEl) {
     try {
@@ -789,37 +740,6 @@
       }
     });
   }
-
-  function bindLocalPref(elId, storageKey, defaultVal, toastLabel, isCheckbox = false) {
-    const el = document.getElementById(elId);
-    if (!el) return null;
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (isCheckbox) {
-        el.checked = raw === null ? Boolean(defaultVal) : raw === "true";
-      } else {
-        el.value = raw ?? defaultVal;
-      }
-    } catch {
-      if (isCheckbox) el.checked = Boolean(defaultVal);
-      else el.value = defaultVal;
-    }
-    el.addEventListener("change", () => {
-      try {
-        localStorage.setItem(storageKey, isCheckbox ? String(el.checked) : String(el.value || defaultVal).trim());
-        if (toastLabel) toast(toastLabel);
-      } catch {
-        // ignore
-      }
-    });
-    return el;
-  }
-
-  const lsProviderEl = bindLocalPref("st-ls-provider", "rentarr-ls-provider", "auto", "Default live stream provider updated");
-  const lsCustomUrlEl = bindLocalPref("st-ls-custom-url", "rentarr-ls-custom-url", "", "Custom embed URL updated");
-  const lsPreferLibEl = bindLocalPref("st-ls-prefer-library", "rentarr-ls-prefer-library", true, "Live stream library preference updated", true);
-  const lsShowCardsEl = bindLocalPref("st-ls-show-on-cards", "rentarr-ls-show-on-cards", true, "Discover card Live Stream button preference updated", true);
-  const lsShowSwitcherEl = bindLocalPref("st-ls-show-switcher", "rentarr-ls-show-switcher", true, "Player provider switcher preference updated", true);
 
   const autoplayNextEl = document.getElementById("st-autoplay-next");
   if (autoplayNextEl) {
