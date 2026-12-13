@@ -418,8 +418,12 @@
       try {
         const res = await api("/api/system/tasks/library_scan/run", { method: "POST" });
         const r = res.result || {};
+        const addedParts = [];
+        if (r.movies_added) addedParts.push(`${r.movies_added} movie(s) added`);
+        if (r.series_added) addedParts.push(`${r.series_added} series added`);
+        const addedMsg = addedParts.length ? `${addedParts.join(", ")}, ` : "";
         const grabbedMsg = r.movies_grabbed ? `, ${r.movies_grabbed} missing movie(s) grabbed` : "";
-        toast(`Disk scan finished: ${r.movies_updated || 0} movie(s) updated, ${r.episodes_updated || 0} episode(s) updated${grabbedMsg}`);
+        toast(`Disk scan finished: ${addedMsg}${r.movies_updated || 0} movie(s) updated, ${r.episodes_updated || 0} episode(s) updated${grabbedMsg}`);
         loadDashboard();
       } catch (err) {
         toast(err.message, "error");

@@ -140,7 +140,7 @@ def parse_release_title(raw_title: str) -> ParsedRelease:
 
     title_fragment = text[:cut_index]
     clean_title = re.sub(r"[._]+", " ", title_fragment)
-    clean_title = re.sub(r"[\[\]()-]+$", "", clean_title).strip()
+    clean_title = re.sub(r"[\s\[\]()-]+$", "", clean_title).strip()
     clean_title = re.sub(r"\s{2,}", " ", clean_title).strip()
 
     return ParsedRelease(

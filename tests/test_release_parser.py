@@ -87,3 +87,10 @@ def test_default_scoring_prefers_720p_and_1gb_size():
     assert ok1 and ok2 and ok3
     assert score_720_1gb > score_1080_4gb
     assert score_720_1gb > score_720_4gb
+
+
+def test_parse_episode_with_hyphen_separator():
+    parsed = parse_release_title("Severance - S01E01 - Good News About Hell")
+    assert parsed.clean_title == "Severance"
+    assert parsed.season == 1
+    assert parsed.episodes == [1]

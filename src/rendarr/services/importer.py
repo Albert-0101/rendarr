@@ -5,19 +5,34 @@ from __future__ import annotations
 import os
 import re
 import shutil
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rendarr.models import Episode, HistoryEvent, Movie, RootFolder, Series
-from rendarr.services.release_parser import parse_release_title
+from rendarr.models import (
+    Episode,
+    HistoryEvent,
+    Movie,
+    QualityProfile,
+    RootFolder,
+    Series,
+    SubtitleProfile,
+)
+from rendarr.services.metadata import MetadataItem, MetadataService
+from rendarr.services.release_parser import ParsedRelease, parse_release_title
 from rendarr.services.settings_store import get_effective_settings
 
 VIDEO_EXTENSIONS = {".mkv", ".mp4", ".avi", ".m4v", ".ts", ".mov", ".wmv"}
 SUBTITLE_EXTENSIONS = {".srt", ".ass", ".ssa", ".vtt"}
 ILLEGAL_CHARS_RE = re.compile(r'[<>:"/\\|?*]+')
+SAMPLE_FILE_RE = re.compile(r"\bsample\b", re.IGNORECASE)
+SEASON_FOLDER_RE = re.compile(r"^(?:season|s)\s*0*(\d+)$", re.IGNORECASE)
+EP_TAG_START_RE = re.compile(r"^(?:S\d{1,2}E\d{1,3}|\d{1,2}x\d{1,3})\b", re.IGNORECASE)
+NUMERIC_EP_START_RE = re.compile(r"^(?:ep(?:isode)?[\s._-]*)?(\d{1,3})(?:\b|[._\s-])", re.IGNORECASE)
+GENERIC_MOVIE_STEMS = {"movie", "video", "film", "feature", "main"}
 SRT_TIMECODE_RE = re.compile(r"(\d{2}:\d{2}:\d{2})[,.](\d{3})")
 CUE_LINE_RE = re.compile(
     r"^(?P<start>\d{1,2}:\d{2}:\d{2}[,.]\d{3}|\d{1,2}:\d{2}[,.]\d{3})\s+-->\s+"
@@ -590,15 +605,219 @@ async def import_episode_file(
     return target
 
 
+def _canonical_path(raw: str | Path) -> str:
+    """Return normalized resolved filesystem path for duplicate comparison."""
+    try:
+        resolved = str(Path(raw).resolve())
+    except OSError:
+        resolved = str(Path(raw))
+    return os.path.normcase(resolved)
+
+
+def _attach_file_to_movie(
+    movie: Movie, file_path: Path, parsed: ParsedRelease, root_folder_id: int | None
+) -> None:
+    """Populate file metadata fields on a Movie from a discovered video file."""
+    movie.has_file = True
+    movie.file_path = str(file_path)
+    movie.file_size_bytes = file_path.stat().st_size
+    movie.quality = parsed.quality
+    movie.release_group = parsed.release_group
+    movie.subtitles_found = scan_sidecar_subtitles(file_path)
+    if movie.root_folder_id is None and root_folder_id is not None:
+        movie.root_folder_id = root_folder_id
+
+
+def _attach_file_to_episode(ep: Episode, file_path: Path, parsed: ParsedRelease) -> None:
+    """Populate file metadata fields on an Episode from a discovered video file."""
+    ep.has_file = True
+    ep.file_path = str(file_path)
+    ep.file_size_bytes = file_path.stat().st_size
+    ep.quality = parsed.quality
+    ep.release_group = parsed.release_group
+    ep.subtitles_found = scan_sidecar_subtitles(file_path)
+
+
+def _extract_movie_title_year(file_path: Path, root: Path) -> tuple[str, int | None, ParsedRelease]:
+    """Infer movie title and release year from a video file and its parent folder."""
+    parsed = parse_release_title(file_path.stem)
+    title = parsed.clean_title
+    year = parsed.year
+    if file_path.parent != root:
+        parent_parsed = parse_release_title(file_path.parent.name)
+        if not _normalize(title) or title.strip().lower() in GENERIC_MOVIE_STEMS:
+            if _normalize(parent_parsed.clean_title):
+                title = parent_parsed.clean_title
+                year = year or parent_parsed.year
+        elif year is None and _normalize(parent_parsed.clean_title) == _normalize(title):
+            year = parent_parsed.year
+    return title, year, parsed
+
+
+def _extract_episode_info(
+    file_path: Path, root: Path
+) -> tuple[str, int | None, int, list[int], ParsedRelease] | None:
+    """Infer series title, year, season, and episode numbers for a video file."""
+    parsed = parse_release_title(file_path.stem)
+    rel_parts = file_path.relative_to(root).parts
+
+    if parsed.season is not None and parsed.episodes:
+        if EP_TAG_START_RE.match(file_path.stem.strip()):
+            if len(rel_parts) >= 2 and not SEASON_FOLDER_RE.match(rel_parts[0]):
+                folder_parsed = parse_release_title(rel_parts[0])
+                return folder_parsed.clean_title, folder_parsed.year, parsed.season, parsed.episodes, parsed
+            return None
+
+        series_title = parsed.clean_title
+        series_year = parsed.year
+        if series_year is None and len(rel_parts) >= 2 and not SEASON_FOLDER_RE.match(rel_parts[0]):
+            folder_parsed = parse_release_title(rel_parts[0])
+            if _normalize(folder_parsed.clean_title) == _normalize(series_title) and folder_parsed.year:
+                series_year = folder_parsed.year
+        return series_title, series_year, parsed.season, parsed.episodes, parsed
+
+    if len(rel_parts) >= 3 and not SEASON_FOLDER_RE.match(rel_parts[0]):
+        season_match = SEASON_FOLDER_RE.match(file_path.parent.name)
+        ep_match = NUMERIC_EP_START_RE.match(file_path.stem.strip())
+        if season_match and ep_match:
+            folder_parsed = parse_release_title(rel_parts[0])
+            return (
+                folder_parsed.clean_title,
+                folder_parsed.year,
+                int(season_match.group(1)),
+                [int(ep_match.group(1))],
+                parsed,
+            )
+
+    return None
+
+
+def _pick_best_metadata_match(
+    matches: list[dict[str, Any]], title: str, year: int | None
+) -> dict[str, Any] | None:
+    """Select the closest metadata search match by normalized title and release year."""
+    norm_target = _normalize(title)
+    if not matches or not norm_target:
+        return None
+    scored: list[tuple[int, dict[str, Any]]] = []
+    for idx, item in enumerate(matches):
+        item_title = str(item.get("title") or "")
+        norm_item = _normalize(item_title)
+        if not norm_item:
+            continue
+        title_exact = norm_item == norm_target
+        title_close = title_exact or norm_target in norm_item or norm_item in norm_target
+        if not title_close:
+            continue
+        item_year = item.get("year")
+        year_exact = year is not None and item_year == year
+        year_close = year is not None and item_year is not None and abs(item_year - year) <= 1
+        if year is not None and item_year is not None and not year_close:
+            continue
+        score = (100 if title_exact else 50) + (40 if year_exact else (20 if year_close else 0)) - idx
+        scored.append((score, item))
+    if not scored:
+        return None
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return scored[0][1]
+
+
+def _metadata_item_from_dict(data: dict[str, Any], media_type: str) -> MetadataItem:
+    """Convert a search result dictionary into a MetadataItem."""
+    rel_raw = data.get("released_date")
+    rel_date: date | None = None
+    if isinstance(rel_raw, date):
+        rel_date = rel_raw
+    elif isinstance(rel_raw, str) and rel_raw:
+        try:
+            rel_date = date.fromisoformat(rel_raw[:10])
+        except ValueError:
+            rel_date = None
+    return MetadataItem(
+        media_type=media_type,
+        tmdb_id=data.get("tmdb_id"),
+        tvdb_id=data.get("tvdb_id"),
+        imdb_id=data.get("imdb_id"),
+        title=str(data.get("title") or ""),
+        original_title=data.get("original_title"),
+        year=data.get("year"),
+        overview=str(data.get("overview") or ""),
+        status=str(data.get("status") or ("released" if media_type == "movie" else "continuing")),
+        runtime_minutes=data.get("runtime_minutes"),
+        network=data.get("network"),
+        genres=list(data.get("genres") or []),
+        poster_url=data.get("poster_url"),
+        backdrop_url=data.get("backdrop_url"),
+        released_date=rel_date,
+        vote_average=data.get("vote_average"),
+    )
+
+
+async def _lookup_media_metadata(
+    meta: MetadataService, media_type: str, title: str, year: int | None
+) -> MetadataItem | None:
+    """Best-effort metadata lookup for a movie or series discovered on disk."""
+    try:
+        matches = await meta.search(title, media_type=media_type)
+        best = _pick_best_metadata_match(matches, title, year)
+        if best is None and year is not None:
+            matches = await meta.search(f"{title} {year}", media_type=media_type)
+            best = _pick_best_metadata_match(matches, title, year)
+        if best is None:
+            return None
+
+        if media_type == "movie":
+            details = await meta.get_movie_details(
+                tmdb_id=best.get("tmdb_id"),
+                imdb_id=best.get("imdb_id"),
+                title=best.get("title") or title,
+            )
+        else:
+            details = await meta.get_series_details(
+                tmdb_id=best.get("tmdb_id"),
+                imdb_id=best.get("imdb_id"),
+                title=best.get("title") or title,
+            )
+        if details is None:
+            return _metadata_item_from_dict(best, media_type)
+
+        if not details.poster_url and best.get("poster_url"):
+            details.poster_url = best.get("poster_url")
+        if not details.backdrop_url and best.get("backdrop_url"):
+            details.backdrop_url = best.get("backdrop_url")
+        if not details.overview and best.get("overview"):
+            details.overview = str(best.get("overview") or "")
+        if not details.year and best.get("year"):
+            details.year = best.get("year")
+        return details
+    except Exception:
+        return None
+
+
 async def scan_library(session: AsyncSession) -> dict[str, int]:
-    """Scan root folders to reconcile files and sidecar subtitles on disk."""
+    """Scan root folders to reconcile files, add missing library items from disk, and refresh subtitles."""
     movies = list((await session.execute(select(Movie))).scalars().all())
     series_list = list((await session.execute(select(Series))).scalars().all())
     episodes = list((await session.execute(select(Episode))).scalars().all())
     root_folders = list((await session.execute(select(RootFolder))).scalars().all())
 
+    default_qp_id = (
+        await session.execute(
+            select(QualityProfile.id)
+            .order_by(QualityProfile.sort_order.asc(), QualityProfile.id.asc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    default_sp_id = (await session.execute(select(SubtitleProfile.id).limit(1))).scalar_one_or_none()
+
+    effective = await get_effective_settings(session)
+    meta = MetadataService.from_settings(effective)
+    meta.timeout = min(meta.timeout, 5.0)
+
     updated_movies = 0
     updated_episodes = 0
+    added_movies = 0
+    added_series = 0
 
     # Refresh existing tracked files & sidecar subtitles
     for movie in movies:
@@ -625,45 +844,250 @@ async def scan_library(session: AsyncSession) -> dict[str, int]:
                 ep.subtitles_found = []
                 updated_episodes += 1
 
-    # Match untracked files in root folders
-    series_by_norm = {_normalize(s.title): s for s in series_list}
-    movie_by_norm = {_normalize(m.title): m for m in movies}
-    ep_lookup = {(e.series_id, e.season_number, e.episode_number): e for e in episodes}
+    # Match untracked files in root folders and auto-add missing movies/series from disk
+    series_by_norm: dict[str, Series] = {_normalize(s.title): s for s in series_list}
+    series_by_tmdb: dict[int, Series] = {s.tmdb_id: s for s in series_list if s.tmdb_id is not None}
+    series_by_imdb: dict[str, Series] = {s.imdb_id: s for s in series_list if s.imdb_id}
+
+    movie_by_norm: dict[str, Movie] = {_normalize(m.title): m for m in movies}
+    movie_by_tmdb: dict[int, Movie] = {m.tmdb_id: m for m in movies if m.tmdb_id is not None}
+    movie_by_imdb: dict[str, Movie] = {m.imdb_id: m for m in movies if m.imdb_id}
+
+    ep_lookup: dict[tuple[int, int, int], Episode] = {
+        (e.series_id, e.season_number, e.episode_number): e for e in episodes
+    }
+    tracked_movie_paths = {_canonical_path(m.file_path) for m in movies if m.file_path and m.has_file}
+    tracked_episode_paths = {_canonical_path(e.file_path) for e in episodes if e.file_path and e.has_file}
+    claimed_movie_dirs: set[str] = set()
+
+    for m in movies:
+        if m.has_file and m.file_path:
+            mp = Path(m.file_path)
+            if _normalize(parse_release_title(mp.parent.name).clean_title) == _normalize(m.title):
+                claimed_movie_dirs.add(_canonical_path(mp.parent))
 
     for rf in root_folders:
         root = Path(rf.path)
         if not root.exists():
             continue
-        for file_path in root.rglob("*"):
-            if not file_path.is_file() or file_path.suffix.lower() not in VIDEO_EXTENSIONS:
-                continue
-            parsed = parse_release_title(file_path.stem)
-            norm = _normalize(parsed.clean_title)
-            if rf.media_type == "movie" and norm in movie_by_norm:
-                m = movie_by_norm[norm]
-                if not m.has_file:
-                    m.has_file = True
-                    m.file_path = str(file_path)
-                    m.file_size_bytes = file_path.stat().st_size
-                    m.quality = parsed.quality
-                    m.release_group = parsed.release_group
-                    m.subtitles_found = scan_sidecar_subtitles(file_path)
-                    updated_movies += 1
-            elif rf.media_type == "series" and parsed.season is not None and parsed.episodes:
+        video_files = [
+            p
+            for p in root.rglob("*")
+            if p.is_file()
+            and p.suffix.lower() in VIDEO_EXTENSIONS
+            and not SAMPLE_FILE_RE.search(p.stem)
+        ]
+
+        if rf.media_type == "movie":
+            video_files.sort(key=lambda p: p.stat().st_size, reverse=True)
+            for file_path in video_files:
+                canon = _canonical_path(file_path)
+                if canon in tracked_movie_paths:
+                    continue
+                if file_path.parent != root and _canonical_path(file_path.parent) in claimed_movie_dirs:
+                    continue
+
+                title, year, parsed = _extract_movie_title_year(file_path, root)
+                norm = _normalize(title)
+                if not norm:
+                    continue
+
+                existing_movie = movie_by_norm.get(norm)
+                if existing_movie is not None:
+                    if not existing_movie.has_file:
+                        _attach_file_to_movie(existing_movie, file_path, parsed, rf.id)
+                        tracked_movie_paths.add(canon)
+                        updated_movies += 1
+                    if (
+                        file_path.parent != root
+                        and _normalize(parse_release_title(file_path.parent.name).clean_title) == norm
+                    ):
+                        claimed_movie_dirs.add(_canonical_path(file_path.parent))
+                    continue
+
+                details = await _lookup_media_metadata(meta, "movie", title, year)
+                if details is not None:
+                    matched_existing = (
+                        (movie_by_tmdb.get(details.tmdb_id) if details.tmdb_id is not None else None)
+                        or (movie_by_imdb.get(details.imdb_id) if details.imdb_id else None)
+                        or (movie_by_norm.get(_normalize(details.title)) if details.title else None)
+                    )
+                    if matched_existing is not None:
+                        movie_by_norm[norm] = matched_existing
+                        if not matched_existing.has_file:
+                            _attach_file_to_movie(matched_existing, file_path, parsed, rf.id)
+                            tracked_movie_paths.add(canon)
+                            updated_movies += 1
+                        if (
+                            file_path.parent != root
+                            and _normalize(parse_release_title(file_path.parent.name).clean_title) == norm
+                        ):
+                            claimed_movie_dirs.add(_canonical_path(file_path.parent))
+                        continue
+
+                new_movie = Movie(
+                    tmdb_id=details.tmdb_id if details else None,
+                    imdb_id=details.imdb_id if details else None,
+                    title=(details.title if details and details.title else title),
+                    original_title=details.original_title if details else None,
+                    year=(details.year if details and details.year else year),
+                    overview=details.overview if details else "",
+                    status=(details.status if details and details.status else "released"),
+                    runtime_minutes=details.runtime_minutes if details else None,
+                    genres=details.genres if details else [],
+                    poster_url=details.poster_url if details else None,
+                    backdrop_url=details.backdrop_url if details else None,
+                    released_date=details.released_date if details else None,
+                    monitored=True,
+                    quality_profile_id=default_qp_id,
+                    subtitle_profile_id=default_sp_id,
+                    root_folder_id=rf.id,
+                )
+                _attach_file_to_movie(new_movie, file_path, parsed, rf.id)
+                session.add(new_movie)
+                await session.flush()
+                session.add(
+                    HistoryEvent(
+                        event_type="library_added",
+                        media_type="movie",
+                        title=new_movie.title,
+                        source_title=file_path.name,
+                        details={
+                            "movie_id": new_movie.id,
+                            "year": new_movie.year,
+                            "source": "disk_scan",
+                        },
+                    )
+                )
+                movie_by_norm[norm] = new_movie
+                movie_by_norm[_normalize(new_movie.title)] = new_movie
+                if new_movie.tmdb_id is not None:
+                    movie_by_tmdb[new_movie.tmdb_id] = new_movie
+                if new_movie.imdb_id:
+                    movie_by_imdb[new_movie.imdb_id] = new_movie
+                tracked_movie_paths.add(canon)
+                if (
+                    file_path.parent != root
+                    and _normalize(parse_release_title(file_path.parent.name).clean_title) == norm
+                ):
+                    claimed_movie_dirs.add(_canonical_path(file_path.parent))
+                added_movies += 1
+
+        elif rf.media_type == "series":
+            for file_path in sorted(video_files):
+                canon = _canonical_path(file_path)
+                if canon in tracked_episode_paths:
+                    continue
+
+                ep_info = _extract_episode_info(file_path, root)
+                if ep_info is None:
+                    continue
+                series_title, series_year, season_num, ep_numbers, parsed = ep_info
+                norm = _normalize(series_title)
+                if not norm:
+                    continue
+
                 matched_series = series_by_norm.get(norm)
-                if matched_series:
-                    ep = ep_lookup.get((matched_series.id, parsed.season, parsed.episodes[0]))
-                    if ep and not ep.has_file:
-                        ep.has_file = True
-                        ep.file_path = str(file_path)
-                        ep.file_size_bytes = file_path.stat().st_size
-                        ep.quality = parsed.quality
-                        ep.release_group = parsed.release_group
-                        ep.subtitles_found = scan_sidecar_subtitles(file_path)
+                if matched_series is None:
+                    details = await _lookup_media_metadata(meta, "series", series_title, series_year)
+                    if details is not None:
+                        matched_existing = (
+                            (series_by_tmdb.get(details.tmdb_id) if details.tmdb_id is not None else None)
+                            or (series_by_imdb.get(details.imdb_id) if details.imdb_id else None)
+                            or (series_by_norm.get(_normalize(details.title)) if details.title else None)
+                        )
+                        if matched_existing is not None:
+                            series_by_norm[norm] = matched_existing
+                            matched_series = matched_existing
+
+                if matched_series is None:
+                    matched_series = Series(
+                        tmdb_id=details.tmdb_id if details else None,
+                        tvdb_id=details.tvdb_id if details else None,
+                        imdb_id=details.imdb_id if details else None,
+                        title=(details.title if details and details.title else series_title),
+                        year=(details.year if details and details.year else series_year),
+                        overview=details.overview if details else "",
+                        status=(details.status if details and details.status else "continuing"),
+                        network=details.network if details else None,
+                        genres=details.genres if details else [],
+                        poster_url=details.poster_url if details else None,
+                        backdrop_url=details.backdrop_url if details else None,
+                        monitored=True,
+                        season_folder=True,
+                        quality_profile_id=default_qp_id,
+                        subtitle_profile_id=default_sp_id,
+                        root_folder_id=rf.id,
+                    )
+                    session.add(matched_series)
+                    await session.flush()
+
+                    if details and details.episodes:
+                        for ep_data in details.episodes:
+                            ep_key = (matched_series.id, ep_data["season_number"], ep_data["episode_number"])
+                            if ep_key in ep_lookup:
+                                continue
+                            ep_row = Episode(
+                                series_id=matched_series.id,
+                                season_number=ep_data["season_number"],
+                                episode_number=ep_data["episode_number"],
+                                title=ep_data["title"],
+                                overview=ep_data["overview"],
+                                air_date=ep_data["air_date"],
+                                monitored=ep_data["monitored"],
+                            )
+                            session.add(ep_row)
+                            ep_lookup[ep_key] = ep_row
+                        await session.flush()
+
+                    session.add(
+                        HistoryEvent(
+                            event_type="library_added",
+                            media_type="series",
+                            title=matched_series.title,
+                            source_title=file_path.name,
+                            details={
+                                "series_id": matched_series.id,
+                                "year": matched_series.year,
+                                "source": "disk_scan",
+                            },
+                        )
+                    )
+                    series_by_norm[norm] = matched_series
+                    series_by_norm[_normalize(matched_series.title)] = matched_series
+                    if matched_series.tmdb_id is not None:
+                        series_by_tmdb[matched_series.tmdb_id] = matched_series
+                    if matched_series.imdb_id:
+                        series_by_imdb[matched_series.imdb_id] = matched_series
+                    added_series += 1
+                elif matched_series.root_folder_id is None:
+                    matched_series.root_folder_id = rf.id
+
+                for ep_num in ep_numbers:
+                    ep = ep_lookup.get((matched_series.id, season_num, ep_num))
+                    if ep is None:
+                        ep = Episode(
+                            series_id=matched_series.id,
+                            season_number=season_num,
+                            episode_number=ep_num,
+                            title=f"Episode {ep_num}",
+                            monitored=True,
+                        )
+                        session.add(ep)
+                        await session.flush()
+                        ep_lookup[(matched_series.id, season_num, ep_num)] = ep
+                    if not ep.has_file:
+                        _attach_file_to_episode(ep, file_path, parsed)
                         updated_episodes += 1
+                tracked_episode_paths.add(canon)
 
     await session.commit()
-    return {"movies_updated": updated_movies, "episodes_updated": updated_episodes}
+    return {
+        "movies_updated": updated_movies,
+        "episodes_updated": updated_episodes,
+        "movies_added": added_movies,
+        "series_added": added_series,
+    }
 
 
 def _normalize(value: str) -> str:

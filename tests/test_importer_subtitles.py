@@ -1,6 +1,9 @@
 """Integration tests for file importer, library scanner, and subtitle tracking."""
 
+from pathlib import Path
+
 import pytest
+from sqlalchemy import select
 
 from rendarr.models import Episode, Movie, RootFolder, Series
 from rendarr.services.importer import (
@@ -9,6 +12,7 @@ from rendarr.services.importer import (
     scan_library,
     scan_sidecar_subtitles,
 )
+from rendarr.services.metadata import MetadataItem, MetadataService
 from rendarr.services.subtitles import list_missing_subtitles
 
 
@@ -74,3 +78,206 @@ async def test_import_episode_and_disk_scan(app_client):
         assert rf_count >= 2
         res = await scan_library(session)
         assert res["movies_updated"] == 0
+
+
+@pytest.mark.asyncio
+async def test_scan_library_auto_adds_missing_movies_and_series_from_disk(app_client, monkeypatch):
+    app, client, _ = app_client
+
+    async def _no_net_search(*args, **kwargs):
+        return []
+
+    monkeypatch.setattr(MetadataService, "search", _no_net_search)
+
+    async with app.state.db.session_factory() as session:
+        rfs = list((await session.execute(select(RootFolder))).scalars().all())
+        movie_root = next(Path(rf.path) for rf in rfs if rf.media_type == "movie")
+        series_root = next(Path(rf.path) for rf in rfs if rf.media_type == "series")
+
+        # Movies on disk missing from library
+        m1_dir = movie_root / "The Matrix (1999)"
+        m1_dir.mkdir(parents=True, exist_ok=True)
+        (m1_dir / "The Matrix (1999).mkv").write_bytes(b"matrix-main" * 50)
+        (m1_dir / "The Matrix (1999).en.srt").write_text(
+            "1\n00:00:01,000 --> 00:00:02,000\nWake up\n", encoding="utf-8"
+        )
+        (m1_dir / "The.Matrix.1999.sample.mkv").write_bytes(b"sample" * 10)
+        (m1_dir / "Behind the Scenes.mkv").write_bytes(b"extra" * 5)
+
+        m2_dir = movie_root / "Inception (2010)"
+        m2_dir.mkdir(parents=True, exist_ok=True)
+        (m2_dir / "Inception.2010.1080p.BluRay.x264-GROUP.mkv").write_bytes(b"inception" * 50)
+
+        # Series on disk missing from library (various naming conventions)
+        bb_dir = series_root / "Breaking Bad" / "Season 01"
+        bb_dir.mkdir(parents=True, exist_ok=True)
+        (bb_dir / "Breaking Bad - S01E01 - Pilot.mkv").write_bytes(b"bb1" * 20)
+        (bb_dir / "S01E02 - Cats in the Bag.mkv").write_bytes(b"bb2" * 20)
+
+        dark_dir = series_root / "Dark (2017)" / "Season 01"
+        dark_dir.mkdir(parents=True, exist_ok=True)
+        (dark_dir / "01 - Secrets.mkv").write_bytes(b"dark1" * 20)
+
+        bear_dir = series_root / "The Bear"
+        bear_dir.mkdir(parents=True, exist_ok=True)
+        (bear_dir / "The.Bear.S01E01-E02.1080p.WEB-DL.mkv").write_bytes(b"bear" * 20)
+
+        res = await scan_library(session)
+        assert res["movies_added"] == 2
+        assert res["series_added"] == 3
+        assert res["episodes_updated"] == 5
+
+        movies = list((await session.execute(select(Movie).order_by(Movie.title.asc()))).scalars().all())
+        assert [m.title for m in movies] == ["Inception", "The Matrix"]
+        assert movies[0].year == 2010
+        assert movies[0].quality == "Bluray-1080p"
+        assert movies[0].has_file is True
+        assert movies[1].year == 1999
+        assert movies[1].subtitles_found == ["en"]
+
+        series = list((await session.execute(select(Series).order_by(Series.title.asc()))).scalars().all())
+        assert [s.title for s in series] == ["Breaking Bad", "Dark", "The Bear"]
+        dark = next(s for s in series if s.title == "Dark")
+        assert dark.year == 2017
+
+        episodes = list((await session.execute(select(Episode))).scalars().all())
+        assert len(episodes) == 5
+        assert all(e.has_file for e in episodes)
+
+        # Re-scanning is idempotent and does not duplicate movies or series
+        res_again = await scan_library(session)
+        assert res_again["movies_added"] == 0
+        assert res_again["series_added"] == 0
+        assert res_again["movies_updated"] == 0
+        assert res_again["episodes_updated"] == 0
+
+    movies_api = (await client.get("/api/movies")).json()
+    assert len(movies_api) == 2
+    series_api = (await client.get("/api/series")).json()
+    assert len(series_api) == 3
+
+
+@pytest.mark.asyncio
+async def test_disk_scan_api_enriches_metadata_and_adds_missing_episode_to_existing_series(
+    app_client, monkeypatch
+):
+    app, client, _ = app_client
+
+    async def _mock_search(self, query: str, media_type: str = "multi", page: int = 1):
+        if "arrival" in query.lower() and media_type == "movie":
+            return [
+                {
+                    "media_type": "movie",
+                    "imdb_id": "tt2543164",
+                    "title": "Arrival",
+                    "year": 2016,
+                    "poster_url": "https://img.example/arrival.jpg",
+                }
+            ]
+        if "severance" in query.lower() and media_type == "series":
+            return [
+                {
+                    "media_type": "series",
+                    "imdb_id": "tt11280740",
+                    "title": "Severance",
+                    "year": 2022,
+                    "poster_url": "https://img.example/severance.jpg",
+                }
+            ]
+        return []
+
+    async def _mock_movie_details(self, tmdb_id=None, *, imdb_id=None, title=None):
+        if imdb_id == "tt2543164":
+            return MetadataItem(
+                media_type="movie",
+                imdb_id="tt2543164",
+                title="Arrival",
+                year=2016,
+                overview="Linguist communicates with aliens.",
+                genres=["Sci-Fi", "Drama"],
+                poster_url="https://img.example/arrival.jpg",
+            )
+        return None
+
+    async def _mock_series_details(self, tmdb_id=None, *, imdb_id=None, title=None):
+        if imdb_id == "tt11280740":
+            return MetadataItem(
+                media_type="series",
+                imdb_id="tt11280740",
+                title="Severance",
+                year=2022,
+                overview="Work-life balance taken literally.",
+                genres=["Thriller", "Sci-Fi"],
+                poster_url="https://img.example/severance.jpg",
+                episodes=[
+                    {
+                        "season_number": 1,
+                        "episode_number": 1,
+                        "title": "Good News About Hell",
+                        "overview": "",
+                        "air_date": None,
+                        "monitored": True,
+                    },
+                    {
+                        "season_number": 1,
+                        "episode_number": 2,
+                        "title": "Half Loop",
+                        "overview": "",
+                        "air_date": None,
+                        "monitored": True,
+                    },
+                ],
+            )
+        return None
+
+    monkeypatch.setattr(MetadataService, "search", _mock_search)
+    monkeypatch.setattr(MetadataService, "get_movie_details", _mock_movie_details)
+    monkeypatch.setattr(MetadataService, "get_series_details", _mock_series_details)
+
+    async with app.state.db.session_factory() as session:
+        rfs = list((await session.execute(select(RootFolder))).scalars().all())
+        movie_root = next(Path(rf.path) for rf in rfs if rf.media_type == "movie")
+        series_root = next(Path(rf.path) for rf in rfs if rf.media_type == "series")
+
+        # Existing series without episodes seeded yet -> disk scan should create Episode row
+        existing_series = Series(title="Existing Show", year=2020)
+        session.add(existing_series)
+        await session.commit()
+
+        existing_ep_dir = series_root / "Existing Show" / "Season 01"
+        existing_ep_dir.mkdir(parents=True, exist_ok=True)
+        (existing_ep_dir / "Existing.Show.S01E03.1080p.mkv").write_bytes(b"existing-ep" * 20)
+
+        # Missing movie and missing series on disk
+        arrival_dir = movie_root / "Arrival (2016)"
+        arrival_dir.mkdir(parents=True, exist_ok=True)
+        (arrival_dir / "Arrival (2016).mkv").write_bytes(b"arrival" * 40)
+
+        sev_dir = series_root / "Severance" / "Season 01"
+        sev_dir.mkdir(parents=True, exist_ok=True)
+        (sev_dir / "Severance - S01E01 - Good News About Hell.mkv").write_bytes(b"sev1" * 40)
+
+    resp = await client.post("/api/system/tasks/library_scan/run")
+    assert resp.status_code == 200, resp.text
+    result = resp.json()["result"]
+    assert result["movies_added"] == 1
+    assert result["series_added"] == 1
+    assert result["episodes_updated"] == 2
+    assert result["movies_searched"] == 0
+
+    movies = (await client.get("/api/movies")).json()
+    assert len(movies) == 1
+    assert movies[0]["title"] == "Arrival"
+    assert movies[0]["imdb_id"] == "tt2543164"
+    assert movies[0]["poster_url"] == "https://img.example/arrival.jpg"
+    assert movies[0]["has_file"] is True
+
+    series = (await client.get("/api/series")).json()
+    sev = next(s for s in series if s["title"] == "Severance")
+    assert sev["imdb_id"] == "tt11280740"
+    assert sev["episode_count"] == 2
+    assert sev["episode_file_count"] == 1
+
+    existing = next(s for s in series if s["title"] == "Existing Show")
+    assert existing["episode_count"] == 1
+    assert existing["episode_file_count"] == 1

@@ -487,8 +487,9 @@
     try {
       const res = await api("/api/system/tasks/library_scan/run", { method: "POST" });
       const r = res.result || {};
+      const addedMsg = r.movies_added ? `${r.movies_added} movie(s) added, ` : "";
       const grabbedMsg = r.movies_grabbed ? `, ${r.movies_grabbed} missing movie(s) grabbed` : "";
-      toast(`Scan complete: ${r.movies_updated || 0} movie(s) updated${grabbedMsg}`);
+      toast(`Scan complete: ${addedMsg}${r.movies_updated || 0} movie(s) updated${grabbedMsg}`);
       loadMovies();
     } catch (err) {
       toast(err.message, "error");
