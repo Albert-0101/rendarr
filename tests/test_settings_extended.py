@@ -153,3 +153,8 @@ async def test_settings_page_renders_tabs_and_new_controls(app_client):
     assert html.count("function bindLocalPref(") == 1
     assert '"livestream"' in html
     assert "syncFallbackCard" in html
+
+    css_resp = await client.get("/static/css/app.css")
+    assert css_resp.status_code == 200
+    assert '[aria-label^="Close"]' in css_resp.text
+    assert "font-size: 24px;" in css_resp.text

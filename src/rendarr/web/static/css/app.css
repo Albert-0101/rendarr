@@ -1650,6 +1650,16 @@ dialog.modal::backdrop {
   overflow-wrap: anywhere;
 }
 
+.modal-header > .btn-ghost.btn-sm[aria-label^="Close"],
+.modal-header .player-sub-bar > .btn-ghost.btn-sm[aria-label^="Close"] {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  padding: 0;
+  font-size: 24px;
+  line-height: 1;
+}
+
 .modal-sub {
   font-size: 12.5px;
   color: var(--text-dim);
@@ -2495,8 +2505,15 @@ dialog.modal::backdrop {
 
   .modal-header > .btn-ghost.btn-sm,
   .modal-header .player-sub-bar > .btn-ghost.btn-sm {
-    min-width: 40px;
-    min-height: 40px;
+    min-width: 42px;
+    min-height: 42px;
+  }
+
+  .modal-header > .btn-ghost.btn-sm[aria-label^="Close"],
+  .modal-header .player-sub-bar > .btn-ghost.btn-sm[aria-label^="Close"] {
+    width: 42px;
+    height: 42px;
+    font-size: 26px;
   }
 
   .content {
