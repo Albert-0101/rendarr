@@ -208,7 +208,7 @@
           <div class="poster-box">
             <button type="button" class="poster-trigger" data-open-lib-movie="${m.id}">
               ${m.poster_url
-                ? `<img src="${esc(m.poster_url)}" alt="${esc(m.title)}" loading="lazy">`
+                ? `<img src="${esc(m.poster_url)}" alt="${esc(m.title)}" loading="lazy" referrerpolicy="no-referrer">`
                 : `<div class="poster-fallback">${esc(m.title)}</div>`
               }
             </button>
@@ -249,7 +249,7 @@
           <div class="poster-box">
             <a href="/series/${s.id}" class="poster-trigger">
               ${s.poster_url
-                ? `<img src="${esc(s.poster_url)}" alt="${esc(s.title)}" loading="lazy">`
+                ? `<img src="${esc(s.poster_url)}" alt="${esc(s.title)}" loading="lazy" referrerpolicy="no-referrer">`
                 : `<div class="poster-fallback">${esc(s.title)}</div>`
               }
             </a>

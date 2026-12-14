@@ -183,6 +183,17 @@ async def _seed_defaults(
                 RootFolder(path=str(tv_dir), media_type="series", is_default=True),
             ]
         )
+    else:
+        all_rfs = list((await session.execute(select(RootFolder))).scalars().all())
+        known_paths = {rf.path for rf in all_rfs}
+        for rf in all_rfs:
+            if Path(rf.path).exists():
+                continue
+            sub = "movies" if rf.media_type == "movie" else "tv"
+            local_dir = (data_dir / "media" / sub).resolve()
+            if local_dir.exists() and str(local_dir) not in known_paths:
+                rf.path = str(local_dir)
+                known_paths.add(rf.path)
 
     if commit:
         await session.commit()

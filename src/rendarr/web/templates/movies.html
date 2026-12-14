@@ -365,7 +365,7 @@
             <div class="poster-box">
               <button type="button" class="poster-trigger" ${cardAttr}>
                 ${m.poster_url
-                  ? `<img src="${esc(m.poster_url)}" alt="${esc(m.title)}" loading="lazy">`
+                  ? `<img src="${esc(m.poster_url)}" alt="${esc(m.title)}" loading="lazy" referrerpolicy="no-referrer">`
                   : `<div class="poster-fallback">${esc(m.title)}</div>`
                 }
               </button>

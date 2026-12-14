@@ -1467,6 +1467,15 @@ window.Rendarr = (() => {
 
   document.addEventListener("DOMContentLoaded", initShell);
 
+  document.addEventListener("error", (e) => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement) || !img.closest(".poster-box")) return;
+    const fallback = document.createElement("div");
+    fallback.className = "poster-fallback";
+    fallback.textContent = img.alt || "Poster unavailable";
+    img.replaceWith(fallback);
+  }, true);
+
   function renderErrorBanner(container, message, { onRetry = null, retryLabel = "Retry" } = {}) {
     if (!container) return null;
     const existing = container.querySelector(".inline-alert-error");

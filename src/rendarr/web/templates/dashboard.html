@@ -254,7 +254,7 @@
             <article class="media-tile jf-card">
               <div class="poster-box">
                 ${trigger}
-                  ${item.poster ? `<img src="${esc(item.poster)}" alt="${esc(item.title)}" loading="lazy">` : `<div class="poster-fallback">${esc(item.title)}</div>`}
+                  ${item.poster ? `<img src="${esc(item.poster)}" alt="${esc(item.title)}" loading="lazy" referrerpolicy="no-referrer">` : `<div class="poster-fallback">${esc(item.title)}</div>`}
                 ${closeTag}
                 ${item.badge}
                 ${item.kind === "movie" ? `

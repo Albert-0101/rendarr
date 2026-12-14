@@ -281,3 +281,120 @@ async def test_disk_scan_api_enriches_metadata_and_adds_missing_episode_to_exist
     existing = next(s for s in series if s["title"] == "Existing Show")
     assert existing["episode_count"] == 1
     assert existing["episode_file_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_stale_root_folder_relinks_file_backfills_poster_and_create_movie_links_disk(
+    app_client, monkeypatch
+):
+    app, client, tmp_path = app_client
+
+    async def _mock_search(self, query: str, media_type: str = "multi", page: int = 1):
+        if "tropic thunder" in query.lower():
+            return [
+                {
+                    "media_type": "movie",
+                    "imdb_id": "tt0942385",
+                    "title": "Tropic Thunder",
+                    "year": 2008,
+                    "poster_url": "https://img.example/tropic.jpg",
+                }
+            ]
+        if "odyssey" in query.lower():
+            return [
+                {
+                    "media_type": "movie",
+                    "imdb_id": "tt33764258",
+                    "title": "The Odyssey",
+                    "year": 2026,
+                    "poster_url": "https://img.example/odyssey.jpg",
+                }
+            ]
+        return []
+
+    async def _mock_movie_details(self, tmdb_id=None, *, imdb_id=None, title=None):
+        if imdb_id == "tt0942385":
+            return MetadataItem(
+                media_type="movie",
+                imdb_id="tt0942385",
+                title="Tropic Thunder",
+                year=2008,
+                overview="Actors in a war film.",
+                poster_url="https://img.example/tropic.jpg",
+            )
+        if imdb_id == "tt33764258":
+            return MetadataItem(
+                media_type="movie",
+                imdb_id="tt33764258",
+                title="The Odyssey",
+                year=2026,
+                overview="Odysseus returns home.",
+                poster_url="https://img.example/odyssey.jpg",
+            )
+        return None
+
+    monkeypatch.setattr(MetadataService, "search", _mock_search)
+    monkeypatch.setattr(MetadataService, "get_movie_details", _mock_movie_details)
+
+    async with app.state.db.session_factory() as session:
+        rfs = list((await session.execute(select(RootFolder))).scalars().all())
+        movie_rf = next(rf for rf in rfs if rf.media_type == "movie")
+        actual_movie_root = Path(movie_rf.path)
+
+        # Put both movies on disk under data_dir/media/movies
+        tt_dir = actual_movie_root / "Tropic Thunder (2008)"
+        tt_dir.mkdir(parents=True, exist_ok=True)
+        (tt_dir / "Tropic Thunder (2008).mp4").write_bytes(b"tropic-video" * 30)
+
+        od_dir = actual_movie_root / "The Odyssey (2026) (2026)"
+        od_dir.mkdir(parents=True, exist_ok=True)
+        (od_dir / "The Odyssey (2026) (2026).mp4").write_bytes(b"odyssey-video" * 30)
+
+        # Simulate stale root folder path & stale movie file path without poster
+        movie_rf.path = str(tmp_path / "old_dir" / "media" / "movies")
+        stale_path = (
+            tmp_path
+            / "old_dir"
+            / "media"
+            / "movies"
+            / "Tropic Thunder (2008)"
+            / "Tropic Thunder (2008).mp4"
+        )
+        stale_movie = Movie(
+            title="Tropic Thunder",
+            year=2008,
+            has_file=False,
+            file_path=str(stale_path),
+            quality="Bluray-720p",
+            poster_url=None,
+        )
+        session.add(stale_movie)
+        await session.commit()
+
+        res = await scan_library(session)
+        assert res["movies_updated"] == 1
+        assert res["movies_added"] == 1
+
+    movies = (await client.get("/api/movies")).json()
+    tt = next(m for m in movies if m["title"] == "Tropic Thunder")
+    assert tt["has_file"] is True
+    assert tt["playable"] is True
+    assert tt["quality"] == "Bluray-720p"
+    assert tt["poster_url"] == "https://img.example/tropic.jpg"
+
+    od = next(m for m in movies if m["title"] == "The Odyssey")
+    assert od["has_file"] is True
+    assert od["playable"] is True
+    assert od["poster_url"] == "https://img.example/odyssey.jpg"
+
+    # Also verify POST /api/movies links existing disk file & fetches poster immediately
+    async with app.state.db.session_factory() as session:
+        await session.delete(await session.get(Movie, od["id"]))
+        await session.commit()
+
+    created = await client.post("/api/movies", json={"title": "The Odyssey", "year": 2026})
+    assert created.status_code == 201, created.text
+    created_data = created.json()
+    assert created_data["has_file"] is True
+    assert created_data["playable"] is True
+    assert created_data["poster_url"] == "https://img.example/odyssey.jpg"

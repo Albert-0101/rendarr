@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rendarr.config import settings
 from rendarr.models import (
     Episode,
     HistoryEvent,
@@ -692,8 +693,10 @@ def _attach_file_to_movie(
     movie.has_file = True
     movie.file_path = str(file_path)
     movie.file_size_bytes = file_path.stat().st_size
-    movie.quality = parsed.quality
-    movie.release_group = parsed.release_group
+    if parsed.quality != "Unknown" or not movie.quality:
+        movie.quality = parsed.quality
+    if parsed.release_group or not movie.release_group:
+        movie.release_group = parsed.release_group
     movie.subtitles_found = scan_sidecar_subtitles(file_path)
     if movie.root_folder_id is None and root_folder_id is not None:
         movie.root_folder_id = root_folder_id
@@ -704,8 +707,10 @@ def _attach_file_to_episode(ep: Episode, file_path: Path, parsed: ParsedRelease)
     ep.has_file = True
     ep.file_path = str(file_path)
     ep.file_size_bytes = file_path.stat().st_size
-    ep.quality = parsed.quality
-    ep.release_group = parsed.release_group
+    if parsed.quality != "Unknown" or not ep.quality:
+        ep.quality = parsed.quality
+    if parsed.release_group or not ep.release_group:
+        ep.release_group = parsed.release_group
     ep.subtitles_found = scan_sidecar_subtitles(file_path)
 
 
@@ -865,12 +870,185 @@ async def _lookup_media_metadata(
         return None
 
 
+async def _backfill_movie_metadata(
+    movie: Movie,
+    meta: MetadataService,
+    movie_by_tmdb: dict[int, Movie],
+) -> None:
+    """Populate missing poster and metadata fields on an existing Movie."""
+    if movie.poster_url and movie.overview:
+        return
+    details = None
+    if movie.tmdb_id or movie.imdb_id:
+        try:
+            details = await meta.get_movie_details(
+                tmdb_id=movie.tmdb_id, imdb_id=movie.imdb_id, title=movie.title
+            )
+        except Exception:
+            details = None
+    if details is None:
+        details = await _lookup_media_metadata(meta, "movie", movie.title, movie.year)
+    if details is None:
+        return
+    if not movie.poster_url and details.poster_url:
+        movie.poster_url = details.poster_url
+    if not movie.backdrop_url and details.backdrop_url:
+        movie.backdrop_url = details.backdrop_url
+    if not movie.overview and details.overview:
+        movie.overview = details.overview
+    if not movie.imdb_id and details.imdb_id:
+        movie.imdb_id = details.imdb_id
+    if movie.tmdb_id is None and details.tmdb_id is not None and details.tmdb_id not in movie_by_tmdb:
+        movie.tmdb_id = details.tmdb_id
+        movie_by_tmdb[details.tmdb_id] = movie
+    if not movie.genres and details.genres:
+        movie.genres = details.genres
+    if not movie.runtime_minutes and details.runtime_minutes:
+        movie.runtime_minutes = details.runtime_minutes
+    if not movie.released_date and details.released_date:
+        movie.released_date = details.released_date
+    if not movie.year and details.year:
+        movie.year = details.year
+
+
+async def _backfill_series_metadata(
+    series: Series,
+    meta: MetadataService,
+    series_by_tmdb: dict[int, Series],
+) -> None:
+    """Populate missing poster and metadata fields on an existing Series."""
+    if series.poster_url and series.overview:
+        return
+    details = None
+    if series.tmdb_id or series.imdb_id:
+        try:
+            details = await meta.get_series_details(
+                tmdb_id=series.tmdb_id, imdb_id=series.imdb_id, title=series.title
+            )
+        except Exception:
+            details = None
+    if details is None:
+        details = await _lookup_media_metadata(meta, "series", series.title, series.year)
+    if details is None:
+        return
+    if not series.poster_url and details.poster_url:
+        series.poster_url = details.poster_url
+    if not series.backdrop_url and details.backdrop_url:
+        series.backdrop_url = details.backdrop_url
+    if not series.overview and details.overview:
+        series.overview = details.overview
+    if not series.imdb_id and details.imdb_id:
+        series.imdb_id = details.imdb_id
+    if series.tmdb_id is None and details.tmdb_id is not None and details.tmdb_id not in series_by_tmdb:
+        series.tmdb_id = details.tmdb_id
+        series_by_tmdb[details.tmdb_id] = series
+    if not series.genres and details.genres:
+        series.genres = details.genres
+    if not series.year and details.year:
+        series.year = details.year
+
+
+async def match_existing_movie_file_on_disk(session: AsyncSession, movie: Movie) -> bool:
+    """Check movie root folders for a matching file already on disk and attach it."""
+    if movie.has_file:
+        return True
+    target_norm = _normalize(movie.title)
+    if not target_norm:
+        return False
+    rfs = list(
+        (await session.execute(select(RootFolder).where(RootFolder.media_type == "movie"))).scalars().all()
+    )
+    for rf in rfs:
+        root = Path(rf.path)
+        if not root.exists():
+            continue
+        candidates = [
+            p
+            for p in root.rglob("*")
+            if p.is_file()
+            and p.suffix.lower() in VIDEO_EXTENSIONS
+            and not SAMPLE_FILE_RE.search(p.stem)
+        ]
+        candidates.sort(key=lambda p: p.stat().st_size, reverse=True)
+        for file_path in candidates:
+            title, _, parsed = _extract_movie_title_year(file_path, root)
+            if _normalize(title) == target_norm:
+                _attach_file_to_movie(movie, file_path, parsed, rf.id)
+                await session.commit()
+                return True
+    return False
+
+
+async def match_existing_series_files_on_disk(session: AsyncSession, series: Series) -> int:
+    """Check series root folders for matching episode files already on disk and attach them."""
+    target_norm = _normalize(series.title)
+    if not target_norm:
+        return 0
+    rfs = list(
+        (await session.execute(select(RootFolder).where(RootFolder.media_type == "series"))).scalars().all()
+    )
+    ep_rows = list(
+        (await session.execute(select(Episode).where(Episode.series_id == series.id))).scalars().all()
+    )
+    ep_lookup = {(e.season_number, e.episode_number): e for e in ep_rows}
+    matched = 0
+    for rf in rfs:
+        root = Path(rf.path)
+        if not root.exists():
+            continue
+        for file_path in sorted(root.rglob("*")):
+            if (
+                not file_path.is_file()
+                or file_path.suffix.lower() not in VIDEO_EXTENSIONS
+                or SAMPLE_FILE_RE.search(file_path.stem)
+            ):
+                continue
+            ep_info = _extract_episode_info(file_path, root)
+            if ep_info is None:
+                continue
+            series_title, _, season_num, ep_numbers, parsed = ep_info
+            if _normalize(series_title) != target_norm:
+                continue
+            if series.root_folder_id is None:
+                series.root_folder_id = rf.id
+            for ep_num in ep_numbers:
+                ep = ep_lookup.get((season_num, ep_num))
+                if ep is None:
+                    ep = Episode(
+                        series_id=series.id,
+                        season_number=season_num,
+                        episode_number=ep_num,
+                        title=f"Episode {ep_num}",
+                        monitored=True,
+                    )
+                    session.add(ep)
+                    await session.flush()
+                    ep_lookup[(season_num, ep_num)] = ep
+                if not ep.has_file:
+                    _attach_file_to_episode(ep, file_path, parsed)
+                    matched += 1
+    if matched:
+        await session.commit()
+    return matched
+
+
 async def scan_library(session: AsyncSession) -> dict[str, int]:
     """Scan root folders to reconcile files, add missing library items from disk, and refresh subtitles."""
     movies = list((await session.execute(select(Movie))).scalars().all())
     series_list = list((await session.execute(select(Series))).scalars().all())
     episodes = list((await session.execute(select(Episode))).scalars().all())
     root_folders = list((await session.execute(select(RootFolder))).scalars().all())
+
+    # Relocate stale root folder paths if the data directory was moved/renamed
+    known_rf_paths = {rf.path for rf in root_folders}
+    for rf in root_folders:
+        if Path(rf.path).exists():
+            continue
+        sub = "movies" if rf.media_type == "movie" else "tv"
+        local_dir = (settings.data_dir / "media" / sub).resolve()
+        if local_dir.exists() and str(local_dir) not in known_rf_paths:
+            rf.path = str(local_dir)
+            known_rf_paths.add(rf.path)
 
     default_qp_id = (
         await session.execute(
@@ -900,9 +1078,10 @@ async def scan_library(session: AsyncSession) -> dict[str, int]:
                 movie.file_size_bytes = p.stat().st_size
                 movie.subtitles_found = scan_sidecar_subtitles(p)
             else:
+                if movie.has_file:
+                    updated_movies += 1
                 movie.has_file = False
                 movie.subtitles_found = []
-                updated_movies += 1
 
     for ep in episodes:
         if ep.file_path:
@@ -912,9 +1091,10 @@ async def scan_library(session: AsyncSession) -> dict[str, int]:
                 ep.file_size_bytes = p.stat().st_size
                 ep.subtitles_found = scan_sidecar_subtitles(p)
             else:
+                if ep.has_file:
+                    updated_episodes += 1
                 ep.has_file = False
                 ep.subtitles_found = []
-                updated_episodes += 1
 
     # Match untracked files in root folders and auto-add missing movies/series from disk
     series_by_norm: dict[str, Series] = {_normalize(s.title): s for s in series_list}
@@ -970,6 +1150,8 @@ async def scan_library(session: AsyncSession) -> dict[str, int]:
                         _attach_file_to_movie(existing_movie, file_path, parsed, rf.id)
                         tracked_movie_paths.add(canon)
                         updated_movies += 1
+                    if not existing_movie.poster_url:
+                        await _backfill_movie_metadata(existing_movie, meta, movie_by_tmdb)
                     if (
                         file_path.parent != root
                         and _normalize(parse_release_title(file_path.parent.name).clean_title) == norm
@@ -1140,6 +1322,9 @@ async def scan_library(session: AsyncSession) -> dict[str, int]:
                 elif matched_series.root_folder_id is None:
                     matched_series.root_folder_id = rf.id
 
+                if not matched_series.poster_url:
+                    await _backfill_series_metadata(matched_series, meta, series_by_tmdb)
+
                 for ep_num in ep_numbers:
                     ep = ep_lookup.get((matched_series.id, season_num, ep_num))
                     if ep is None:
@@ -1157,6 +1342,13 @@ async def scan_library(session: AsyncSession) -> dict[str, int]:
                         _attach_file_to_episode(ep, file_path, parsed)
                         updated_episodes += 1
                 tracked_episode_paths.add(canon)
+
+    for movie in movies:
+        if not movie.poster_url:
+            await _backfill_movie_metadata(movie, meta, movie_by_tmdb)
+    for series in series_list:
+        if not series.poster_url:
+            await _backfill_series_metadata(series, meta, series_by_tmdb)
 
     await session.commit()
     return {

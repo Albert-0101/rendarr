@@ -38,8 +38,11 @@ from rendarr.schemas import (
     SubtitleTrackOut,
 )
 from rendarr.services.importer import (
+    _lookup_media_metadata,
     find_largest_video,
     find_sidecar_subtitle_files,
+    match_existing_movie_file_on_disk,
+    match_existing_series_files_on_disk,
     shift_subtitle_file,
     subtitle_file_to_vtt,
 )
@@ -189,7 +192,7 @@ async def list_movies(session: AsyncSession = Depends(get_db)) -> list[MovieOut]
 
 
 @router.post("/movies", response_model=MovieOut, status_code=status.HTTP_201_CREATED)
-async def create_movie(payload: MovieCreate, session: AsyncSession = Depends(get_db)) -> Movie:
+async def create_movie(payload: MovieCreate, session: AsyncSession = Depends(get_db)) -> MovieOut:
     if payload.tmdb_id is not None:
         dup = (
             await session.execute(select(Movie).where(Movie.tmdb_id == payload.tmdb_id))
@@ -206,12 +209,17 @@ async def create_movie(payload: MovieCreate, session: AsyncSession = Depends(get
     )
     effective = await get_effective_settings(session)
     details = None
-    if payload.imdb_id and (not payload.poster_url or not payload.overview):
-        details = await MetadataService.from_settings(effective).get_movie_details(
-            tmdb_id=payload.tmdb_id,
-            imdb_id=payload.imdb_id,
-            title=payload.title,
-        )
+    if not payload.poster_url or not payload.overview:
+        meta = MetadataService.from_settings(effective)
+        meta.timeout = min(meta.timeout, 4.0)
+        if payload.imdb_id or payload.tmdb_id:
+            details = await meta.get_movie_details(
+                tmdb_id=payload.tmdb_id,
+                imdb_id=payload.imdb_id,
+                title=payload.title,
+            )
+        elif payload.title:
+            details = await _lookup_media_metadata(meta, "movie", payload.title, payload.year)
     movie = Movie(
         tmdb_id=payload.tmdb_id,
         imdb_id=payload.imdb_id or (details.imdb_id if details else None),
@@ -242,15 +250,16 @@ async def create_movie(payload: MovieCreate, session: AsyncSession = Depends(get
     )
     await session.commit()
     await session.refresh(movie)
+    await match_existing_movie_file_on_disk(session, movie)
 
     should_search = (
         payload.search_on_add
         if payload.search_on_add is not None
         else bool(effective.get("auto_search_on_add", False))
     )
-    if should_search:
+    if should_search and not movie.has_file:
         await auto_search_and_grab_movie(session, movie)
-    return movie
+    return _movie_to_out(movie, [])
 
 
 @router.get("/movies/{movie_id}", response_model=MovieOut)
@@ -391,12 +400,18 @@ async def create_series(payload: SeriesCreate, session: AsyncSession = Depends(g
 
     effective = await get_effective_settings(session)
     episodes_seed = list(payload.episodes)
-    if not episodes_seed and (payload.tmdb_id or payload.imdb_id):
-        details = await MetadataService.from_settings(effective).get_series_details(
-            tmdb_id=payload.tmdb_id,
-            imdb_id=payload.imdb_id,
-            title=payload.title,
-        )
+    needs_series_meta = payload.tmdb_id or payload.imdb_id or (payload.title and not payload.poster_url)
+    if not episodes_seed and needs_series_meta:
+        meta = MetadataService.from_settings(effective)
+        meta.timeout = min(meta.timeout, 4.0)
+        if payload.tmdb_id or payload.imdb_id:
+            details = await meta.get_series_details(
+                tmdb_id=payload.tmdb_id,
+                imdb_id=payload.imdb_id,
+                title=payload.title,
+            )
+        else:
+            details = await _lookup_media_metadata(meta, "series", payload.title, payload.year)
         if details:
             if not series.imdb_id and details.imdb_id:
                 series.imdb_id = details.imdb_id
@@ -451,12 +466,18 @@ async def create_series(payload: SeriesCreate, session: AsyncSession = Depends(g
             select(Series).where(Series.id == series.id).options(selectinload(Series.episodes))
         )
     ).scalar_one()
+    await match_existing_series_files_on_disk(session, loaded)
+    loaded = (
+        await session.execute(
+            select(Series).where(Series.id == series.id).options(selectinload(Series.episodes))
+        )
+    ).scalar_one()
     should_search = (
         payload.search_on_add
         if payload.search_on_add is not None
         else bool(effective.get("auto_search_on_add", False))
     )
-    if should_search:
+    if should_search and not any(e.has_file for e in loaded.episodes):
         await auto_search_and_grab_series(session, loaded, list(loaded.episodes))
     dto = SeriesDetailOut.model_validate(loaded)
     dto.episode_count = len(loaded.episodes)
