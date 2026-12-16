@@ -1726,6 +1726,23 @@ dialog.modal::backdrop {
   line-height: 1;
 }
 
+.modal-header > .btn-ghost.btn-sm[aria-label^="Close"] svg,
+.modal-header .player-sub-bar > .btn-ghost.btn-sm[aria-label^="Close"] svg {
+  transition: transform 140ms ease;
+}
+
+.modal-header > .btn-ghost.btn-sm[aria-label^="Close"]:hover:not(:disabled),
+.modal-header .player-sub-bar > .btn-ghost.btn-sm[aria-label^="Close"]:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text);
+}
+
+.modal-header > .btn-ghost.btn-sm[aria-label^="Close"]:hover:not(:disabled) svg,
+.modal-header .player-sub-bar > .btn-ghost.btn-sm[aria-label^="Close"]:hover:not(:disabled) svg {
+  transform: scale(1.16);
+}
+
 .modal-sub {
   font-size: 12.5px;
   color: var(--text-dim);
@@ -3350,6 +3367,10 @@ dialog.modal.settings-modal {
   min-height: 0;
   overflow-y: auto;
   padding: 20px 24px;
+}
+
+.settings-modal-content:focus {
+  outline: none;
 }
 
 @media (max-width: 720px) {

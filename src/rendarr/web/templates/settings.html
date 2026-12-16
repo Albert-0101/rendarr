@@ -27,7 +27,7 @@
       <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="miscellaneous">Miscellaneous</button>
       <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="danger">Danger Zone</button>
     </nav>
-    <div class="settings-modal-content">
+    <div class="settings-modal-content" tabindex="-1">
 
 <!-- TAB: GENERAL -->
 <div class="settings-tab-panel" data-settings-panel="general">
@@ -719,6 +719,8 @@
   function openSettingsModal() {
     if (settingsDlg && !settingsDlg.open && typeof settingsDlg.showModal === "function") {
       settingsDlg.showModal();
+      const contentEl = settingsDlg.querySelector(".settings-modal-content");
+      if (contentEl) contentEl.focus({ preventScroll: true });
     }
     syncFallbackCard();
   }
