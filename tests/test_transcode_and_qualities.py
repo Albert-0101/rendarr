@@ -165,8 +165,8 @@ async def test_ffmpeg_install_ui_and_onboarding_markers(app_client, monkeypatch:
     tc_page = await client.get("/transcode")
     assert tc_page.status_code == 200
     assert 'id="btn-tc-install-ffmpeg"' in tc_page.text
-    assert 'id="ob-install-ffmpeg"' in tc_page.text
-    assert 'id="ob-install-ffmpeg-now"' in tc_page.text
+    assert tc_page.text.count('id="ob-install-ffmpeg"') == 1
+    assert tc_page.text.count('id="ob-install-ffmpeg-now"') == 1
 
     inst_status = await client.get("/api/transcode/ffmpeg/install")
     assert inst_status.status_code == 200
