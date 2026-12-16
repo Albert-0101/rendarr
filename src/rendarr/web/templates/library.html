@@ -9,6 +9,21 @@
       <button type="button" class="jf-tab" data-lib-tab="watch" id="tab-lib-watch">Live Watch</button>
     </div>
     <input class="input" id="lib-filter" type="search" placeholder="Filter library..." aria-label="Filter library" style="width:160px;min-width:110px;flex:0 1 160px">
+    <select class="select" id="lib-status-filter" aria-label="Filter by status" style="width:165px">
+      <option value="all">All Statuses</option>
+      <option value="playable">Playable (Ready &amp; Live)</option>
+      <option value="available">Available on Disk</option>
+      <option value="missing">Missing</option>
+    </select>
+    <select class="select" id="lib-sort" aria-label="Sort library" style="width:160px">
+      <option value="title">Sort: Title (A-Z)</option>
+      <option value="recent">Sort: Recently Added</option>
+      <option value="year">Sort: Release Year</option>
+    </select>
+    <div class="jf-tabs" role="tablist" aria-label="View mode">
+      <button type="button" class="jf-tab active" data-lib-view="grid">Cards</button>
+      <button type="button" class="jf-tab" data-lib-view="table">Table</button>
+    </div>
   </div>
   <div class="toolbar-right">
     <details class="toolbar-more">
@@ -16,21 +31,6 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
       </summary>
       <div class="toolbar-more-menu">
-        <select class="select" id="lib-status-filter" aria-label="Filter by status">
-          <option value="all">All Statuses</option>
-          <option value="playable">Playable (Ready &amp; Live)</option>
-          <option value="available">Available on Disk</option>
-          <option value="missing">Missing</option>
-        </select>
-        <select class="select" id="lib-sort" aria-label="Sort library">
-          <option value="title">Sort: Title (A-Z)</option>
-          <option value="recent">Sort: Recently Added</option>
-          <option value="year">Sort: Release Year</option>
-        </select>
-        <div class="jf-tabs" role="tablist" aria-label="View mode">
-          <button type="button" class="jf-tab active" data-lib-view="grid">Cards</button>
-          <button type="button" class="jf-tab" data-lib-view="table">Table</button>
-        </div>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-search-all" title="Search all missing TV shows and movies">Search All</button>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-scan">Scan Disk</button>
       </div>

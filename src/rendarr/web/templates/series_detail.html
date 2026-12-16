@@ -179,15 +179,17 @@
                           ${(ep.playable || ep.has_file) ? `<button type="button" class="btn ${ep.is_live_download && !ep.has_file ? 'btn-live' : 'btn-primary'} btn-sm" data-ep-watch="${ep.id}" data-has-file="${ep.has_file ? 'true' : 'false'}" data-label="${esc(tag + " - " + ep.title)}">${ep.is_live_download && !ep.has_file ? "Watch Live" : "Watch"}</button>` : ""}
                           <button type="button" class="btn btn-secondary btn-sm" data-ep-search="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Auto-Grab</button>
                           <button type="button" class="btn btn-ghost btn-sm" data-ep-releases="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Releases</button>
-                          <details class="inline-actions-more">
-                            <summary class="btn btn-ghost btn-sm btn-more-icon" aria-label="More actions" title="More actions">
-                              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
-                            </summary>
-                            <span class="inline-actions-items">
-                              <button type="button" class="btn btn-ghost btn-sm" data-ep-mon="${ep.id}" data-val="${!ep.monitored}">${ep.monitored ? "Unmonitor" : "Monitor"}</button>
-                              ${!ep.has_file ? `<button type="button" class="btn btn-secondary btn-sm" data-ep-request="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Request</button>` : ""}
-                            </span>
-                          </details>
+                          <button type="button" class="btn btn-ghost btn-sm" data-ep-mon="${ep.id}" data-val="${!ep.monitored}">${ep.monitored ? "Unmonitor" : "Monitor"}</button>
+                          ${!ep.has_file ? `
+                            <details class="inline-actions-more">
+                              <summary class="btn btn-ghost btn-sm btn-more-icon" aria-label="More actions" title="More actions">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+                              </summary>
+                              <span class="inline-actions-items">
+                                <button type="button" class="btn btn-secondary btn-sm" data-ep-request="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Request</button>
+                              </span>
+                            </details>
+                          ` : ""}
                         </td>
                       </tr>
                     `;
