@@ -805,6 +805,80 @@ window.Rendarr = (() => {
     video.play().catch(() => {});
   }
 
+  function setSidebarGroupExpanded(activeKey) {
+    const groups = Array.from(document.querySelectorAll(".sidebar .nav-group[data-nav-group]"));
+    groups.forEach((group) => {
+      const key = group.dataset.navGroup;
+      const expanded = activeKey === null ? true : key === activeKey;
+      group.classList.toggle("collapsed", !expanded);
+      const labelBtn = group.querySelector(".nav-group-label");
+      const itemsEl = group.querySelector(".nav-group-items");
+      if (labelBtn) labelBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
+      if (itemsEl) itemsEl.inert = !expanded;
+    });
+  }
+
+  function applySidebarAccordion(enabled) {
+    const on = Boolean(enabled);
+    if (on) {
+      document.documentElement.dataset.sidebarAccordion = "true";
+    } else {
+      delete document.documentElement.dataset.sidebarAccordion;
+    }
+    try {
+      if (on) {
+        localStorage.setItem("rentarr-sidebar-accordion", "true");
+      } else {
+        localStorage.removeItem("rentarr-sidebar-accordion");
+      }
+    } catch {}
+
+    if (!on) {
+      setSidebarGroupExpanded(null);
+      return;
+    }
+
+    const activeGroup = document.querySelector(".sidebar .nav-group[data-nav-group]:has(.nav-link.active)");
+    let targetKey = activeGroup ? activeGroup.dataset.navGroup : "";
+    if (!targetKey) {
+      try {
+        targetKey = localStorage.getItem("rentarr-sidebar-group") || "";
+      } catch {}
+    }
+    if (!targetKey) {
+      const firstGroup = document.querySelector(".sidebar .nav-group[data-nav-group]");
+      targetKey = firstGroup ? firstGroup.dataset.navGroup : "";
+    }
+    setSidebarGroupExpanded(targetKey);
+  }
+
+  function initSidebarAccordion() {
+    let enabled = false;
+    try {
+      enabled = localStorage.getItem("rentarr-sidebar-accordion") === "true";
+    } catch {}
+
+    document.querySelectorAll(".sidebar .nav-group[data-nav-group] > .nav-group-label").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (document.documentElement.dataset.sidebarAccordion !== "true") return;
+        const group = btn.closest(".nav-group[data-nav-group]");
+        if (!group) return;
+        const key = group.dataset.navGroup;
+        const willExpand = group.classList.contains("collapsed");
+        setSidebarGroupExpanded(willExpand ? key : "");
+        try {
+          if (willExpand) {
+            localStorage.setItem("rentarr-sidebar-group", key);
+          } else {
+            localStorage.removeItem("rentarr-sidebar-group");
+          }
+        } catch {}
+      });
+    });
+
+    applySidebarAccordion(enabled);
+  }
+
   function applyDensity(density) {
     const val = density === "compact" ? "compact" : "comfortable";
     document.documentElement.dataset.density = val;
@@ -869,6 +943,7 @@ window.Rendarr = (() => {
   function initShell() {
     initTheme();
     initDensity();
+    initSidebarAccordion();
     initLandingRedirect();
     initAllTabGroups();
 
@@ -1593,6 +1668,7 @@ window.Rendarr = (() => {
     emptyState,
     applyTheme,
     applyDensity,
+    applySidebarAccordion,
     getPlayerPreferences,
     getLiveStreamPreferences,
     refreshNavBadges,

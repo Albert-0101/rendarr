@@ -389,6 +389,9 @@ async def test_ui_hardening_semantics_and_edge_cases(app_client):
     assert 'aria-expanded="false"' in base.text
     assert 'aria-controls="sidebar"' in base.text
     assert 'aria-keyshortcuts="/"' in base.text
+    assert 'data-nav-group="library"' in base.text
+    assert 'data-nav-group="discovery"' in base.text
+    assert 'data-nav-group="system"' in base.text
 
     css_resp = await client.get("/static/css/app.css")
     assert css_resp.status_code == 200
@@ -396,10 +399,12 @@ async def test_ui_hardening_semantics_and_edge_cases(app_client):
     assert "@media (hover: none), (max-width: 920px)" in css_resp.text
     assert "@media (prefers-reduced-motion: reduce)" in css_resp.text
     assert ".poster-stage" in css_resp.text
+    assert '[data-sidebar-accordion="true"]' in css_resp.text
 
     js_resp = await client.get("/static/js/app.js")
     assert js_resp.status_code == 200
     assert "bindVideoErrorHandler" in js_resp.text
+    assert "applySidebarAccordion" in js_resp.text
     assert 'aria-live", "polite"' in js_resp.text
     assert 'Dismiss notification' in js_resp.text
 

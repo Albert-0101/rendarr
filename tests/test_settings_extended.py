@@ -149,6 +149,7 @@ async def test_settings_page_renders_tabs_and_new_controls(app_client):
         "st-remove-completed",
         "st-theme",
         "st-density",
+        "st-sidebar-accordion",
         "st-landing-page",
         "st-player-quality",
         "st-autoplay-next",

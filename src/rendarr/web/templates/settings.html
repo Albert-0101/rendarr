@@ -388,6 +388,12 @@
             </select>
           </div>
         </div>
+        <div class="field" style="margin-bottom:0">
+          <label class="checkbox-row">
+            <input type="checkbox" id="st-sidebar-accordion">
+            Group sidebar navigation into an accordion
+          </label>
+        </div>
         <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <span class="muted" style="font-size:12.5px">Need to update storage folders, release sources, or downloader defaults?</span>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-rerun-onboarding">Re-run Setup Wizard</button>
@@ -817,6 +823,32 @@
         try { localStorage.setItem("rentarr-density", val); } catch {}
       }
       toast(`Density set to ${val}`);
+    });
+  }
+
+  const sidebarAccordionEl = document.getElementById("st-sidebar-accordion");
+  if (sidebarAccordionEl) {
+    try {
+      sidebarAccordionEl.checked = localStorage.getItem("rentarr-sidebar-accordion") === "true";
+    } catch {
+      sidebarAccordionEl.checked = false;
+    }
+    sidebarAccordionEl.addEventListener("change", () => {
+      const enabled = sidebarAccordionEl.checked;
+      if (typeof window.Rentarr.applySidebarAccordion === "function") {
+        window.Rentarr.applySidebarAccordion(enabled);
+      } else {
+        if (enabled) {
+          document.documentElement.dataset.sidebarAccordion = "true";
+        } else {
+          delete document.documentElement.dataset.sidebarAccordion;
+        }
+        try {
+          if (enabled) localStorage.setItem("rentarr-sidebar-accordion", "true");
+          else localStorage.removeItem("rentarr-sidebar-accordion");
+        } catch {}
+      }
+      toast(enabled ? "Sidebar accordion enabled" : "Sidebar accordion disabled");
     });
   }
 
@@ -1338,6 +1370,8 @@
           "rentarr-theme",
           "rentarr-sub-lang",
           "rentarr-density",
+          "rentarr-sidebar-accordion",
+          "rentarr-sidebar-group",
           "rentarr-landing-page",
           "rentarr-player-quality",
           "rentarr-autoplay-next",
@@ -1352,8 +1386,10 @@
         });
         applyTheme("dark");
         if (typeof window.Rentarr.applyDensity === "function") window.Rentarr.applyDensity("comfortable");
+        if (typeof window.Rentarr.applySidebarAccordion === "function") window.Rentarr.applySidebarAccordion(false);
         if (defaultSubLangEl) defaultSubLangEl.value = "";
         if (densityEl) densityEl.value = "comfortable";
+        if (sidebarAccordionEl) sidebarAccordionEl.checked = false;
         if (landingEl) landingEl.value = "/";
         if (playerQualityEl) playerQualityEl.value = "auto";
         if (autoplayNextEl) autoplayNextEl.checked = false;
