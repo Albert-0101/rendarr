@@ -1726,21 +1726,11 @@ dialog.modal::backdrop {
   line-height: 1;
 }
 
-.modal-header > .btn-ghost.btn-sm[aria-label^="Close"] svg,
-.modal-header .player-sub-bar > .btn-ghost.btn-sm[aria-label^="Close"] svg {
-  transition: transform 140ms ease;
-}
-
 .modal-header > .btn-ghost.btn-sm[aria-label^="Close"]:hover:not(:disabled),
 .modal-header .player-sub-bar > .btn-ghost.btn-sm[aria-label^="Close"]:hover:not(:disabled) {
   background: transparent;
   border-color: transparent;
   color: var(--text);
-}
-
-.modal-header > .btn-ghost.btn-sm[aria-label^="Close"]:hover:not(:disabled) svg,
-.modal-header .player-sub-bar > .btn-ghost.btn-sm[aria-label^="Close"]:hover:not(:disabled) svg {
-  transform: scale(1.16);
 }
 
 .modal-sub {
