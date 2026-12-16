@@ -265,7 +265,9 @@
               <button type="button" class="btn btn-secondary btn-sm" data-auto-movie="${m.id}">Auto-Grab Best</button>
               <button type="button" class="btn btn-secondary btn-sm" data-search-movie="${m.id}" data-title="${esc(m.title)}" data-year="${m.year || ""}">Search Releases</button>
               <details class="inline-actions-more">
-                <summary class="btn btn-ghost btn-sm">More</summary>
+                <summary class="btn btn-ghost btn-sm btn-more-icon" aria-label="More actions" title="More actions">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+                </summary>
                 <span class="inline-actions-items">
                   <button type="button" class="btn btn-secondary btn-sm" data-toggle-monitored="${m.id}" data-val="${!m.monitored}">${m.monitored ? "Unmonitor" : "Monitor"}</button>
                   <button type="button" class="btn btn-danger btn-sm" data-del-movie="${m.id}" data-movie-title="${esc(m.title)}">Delete</button>

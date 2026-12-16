@@ -851,6 +851,11 @@ tbody tr:hover {
   font-size: 13px;
 }
 
+.btn-more-icon {
+  width: 34px;
+  padding: 0;
+}
+
 .btn-primary {
   background: var(--accent);
   color: var(--accent-ink);
@@ -2453,6 +2458,11 @@ dialog.modal::backdrop {
     min-height: 40px;
   }
 
+  .btn-more-icon {
+    min-width: 40px;
+    width: 40px;
+  }
+
   .toast-close {
     min-width: 40px;
     min-height: 40px;
@@ -2917,6 +2927,11 @@ dialog.modal::backdrop {
   height: 27px;
   padding: 0 8px;
   font-size: 12px;
+}
+
+:root[data-density="compact"] .btn-more-icon {
+  width: 27px;
+  padding: 0;
 }
 
 :root[data-density="compact"] .input,
