@@ -29,6 +29,7 @@ from rendarr.models import (
     TranscodeJob,
 )
 from rendarr.schemas import (
+    DeleteMediaFilesIn,
     HistoryEventOut,
     OnboardingCompleteIn,
     QualityProfileIn,
@@ -44,7 +45,7 @@ from rendarr.schemas import (
 from rendarr.services.onboarding import complete_onboarding, get_onboarding_status, skip_onboarding
 from rendarr.services.qr import get_mobile_access_info
 from rendarr.services.requests_service import evaluate_download_size_guard
-from rendarr.services.reset import reset_application
+from rendarr.services.reset import delete_all_media_files_from_disk, reset_application
 from rendarr.services.scheduler import AutomationScheduler
 from rendarr.services.settings_store import get_effective_settings, redact_default_keys, upsert_settings
 from rendarr.services.subtitles import list_missing_subtitles
@@ -223,6 +224,15 @@ async def clear_library(session: AsyncSession = Depends(get_db)) -> dict[str, An
         "ok": True,
         "message": "Library database cleared. Files on disk were preserved.",
     }
+
+
+@router.post("/media-files/delete")
+async def delete_all_media_files(
+    payload: DeleteMediaFilesIn, session: AsyncSession = Depends(get_db)
+) -> dict[str, Any]:
+    """Permanently delete all movie, episode, and subtitle media files on disk."""
+    result = await delete_all_media_files_from_disk(session, settings.data_dir)
+    return {"ok": True, **result}
 
 
 @router.get("/history", response_model=list[HistoryEventOut])

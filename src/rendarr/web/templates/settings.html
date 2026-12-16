@@ -551,6 +551,13 @@
     </div>
     <div class="danger-zone-row">
       <div class="danger-zone-meta">
+        <div class="danger-zone-title">Delete All Media Files From Disk</div>
+        <div class="danger-zone-desc">Permanently delete all movie, episode, and subtitle files from disk and configured root folders. Cannot be undone.</div>
+      </div>
+      <button type="button" class="btn btn-danger btn-sm" id="btn-dz-delete-media-files">Delete Media Files</button>
+    </div>
+    <div class="danger-zone-row">
+      <div class="danger-zone-meta">
         <div class="danger-zone-title">Reset Application</div>
         <div class="danger-zone-desc">Restore default settings and profiles, and clear credentials, integrations, library, requests, history, and queue. Files on disk are preserved.</div>
       </div>
@@ -1372,6 +1379,29 @@
         await api("/api/system/library", { method: "DELETE" });
         refreshNavBadges();
         toast("Library database cleared; files on disk were preserved.");
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+  });
+
+  document.getElementById("btn-dz-delete-media-files").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const ok = await confirm({
+      title: "Delete All Media Files From Disk",
+      message: "Permanently delete all movie, TV episode, and subtitle files from disk and root folders? This cannot be undone.",
+      confirmLabel: "Delete Media Files",
+      requireText: "DELETE MEDIA",
+    });
+    if (!ok) return;
+    withBusyButton(btn, "Deleting...", async () => {
+      try {
+        const res = await api("/api/system/media-files/delete", {
+          method: "POST",
+          body: JSON.stringify({ confirmation: "DELETE MEDIA" }),
+        });
+        refreshNavBadges();
+        toast(`Deleted ${res?.files_deleted ?? 0} file(s) (${formatBytes(res?.bytes_freed ?? 0)} freed).`);
       } catch (err) {
         toast(err.message, "error");
       }

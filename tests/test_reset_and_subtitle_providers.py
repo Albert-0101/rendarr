@@ -336,3 +336,53 @@ async def test_default_opensubtitles_api_key_used_without_user_config(
     assert DEFAULT_OPENSUBTITLES_API_KEY not in page.text
     assert 'class="field"' in page.text
     assert '<label for="st-os">' in page.text
+    assert 'id="btn-dz-delete-media-files"' in page.text
+
+
+@pytest.mark.asyncio
+async def test_delete_all_media_files_from_disk(app_client, tmp_path):
+    app, client, _ = app_client
+
+    movies_root = tmp_path / "movies_root"
+    movie_dir = movies_root / "Arrival (2016)"
+    movie_dir.mkdir(parents=True)
+    video_file = movie_dir / "Arrival (2016).mkv"
+    video_file.write_bytes(b"video-bytes")
+    sub_file = movie_dir / "Arrival (2016).en.srt"
+    sub_file.write_text("1\n00:00:01,000 --> 00:00:02,000\nHi\n", encoding="utf-8")
+    keep_note = movies_root / "notes.txt"
+    keep_note.write_text("keep non-media", encoding="utf-8")
+
+    rf_resp = await client.post(
+        "/api/system/root-folders",
+        json={"path": str(movies_root), "media_type": "movie", "is_default": True},
+    )
+    assert rf_resp.status_code == 201
+
+    m_resp = await client.post("/api/movies", json={"title": "Arrival", "year": 2016})
+    assert m_resp.status_code == 201
+    movie_id = m_resp.json()["id"]
+
+    await client.post("/api/system/scan")
+
+    # Wrong confirmation fails with 422 and leaves files untouched
+    bad_resp = await client.post("/api/system/media-files/delete", json={"confirmation": "WRONG"})
+    assert bad_resp.status_code == 422
+    assert video_file.exists()
+    assert sub_file.exists()
+
+    # Valid confirmation deletes all media & subtitle files while preserving root folder and non-media files
+    ok_resp = await client.post("/api/system/media-files/delete", json={"confirmation": "DELETE MEDIA"})
+    assert ok_resp.status_code == 200
+    payload = ok_resp.json()
+    assert payload["ok"] is True
+    assert payload["files_deleted"] >= 2
+    assert payload["bytes_freed"] >= len(b"video-bytes")
+    assert not video_file.exists()
+    assert not sub_file.exists()
+    assert movies_root.is_dir()
+    assert keep_note.exists()
+
+    movie_after = (await client.get(f"/api/movies/{movie_id}")).json()
+    assert movie_after["has_file"] is False
+    assert movie_after["file_path"] is None

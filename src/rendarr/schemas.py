@@ -467,6 +467,10 @@ class ResetApplicationIn(BaseModel):
     confirmation: Literal["RESET"]
 
 
+class DeleteMediaFilesIn(BaseModel):
+    confirmation: Literal["DELETE MEDIA"]
+
+
 class HistoryEventOut(OrmBase):
     id: int
     event_type: str
