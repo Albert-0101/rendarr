@@ -1,5 +1,15 @@
 {% extends "base.html" %}
 {% block content %}
+<div class="notice info" id="tc-disabled-notice" hidden>
+  <div class="notice-main">
+    <div>
+      <strong>Transcoding is disabled by default.</strong>
+      <span class="muted">You can audit library codecs anytime. Enable transcoding when you are ready to queue files and run FFmpeg workers.</span>
+    </div>
+  </div>
+  <button type="button" class="btn btn-primary btn-sm" id="btn-tc-enable">Enable Transcoding</button>
+</div>
+
 <div class="notice info" id="tc-ffmpeg-notice" hidden>
   <div class="notice-main">
     <div>
@@ -68,6 +78,12 @@
         <h2 class="section-title">Transcode Flow Preset</h2>
       </div>
       <form class="panel panel-pad" id="tc-config-form">
+        <div class="field">
+          <label class="checkbox-row">
+            <input type="checkbox" id="tc-enabled">
+            <span><strong>Enable Transcoding</strong> — allow queuing and running FFmpeg transcode workers</span>
+          </label>
+        </div>
         <div class="field">
           <label for="tc-preset">Pipeline Preset</label>
           <select class="select" id="tc-preset"></select>
@@ -163,19 +179,27 @@
     if (!statusData) return;
     const c = statusData.counts || {};
     const w = statusData.worker || {};
+    const cfg = statusData.config || {};
+    const tcEnabled = Boolean(cfg.enabled);
     const inst = statusData.ffmpeg_install || {};
     const isInstalling = inst.status === "installing";
     const pctHealth = c.library_total ? Math.round((c.compliant / c.library_total) * 100) : 100;
     const workerBtn = document.getElementById("btn-tc-worker");
     if (workerBtn) {
       workerBtn.textContent = w.running && !w.paused ? "Pause Worker" : "Start Worker";
+      workerBtn.disabled = !tcEnabled;
+    }
+    const queueAllBtn = document.getElementById("btn-tc-queue-all");
+    if (queueAllBtn) {
+      queueAllBtn.disabled = !tcEnabled;
     }
     const noticeBtn = document.getElementById("btn-tc-install-ffmpeg");
     if (noticeBtn) {
       noticeBtn.disabled = isInstalling;
       noticeBtn.textContent = isInstalling ? `Installing (${Math.round(inst.progress || 0)}%)...` : "Install FFmpeg Automatically";
     }
-    document.getElementById("tc-ffmpeg-notice").hidden = Boolean(w.ffmpeg_available) && !isInstalling;
+    document.getElementById("tc-disabled-notice").hidden = tcEnabled;
+    document.getElementById("tc-ffmpeg-notice").hidden = !tcEnabled || (Boolean(w.ffmpeg_available) && !isInstalling);
 
     document.getElementById("tc-ledger").innerHTML = `
       <div class="ledger-cell">
@@ -195,8 +219,8 @@
       </div>
       <div class="ledger-cell">
         <div class="ledger-label">Worker Node</div>
-        <div class="ledger-value">${w.running && !w.paused ? "Active" : "Idle"}</div>
-        <div class="ledger-sub">${w.ffmpeg_available ? "FFmpeg Ready" : (isInstalling ? "Installing FFmpeg..." : "FFmpeg Missing")}</div>
+        <div class="ledger-value">${!tcEnabled ? "Disabled" : (w.running && !w.paused ? "Active" : "Idle")}</div>
+        <div class="ledger-sub">${!tcEnabled ? "Off by default" : (w.ffmpeg_available ? "FFmpeg Ready" : (isInstalling ? "Installing FFmpeg..." : "FFmpeg Missing"))}</div>
       </div>
     `;
 
@@ -237,6 +261,7 @@
       presetSel.onchange = updateDesc;
       updateDesc();
     }
+    document.getElementById("tc-enabled").checked = Boolean(cfg.enabled);
     document.getElementById("tc-hw").value = cfg.hw_accel || "auto";
     document.getElementById("tc-crf").value = cfg.crf ?? 22;
     document.getElementById("tc-min-mb").value = cfg.min_file_size_mb ?? 100;
@@ -378,6 +403,13 @@
 
   document.getElementById("btn-tc-open-config").addEventListener("click", () => switchTab("flow"));
   document.getElementById("btn-tc-install-ffmpeg").addEventListener("click", () => triggerFfmpegInstall(false));
+  document.getElementById("btn-tc-enable").addEventListener("click", async (e) => {
+    await withBusyButton(e.currentTarget, "Enabling...", async () => {
+      await api("/api/transcode/config", { method: "PUT", body: JSON.stringify({ enabled: true }) });
+      toast("Transcoding enabled");
+      await loadAll(true);
+    });
+  });
 
   document.getElementById("btn-tc-scan").addEventListener("click", async (e) => {
     await withBusyButton(e.currentTarget, "Scanning...", async () => {
@@ -417,6 +449,7 @@
       await api("/api/transcode/config", {
         method: "PUT",
         body: JSON.stringify({
+          enabled: document.getElementById("tc-enabled").checked,
           preset: document.getElementById("tc-preset").value,
           hw_accel: document.getElementById("tc-hw").value,
           crf: Number(document.getElementById("tc-crf").value || 22),

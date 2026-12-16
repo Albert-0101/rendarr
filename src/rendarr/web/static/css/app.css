@@ -1459,6 +1459,17 @@ td.btn-row > :last-child {
   flex-wrap: wrap;
 }
 
+.player-sub-loading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.player-sub-loading[hidden] {
+  display: none;
+}
+
 .player-status-banner {
   display: flex;
   align-items: center;

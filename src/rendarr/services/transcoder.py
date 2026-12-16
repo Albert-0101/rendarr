@@ -86,7 +86,7 @@ TRANSCODE_PRESETS: dict[str, dict[str, Any]] = {
 }
 
 DEFAULT_TRANSCODE_CONFIG: dict[str, Any] = {
-    "enabled": True,
+    "enabled": False,
     "preset": "hevc_mkv",
     "hw_accel": "auto",
     "crf": 22,
@@ -634,6 +634,8 @@ class TranscodeWorkerManager:
         while not self._paused:
             async with db.session_factory() as session:
                 config = await get_transcode_config(session)
+                if not config.get("enabled", False):
+                    break
                 max_workers = max(1, int(config.get("max_workers", 1) or 1))
                 next_jobs = list(
                     (

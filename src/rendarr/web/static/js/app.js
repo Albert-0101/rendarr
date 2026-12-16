@@ -1491,10 +1491,29 @@ window.Rendarr = (() => {
       };
     };
 
+    let subSpinnerEl = selectEl.parentElement ? selectEl.parentElement.querySelector(".player-sub-loading") : null;
+    if (!subSpinnerEl && selectEl.parentElement) {
+      subSpinnerEl = document.createElement("span");
+      subSpinnerEl.className = "player-sub-loading";
+      subSpinnerEl.setAttribute("role", "status");
+      subSpinnerEl.setAttribute("aria-live", "polite");
+      subSpinnerEl.setAttribute("aria-label", "Loading subtitles");
+      subSpinnerEl.innerHTML = `<span class="spinner spinner-sm" aria-hidden="true"></span>`;
+      subSpinnerEl.hidden = true;
+      selectEl.parentElement.insertBefore(subSpinnerEl, selectEl);
+    }
+    const setSubLoading = (loading, label = "") => {
+      if (subSpinnerEl) {
+        subSpinnerEl.hidden = !loading;
+        subSpinnerEl.title = label || "";
+      }
+    };
+
     clearTracks();
     if (syncBoxEl) syncBoxEl.hidden = true;
     selectEl.innerHTML = `<option value="off">Checking torrent folder...</option>`;
     selectEl.disabled = true;
+    setSubLoading(true, "Checking torrent folder...");
     if (fetchBtn) fetchBtn.hidden = true;
 
     let data = { preferred_languages: ["en"], tracks: [] };
@@ -1504,10 +1523,14 @@ window.Rendarr = (() => {
       // fallback to empty
     }
 
-    if (subAbort.signal.aborted) return;
+    if (subAbort.signal.aborted) {
+      setSubLoading(false);
+      return;
+    }
 
     if (!(data.tracks || []).length && getSavedPref() !== "off") {
       selectEl.innerHTML = `<option value="off">Searching online subtitles...</option>`;
+      setSubLoading(true, "Searching online subtitles...");
       try {
         const autoRes = await api(`${basePrefix}/auto`, {
           method: "POST",
@@ -1523,6 +1546,7 @@ window.Rendarr = (() => {
       }
     }
 
+    setSubLoading(false);
     if (subAbort.signal.aborted) return;
 
     const tracks = data.tracks || [];
@@ -1578,7 +1602,11 @@ window.Rendarr = (() => {
       fetchBtn.onclick = async () => {
         const lang = prefs[0] || "en";
         fetchBtn.disabled = true;
-        fetchBtn.textContent = "Searching...";
+        fetchBtn.setAttribute("aria-busy", "true");
+        fetchBtn.innerHTML = `<span class="spinner spinner-sm" aria-hidden="true"></span> Searching...`;
+        selectEl.innerHTML = `<option value="off">Searching online subtitles...</option>`;
+        selectEl.disabled = true;
+        setSubLoading(true, "Searching online subtitles...");
         try {
           const autoRes = await api(`${basePrefix}/auto`, {
             method: "POST",
@@ -1590,13 +1618,19 @@ window.Rendarr = (() => {
             fetchBtn.hidden = true;
           } else {
             toast("No online subtitles matched this release", "warn");
+            mountTracks(tracks, prefs);
             fetchBtn.disabled = false;
+            fetchBtn.removeAttribute("aria-busy");
             fetchBtn.textContent = `Search ${lang.toUpperCase()} Online`;
           }
         } catch (err) {
           toast(err.message, "error");
+          mountTracks(tracks, prefs);
           fetchBtn.disabled = false;
+          fetchBtn.removeAttribute("aria-busy");
           fetchBtn.textContent = `Search ${lang.toUpperCase()} Online`;
+        } finally {
+          setSubLoading(false);
         }
       };
     }

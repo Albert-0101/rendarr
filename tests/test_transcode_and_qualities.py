@@ -72,12 +72,18 @@ async def test_expanded_quality_choices_and_transcode_workflow(app_client, tmp_p
     ):
         assert marker in settings_page.text
 
-    # 2. Verify /transcode page and sidebar link
+    # 2. Verify /transcode page and default disabled state
     tc_page = await client.get("/transcode")
     assert tc_page.status_code == 200
     assert 'id="tc-ledger"' in tc_page.text
     assert 'id="tc-config-form"' in tc_page.text
+    assert 'id="tc-disabled-notice"' in tc_page.text
+    assert 'id="tc-enabled"' in tc_page.text
     assert 'href="/transcode"' in tc_page.text
+
+    default_cfg = await client.get("/api/transcode/config")
+    assert default_cfg.status_code == 200
+    assert default_cfg.json()["enabled"] is False
 
     # 3. Create a movie with a real local .mp4 x264 file on disk
     movies_dir = tmp_path / "movies"
@@ -100,10 +106,10 @@ async def test_expanded_quality_choices_and_transcode_workflow(app_client, tmp_p
     scan_lib = await client.post("/api/system/scan")
     assert scan_lib.status_code == 200
 
-    # Lower min_file_size_mb so the 2 MB test file is flagged as needs_transcode
+    # Enable transcode and lower min_file_size_mb so the 2 MB test file is flagged as needs_transcode
     cfg_resp = await client.put(
         "/api/transcode/config",
-        json={"preset": "hevc_mkv", "min_file_size_mb": 1, "hw_accel": "cpu", "crf": 24},
+        json={"enabled": True, "preset": "hevc_mkv", "min_file_size_mb": 1, "hw_accel": "cpu", "crf": 24},
     )
     assert cfg_resp.status_code == 200
     assert cfg_resp.json()["crf"] == 24
@@ -192,3 +198,7 @@ async def test_ffmpeg_install_ui_and_onboarding_markers(app_client, monkeypatch:
     assert ob_done.status_code == 200
     assert ob_done.json()["ffmpeg_install"]["status"] == "installing"
     assert calls == [False]
+
+    js_resp = await client.get("/static/js/app.js")
+    assert js_resp.status_code == 200
+    assert "player-sub-loading" in js_resp.text

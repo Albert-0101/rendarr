@@ -493,7 +493,7 @@ class OnboardingCompleteIn(BaseModel):
 
 
 class TranscodeConfigOut(BaseModel):
-    enabled: bool = True
+    enabled: bool = False
     preset: str = "hevc_mkv"
     hw_accel: Literal["auto", "cpu", "nvenc", "qsv", "amf"] = "auto"
     crf: int = Field(default=22, ge=0, le=51)
