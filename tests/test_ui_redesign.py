@@ -402,7 +402,7 @@ async def test_ui_hardening_semantics_and_edge_cases(app_client):
     assert '[data-sidebar-accordion="true"]' in css_resp.text
     assert "@view-transition" in css_resp.text
     assert "uiModalReveal" in css_resp.text
-    assert "uiPanelReveal" in css_resp.text
+    assert "uiFadeIn" in css_resp.text
 
     js_resp = await client.get("/static/js/app.js")
     assert js_resp.status_code == 200

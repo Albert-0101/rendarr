@@ -13,7 +13,9 @@
     <div>
       <h2 class="modal-title" id="settings-modal-title">Settings</h2>
     </div>
-    <button type="button" class="btn btn-ghost btn-sm" id="btn-close-settings-modal" aria-label="Close settings">&times;</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="btn-close-settings-modal" aria-label="Close settings">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
   </div>
   <div class="settings-modal-layout">
     <nav class="settings-modal-sidebar" role="tablist" aria-label="Settings categories" aria-orientation="vertical">
@@ -571,7 +573,9 @@
   <form id="rf-form">
     <div class="modal-header">
       <h2 class="modal-title">Add Root Folder</h2>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('rf-dialog').close()" aria-label="Close">&times;</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('rf-dialog').close()" aria-label="Close">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </div>
     <div class="modal-body">
       <div class="field">
@@ -597,7 +601,9 @@
   <form id="qp-form">
     <div class="modal-header">
       <h2 class="modal-title">Add Quality Profile</h2>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('qp-dialog').close()" aria-label="Close">&times;</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('qp-dialog').close()" aria-label="Close">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </div>
     <div class="modal-body">
       <div class="form-grid-2">
@@ -636,7 +642,9 @@
   <form id="sp-form">
     <div class="modal-header">
       <h2 class="modal-title">Add Subtitle Profile</h2>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('sp-dialog').close()" aria-label="Close">&times;</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('sp-dialog').close()" aria-label="Close">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </div>
     <div class="modal-body">
       <div class="field">
@@ -791,6 +799,8 @@
     document.querySelectorAll("[data-settings-panel]").forEach((panel) => {
       panel.hidden = panel.dataset.settingsPanel !== target;
     });
+    const contentEl = document.querySelector(".settings-modal-content");
+    if (contentEl) contentEl.scrollTop = 0;
   }
   document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {

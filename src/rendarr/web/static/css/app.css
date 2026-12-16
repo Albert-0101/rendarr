@@ -1715,6 +1715,9 @@ dialog.modal::backdrop {
 
 .modal-header > .btn-ghost.btn-sm[aria-label^="Close"],
 .modal-header .player-sub-bar > .btn-ghost.btn-sm[aria-label^="Close"] {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
   width: 38px;
   height: 38px;
   min-width: 38px;
@@ -3133,8 +3136,19 @@ html.theme-transitioning .icon-btn {
 
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation: none;
   mix-blend-mode: normal;
+}
+
+html:not(.theme-view-transition)::view-transition-old(root) {
+  animation: uiFadeOut 150ms ease both;
+}
+
+html:not(.theme-view-transition)::view-transition-new(root) {
+  animation: uiFadeIn 180ms ease both;
+}
+
+html.theme-view-transition::view-transition-old(root) {
+  animation: none;
 }
 
 html.theme-view-transition::view-transition-new(root) {
@@ -3145,73 +3159,18 @@ html.theme-view-transition::view-transition-new(root) {
   navigation: auto;
 }
 
-.sidebar {
-  view-transition-name: sidebar;
-}
-
-.topbar {
-  view-transition-name: topbar;
-}
-
-.content {
-  view-transition-name: main-content;
-}
-
-@supports not (view-transition-name: main-content) {
+@supports not (view-transition-name: root) {
   .content {
-    animation: uiContentEnter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: uiFadeIn 180ms ease;
   }
 }
 
-::view-transition-old(main-content) {
-  animation: uiViewOut 160ms cubic-bezier(0.4, 0, 1, 1) both;
-}
-
-::view-transition-new(main-content) {
-  animation: uiViewIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes uiContentEnter {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes uiViewOut {
+@keyframes uiFadeOut {
   from {
     opacity: 1;
-    transform: translateY(0);
   }
   to {
     opacity: 0;
-    transform: translateY(-4px);
-  }
-}
-
-@keyframes uiViewIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes uiPanelReveal {
-  from {
-    opacity: 0;
-    transform: translateY(5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -3269,7 +3228,7 @@ html.theme-view-transition::view-transition-new(root) {
 }
 
 .settings-tab-panel:not([hidden]) {
-  animation: uiPanelReveal 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: uiFadeIn 160ms ease;
 }
 
 dialog.modal[open] {
@@ -3291,7 +3250,7 @@ dialog.modal[open]::backdrop {
 
 .season-block[open] > .season-actions,
 .season-block[open] > .table-wrap {
-  animation: uiPanelReveal 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: uiFadeIn 160ms ease;
 }
 
 .toast {
@@ -3315,9 +3274,8 @@ dialog.modal[open]::backdrop {
   #theme-toggle-btn.is-switching,
   #theme-toggle-btn.is-switching #theme-icon-sun:not([hidden]),
   #theme-toggle-btn.is-switching #theme-icon-moon:not([hidden]),
-  ::view-transition-new(root),
-  ::view-transition-old(main-content),
-  ::view-transition-new(main-content) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
     animation: none !important;
   }
 
