@@ -471,6 +471,7 @@ window.Rendarr = (() => {
       setPill("nav-badge-requests", c.requests_pending || 0);
       setPill("nav-badge-downloads", c.queue_active || 0);
       setPill("nav-badge-subtitles", c.missing_subtitles || 0);
+      setPill("nav-badge-transcode", c.transcode_active || 0);
       const ver = document.getElementById("sidebar-version");
       if (ver && status.version) ver.textContent = `v${status.version}`;
     } catch {

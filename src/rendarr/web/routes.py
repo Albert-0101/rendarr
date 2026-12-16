@@ -92,6 +92,11 @@ async def page_subtitles(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "subtitles.html", _ctx("subtitles", "Subtitles"))
 
 
+@router.get("/transcode", response_class=HTMLResponse)
+async def page_transcode(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "transcode.html", _ctx("transcode", "Transcode"))
+
+
 @router.get("/calendar", response_class=HTMLResponse)
 async def page_calendar(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "calendar.html", _ctx("calendar", "Calendar"))

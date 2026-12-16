@@ -1,0 +1,441 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="notice info" id="tc-ffmpeg-notice" hidden>
+  <div class="notice-main">
+    <div>
+      <strong>FFmpeg binary not detected on PATH.</strong>
+      <span class="muted">You can still audit codecs and queue files now. To execute transcodes, install FFmpeg or set its binary path under Flow &amp; Node Config.</span>
+    </div>
+  </div>
+  <button type="button" class="btn btn-secondary btn-sm" id="btn-tc-open-config">Configure FFmpeg</button>
+</div>
+
+<section class="status-ledger" id="tc-ledger" aria-label="Transcode summary" style="margin-bottom:20px">
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+  <div class="ledger-cell"><div class="skeleton-row"></div></div>
+</section>
+
+<div class="toolbar">
+  <div class="toolbar-left">
+    <div class="jf-tabs" role="tablist" aria-label="Transcode sections">
+      <button type="button" class="jf-tab active" data-tc-tab="queue" id="tab-tc-queue">Transcode Queue</button>
+      <button type="button" class="jf-tab" data-tc-tab="audit" id="tab-tc-audit">Library Health</button>
+      <button type="button" class="jf-tab" data-tc-tab="flow" id="tab-tc-flow">Flow &amp; Node Config</button>
+    </div>
+    <input class="input" id="tc-filter" type="search" aria-label="Filter transcode items" placeholder="Filter by title or codec..." style="width:230px">
+  </div>
+  <div class="toolbar-right">
+    <button type="button" class="btn btn-secondary btn-sm" id="btn-tc-scan">Scan Library</button>
+    <button type="button" class="btn btn-secondary btn-sm" id="btn-tc-queue-all">Queue Non-Compliant</button>
+    <button type="button" class="btn btn-primary btn-sm" id="btn-tc-worker">Start Worker</button>
+  </div>
+</div>
+
+<div id="tc-panel-queue">
+  <div class="section-head" style="margin-top:0">
+    <div>
+      <h2 class="section-title">Staging &amp; Worker Queue</h2>
+      <p class="section-sub">Active, queued, and completed FFmpeg transcode jobs.</p>
+    </div>
+    <button type="button" class="btn btn-ghost btn-sm" id="btn-tc-clear">Clear Finished</button>
+  </div>
+  <div class="panel" id="tc-jobs-container">
+    <div class="panel-pad"><div class="skeleton-row"></div></div>
+  </div>
+</div>
+
+<div id="tc-panel-audit" hidden>
+  <div class="section-head" style="margin-top:0">
+    <div>
+      <h2 class="section-title">Library Codec &amp; Container Audit</h2>
+      <p class="section-sub">Files evaluated against your active transcode flow policy.</p>
+    </div>
+  </div>
+  <div class="panel" id="tc-audit-container">
+    <div class="panel-pad"><div class="skeleton-row"></div></div>
+  </div>
+</div>
+
+<div id="tc-panel-flow" hidden>
+  <div class="panel-grid">
+    <div>
+      <div class="section-head" style="margin-top:0">
+        <h2 class="section-title">Transcode Flow Preset</h2>
+      </div>
+      <form class="panel panel-pad" id="tc-config-form">
+        <div class="field">
+          <label for="tc-preset">Pipeline Preset</label>
+          <select class="select" id="tc-preset"></select>
+          <span class="field-hint" id="tc-preset-desc"></span>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="tc-hw">Hardware Acceleration</label>
+            <select class="select" id="tc-hw">
+              <option value="auto">Auto (CPU libx265/x264)</option>
+              <option value="cpu">CPU Only</option>
+              <option value="nvenc">NVIDIA NVENC</option>
+              <option value="qsv">Intel QuickSync (QSV)</option>
+              <option value="amf">AMD AMF</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tc-crf">Quality CRF (Lower = Higher Quality)</label>
+            <input class="input tabular" id="tc-crf" type="number" min="0" max="51" value="22">
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="tc-min-mb">Minimum File Size (MB)</label>
+            <input class="input tabular" id="tc-min-mb" type="number" min="0" value="100">
+          </div>
+          <div class="field">
+            <label for="tc-workers">Concurrent Workers</label>
+            <input class="input tabular" id="tc-workers" type="number" min="1" max="4" value="1">
+          </div>
+        </div>
+        <div class="field">
+          <label for="tc-ffmpeg-path">FFmpeg Binary Path (Optional Override)</label>
+          <input class="input mono" id="tc-ffmpeg-path" placeholder="C:\ffmpeg\bin\ffmpeg.exe or leave blank for PATH">
+        </div>
+        <div class="field">
+          <label class="checkbox-row">
+            <input type="checkbox" id="tc-skip-target" checked>
+            Skip files already matching the target codec/container
+          </label>
+        </div>
+        <div class="field">
+          <label class="checkbox-row">
+            <input type="checkbox" id="tc-replace" checked>
+            Replace original library file after transcode succeeds
+          </label>
+        </div>
+        <div class="field">
+          <label class="checkbox-row">
+            <input type="checkbox" id="tc-auto-scan">
+            Auto-queue non-compliant files during library scans
+          </label>
+        </div>
+        <div class="btn-row">
+          <button type="submit" class="btn btn-primary" id="tc-save-btn">Save Pipeline Config</button>
+        </div>
+      </form>
+    </div>
+
+    <div>
+      <div class="section-head" style="margin-top:0">
+        <h2 class="section-title">Node Capabilities</h2>
+      </div>
+      <div class="panel panel-pad" id="tc-node-card">
+        <div class="skeleton-row"></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, toast, renderErrorBanner, withBusyButton, formatBytes, formatEta, esc, emptyState, statusBadge, refreshNavBadges } = window.Rentarr;
+  let tcTab = "queue";
+  let statusData = null;
+  let jobsData = [];
+  let auditData = [];
+  let pollTimer = null;
+
+  function switchTab(next) {
+    tcTab = next;
+    document.querySelectorAll("[data-tc-tab]").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.tcTab === tcTab);
+    });
+    document.getElementById("tc-panel-queue").hidden = tcTab !== "queue";
+    document.getElementById("tc-panel-audit").hidden = tcTab !== "audit";
+    document.getElementById("tc-panel-flow").hidden = tcTab !== "flow";
+  }
+
+  function renderLedger() {
+    if (!statusData) return;
+    const c = statusData.counts || {};
+    const w = statusData.worker || {};
+    const pctHealth = c.library_total ? Math.round((c.compliant / c.library_total) * 100) : 100;
+    const workerBtn = document.getElementById("btn-tc-worker");
+    if (workerBtn) {
+      workerBtn.textContent = w.running && !w.paused ? "Pause Worker" : "Start Worker";
+    }
+    document.getElementById("tc-ffmpeg-notice").hidden = Boolean(w.ffmpeg_available);
+
+    document.getElementById("tc-ledger").innerHTML = `
+      <div class="ledger-cell">
+        <div class="ledger-label">Transcode Queue</div>
+        <div class="ledger-value">${(c.running || 0) + (c.queued || 0)}</div>
+        <div class="ledger-sub">${c.running || 0} running · ${c.queued || 0} queued</div>
+      </div>
+      <div class="ledger-cell">
+        <div class="ledger-label">Library Health</div>
+        <div class="ledger-value">${pctHealth}%</div>
+        <div class="ledger-sub">${c.compliant || 0} / ${c.library_total || 0} compliant · ${c.needs_transcode || 0} pending</div>
+      </div>
+      <div class="ledger-cell">
+        <div class="ledger-label">Space Saved</div>
+        <div class="ledger-value">${formatBytes(statusData.space_saved_bytes || 0)}</div>
+        <div class="ledger-sub">${c.completed || 0} completed · ${c.failed || 0} failed</div>
+      </div>
+      <div class="ledger-cell">
+        <div class="ledger-label">Worker Node</div>
+        <div class="ledger-value">${w.running && !w.paused ? "Active" : "Idle"}</div>
+        <div class="ledger-sub">${w.ffmpeg_available ? "FFmpeg Ready" : "FFmpeg Missing"}</div>
+      </div>
+    `;
+
+    const nodeCard = document.getElementById("tc-node-card");
+    if (nodeCard) {
+      nodeCard.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:10px;font-size:13.5px">
+          <div><strong>FFmpeg Binary:</strong> <span class="mono muted">${esc(w.ffmpeg_path || "Not detected")}</span></div>
+          <div><strong>Version:</strong> <span class="muted">${esc(w.ffmpeg_version || "Unavailable")}</span></div>
+          <div><strong>FFprobe Inspection:</strong> <span class="badge ${w.ffprobe_available ? "badge-ok" : "badge-neutral"}">${w.ffprobe_available ? "Available" : "Filename Fallback"}</span></div>
+          <div class="dim" style="font-size:12.5px;margin-top:4px">Transcode workers execute FFmpeg asynchronously with live progress tracking and replace files atomically upon verification.</div>
+        </div>
+      `;
+    }
+  }
+
+  function populateConfigForm() {
+    if (!statusData) return;
+    const cfg = statusData.config || {};
+    const presets = statusData.presets || [];
+    const presetSel = document.getElementById("tc-preset");
+    if (presetSel && presets.length) {
+      presetSel.innerHTML = presets.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+      presetSel.value = cfg.preset || "hevc_mkv";
+      const updateDesc = () => {
+        const chosen = presets.find(p => p.id === presetSel.value);
+        document.getElementById("tc-preset-desc").textContent = chosen ? chosen.description : "";
+      };
+      presetSel.onchange = updateDesc;
+      updateDesc();
+    }
+    document.getElementById("tc-hw").value = cfg.hw_accel || "auto";
+    document.getElementById("tc-crf").value = cfg.crf ?? 22;
+    document.getElementById("tc-min-mb").value = cfg.min_file_size_mb ?? 100;
+    document.getElementById("tc-workers").value = cfg.max_workers ?? 1;
+    document.getElementById("tc-ffmpeg-path").value = cfg.ffmpeg_path || "";
+    document.getElementById("tc-skip-target").checked = cfg.skip_if_already_target !== false;
+    document.getElementById("tc-replace").checked = cfg.replace_original !== false;
+    document.getElementById("tc-auto-scan").checked = Boolean(cfg.auto_queue_on_scan);
+  }
+
+  function renderJobs() {
+    const q = document.getElementById("tc-filter").value.trim().toLowerCase();
+    const rows = jobsData.filter(j => !q || (j.title || "").toLowerCase().includes(q) || (j.source_codec || "").toLowerCase().includes(q) || (j.target_codec || "").toLowerCase().includes(q));
+    const el = document.getElementById("tc-jobs-container");
+    if (!rows.length) {
+      el.innerHTML = emptyState({
+        title: jobsData.length ? "No matching transcode jobs" : "Transcode queue is empty",
+        description: jobsData.length ? "Clear your filter to see all jobs." : "Click Queue Non-Compliant or pick files from Library Health to start.",
+      });
+      return;
+    }
+
+    el.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>Media</th><th>Pipeline</th><th>Status</th><th>Progress</th><th>Size Delta</th><th>Actions</th></tr></thead>
+      <tbody>${rows.map(j => {
+        const pct = Math.round(j.progress || 0);
+        const delta = j.output_size_bytes > 0
+          ? `${formatBytes(j.source_size_bytes)} → ${formatBytes(j.output_size_bytes)}`
+          : formatBytes(j.source_size_bytes);
+        return `<tr>
+          <td>
+            <div><strong>${esc(j.title)}</strong></div>
+            <div class="dim mono" style="font-size:11.5px;max-width:44ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(j.source_path)}">${esc(j.source_path)}</div>
+          </td>
+          <td class="muted">${esc((j.source_codec || "?").toUpperCase())} → <strong>${esc((j.target_codec || "").toUpperCase())}</strong> (${esc((j.target_container || "").toUpperCase())})</td>
+          <td>${statusBadge(j.status)}</td>
+          <td style="min-width:150px">
+            <div class="progress-track"><div class="progress-fill ${j.status === "completed" ? "done" : ""}" style="width:${pct}%"></div></div>
+            <div class="dim tabular" style="font-size:11.5px;margin-top:3px">${pct}%${j.fps ? ` · ${j.fps} fps` : ""}${j.eta_seconds != null && j.status === "running" ? ` · ETA ${formatEta(j.eta_seconds)}` : ""}</div>
+            ${j.message ? `<div class="dim" style="font-size:11.5px">${esc(j.message)}</div>` : ""}
+          </td>
+          <td class="tabular muted">${delta}</td>
+          <td class="btn-row">
+            ${(j.status === "queued" || j.status === "running") ? `<button type="button" class="btn btn-secondary btn-sm" data-tc-cancel="${j.id}">Cancel</button>` : ""}
+            ${(j.status === "failed" || j.status === "cancelled") ? `<button type="button" class="btn btn-secondary btn-sm" data-tc-retry="${j.id}">Retry</button>` : ""}
+            <button type="button" class="btn btn-ghost btn-sm" data-tc-del="${j.id}">Remove</button>
+          </td>
+        </tr>`;
+      }).join("")}</tbody>
+    </table></div>`;
+  }
+
+  function renderAudit() {
+    const q = document.getElementById("tc-filter").value.trim().toLowerCase();
+    const rows = auditData.filter(r => !q || (r.title || "").toLowerCase().includes(q) || (r.source_codec || "").toLowerCase().includes(q));
+    const el = document.getElementById("tc-audit-container");
+    if (!rows.length) {
+      el.innerHTML = emptyState({
+        title: auditData.length ? "No matching library files" : "No media files on disk yet",
+        description: "Import movies or episodes in your library to audit codecs and containers.",
+      });
+      return;
+    }
+
+    const badgeFor = (st) => {
+      if (st === "compliant") return '<span class="badge badge-ok">Compliant</span>';
+      if (st === "needs_transcode") return '<span class="badge badge-warn">Needs Transcode</span>';
+      if (st === "running" || st === "queued") return statusBadge(st);
+      return '<span class="badge badge-danger">Missing File</span>';
+    };
+
+    el.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>Title</th><th>Type</th><th>Codec / Container</th><th>Size</th><th>Health</th><th>Action</th></tr></thead>
+      <tbody>${rows.map(r => `<tr>
+        <td>
+          <div><strong>${esc(r.title)}</strong></div>
+          <div class="dim mono" style="font-size:11.5px;max-width:44ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.file_path)}">${esc(r.file_path)}</div>
+        </td>
+        <td><span class="badge badge-neutral">${esc(r.media_type)}</span></td>
+        <td class="muted">${esc((r.source_codec || "unknown").toUpperCase())} / ${esc((r.source_container || "").toUpperCase())}</td>
+        <td class="tabular muted">${formatBytes(r.size_bytes || 0)}</td>
+        <td>
+          ${badgeFor(r.audit_status)}
+          <div class="dim" style="font-size:11.5px;margin-top:2px">${esc(r.reason || "")}</div>
+        </td>
+        <td>
+          ${(r.audit_status === "needs_transcode" || r.audit_status === "compliant") && !r.active_job_id
+            ? `<button type="button" class="btn btn-secondary btn-sm" data-tc-queue-type="${esc(r.media_type)}" data-tc-queue-id="${r.media_id}">Queue</button>`
+            : `<span class="dim">${r.active_job_id ? "In Queue" : "—"}</span>`}
+        </td>
+      </tr>`).join("")}</tbody>
+    </table></div>`;
+  }
+
+  async function loadAll(includeConfig = false) {
+    try {
+      const [st, jobs, lib] = await Promise.all([
+        api("/api/transcode/status"),
+        api("/api/transcode/jobs"),
+        api("/api/transcode/library"),
+      ]);
+      statusData = st;
+      jobsData = jobs;
+      auditData = lib;
+      renderLedger();
+      if (includeConfig) populateConfigForm();
+      renderJobs();
+      renderAudit();
+      refreshNavBadges();
+
+      const hasActive = Boolean(st?.worker?.running && !st?.worker?.paused) || jobs.some(j => j.status === "running" || j.status === "queued");
+      clearTimeout(pollTimer);
+      if (hasActive) {
+        pollTimer = setTimeout(() => loadAll(false), 3000);
+      }
+    } catch (err) {
+      toast(err.message, "error");
+      renderErrorBanner(document.getElementById("tc-jobs-container"), err.message, { onRetry: () => loadAll(true) });
+    }
+  }
+
+  document.querySelectorAll("[data-tc-tab]").forEach(btn => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tcTab));
+  });
+  document.getElementById("tc-filter").addEventListener("input", () => {
+    renderJobs();
+    renderAudit();
+  });
+  document.getElementById("btn-tc-open-config").addEventListener("click", () => switchTab("flow"));
+
+  document.getElementById("btn-tc-scan").addEventListener("click", async (e) => {
+    await withBusyButton(e.currentTarget, "Scanning...", async () => {
+      const res = await api("/api/transcode/scan", { method: "POST", body: JSON.stringify({ queue_missing: false }) });
+      toast(`Scanned ${res.total} files: ${res.needs_transcode} need transcode`);
+      await loadAll(false);
+    });
+  });
+
+  document.getElementById("btn-tc-queue-all").addEventListener("click", async (e) => {
+    await withBusyButton(e.currentTarget, "Queuing...", async () => {
+      const res = await api("/api/transcode/scan", { method: "POST", body: JSON.stringify({ queue_missing: true }) });
+      toast(`Queued ${res.queued_now} non-compliant file(s)`);
+      switchTab("queue");
+      await loadAll(false);
+    });
+  });
+
+  document.getElementById("btn-tc-worker").addEventListener("click", async (e) => {
+    const running = Boolean(statusData?.worker?.running && !statusData?.worker?.paused);
+    await withBusyButton(e.currentTarget, running ? "Pausing..." : "Starting...", async () => {
+      await api(running ? "/api/transcode/worker/pause" : "/api/transcode/worker/start", { method: "POST" });
+      toast(running ? "Transcode worker paused" : "Transcode worker started");
+      await loadAll(false);
+    });
+  });
+
+  document.getElementById("btn-tc-clear").addEventListener("click", async () => {
+    const res = await api("/api/transcode/jobs/clear", { method: "POST" });
+    toast(`Cleared ${res.deleted} finished job(s)`);
+    await loadAll(false);
+  });
+
+  document.getElementById("tc-config-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await withBusyButton(document.getElementById("tc-save-btn"), "Saving...", async () => {
+      await api("/api/transcode/config", {
+        method: "PUT",
+        body: JSON.stringify({
+          preset: document.getElementById("tc-preset").value,
+          hw_accel: document.getElementById("tc-hw").value,
+          crf: Number(document.getElementById("tc-crf").value || 22),
+          min_file_size_mb: Number(document.getElementById("tc-min-mb").value || 0),
+          max_workers: Number(document.getElementById("tc-workers").value || 1),
+          ffmpeg_path: document.getElementById("tc-ffmpeg-path").value.trim(),
+          skip_if_already_target: document.getElementById("tc-skip-target").checked,
+          replace_original: document.getElementById("tc-replace").checked,
+          auto_queue_on_scan: document.getElementById("tc-auto-scan").checked,
+        }),
+      });
+      toast("Transcode pipeline config saved");
+      await loadAll(true);
+    });
+  });
+
+  document.addEventListener("click", async (e) => {
+    const qBtn = e.target.closest("[data-tc-queue-id]");
+    if (qBtn) {
+      await api("/api/transcode/jobs", {
+        method: "POST",
+        body: JSON.stringify({ media_type: qBtn.dataset.tcQueueType, media_id: Number(qBtn.dataset.tcQueueId) }),
+      });
+      toast("Added to transcode queue");
+      await loadAll(false);
+      return;
+    }
+    const cBtn = e.target.closest("[data-tc-cancel]");
+    if (cBtn) {
+      await api(`/api/transcode/jobs/${cBtn.dataset.tcCancel}/cancel`, { method: "POST" });
+      toast("Transcode job cancelled");
+      await loadAll(false);
+      return;
+    }
+    const rBtn = e.target.closest("[data-tc-retry]");
+    if (rBtn) {
+      await api(`/api/transcode/jobs/${rBtn.dataset.tcRetry}/retry`, { method: "POST" });
+      toast("Transcode job re-queued");
+      await loadAll(false);
+      return;
+    }
+    const dBtn = e.target.closest("[data-tc-del]");
+    if (dBtn) {
+      await api(`/api/transcode/jobs/${dBtn.dataset.tcDel}`, { method: "DELETE" });
+      toast("Transcode job removed");
+      await loadAll(false);
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", () => loadAll(true));
+})();
+</script>
+{% endblock %}

@@ -612,22 +612,65 @@
           <input class="input" id="qp-name" required placeholder="4K Remux">
         </div>
         <div class="field">
-          <label for="qp-cutoff">Cutoff Resolution</label>
+          <label for="qp-cutoff">Cutoff Quality</label>
           <select class="select" id="qp-cutoff">
-            <option value="2160p">2160p</option>
-            <option value="1080p" selected>1080p</option>
-            <option value="720p">720p</option>
+            <option value="Remux-2160p">Remux-2160p (4K Remux)</option>
+            <option value="Bluray-2160p">Bluray-2160p (4K Blu-ray)</option>
+            <option value="WEBDL-2160p">WEBDL-2160p (4K WEB-DL)</option>
+            <option value="WEBRip-2160p">WEBRip-2160p (4K WEBRip)</option>
+            <option value="2160p">2160p (Any 4K / UHD)</option>
+            <option value="Remux-1080p">Remux-1080p (1080p Remux)</option>
+            <option value="Bluray-1080p">Bluray-1080p (1080p Blu-ray)</option>
+            <option value="WEBDL-1080p">WEBDL-1080p (1080p WEB-DL)</option>
+            <option value="WEBRip-1080p">WEBRip-1080p (1080p WEBRip)</option>
+            <option value="1080p" selected>1080p (Any 1080p)</option>
+            <option value="Bluray-720p">Bluray-720p (720p Blu-ray)</option>
+            <option value="WEBDL-720p">WEBDL-720p (720p WEB-DL)</option>
+            <option value="720p">720p (Any 720p)</option>
+            <option value="480p">480p (DVD / SD)</option>
+            <option value="SD">SD (Standard Definition)</option>
           </select>
         </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="qp-min-size">Min Size (MB)</label>
+          <input class="input tabular" id="qp-min-size" type="number" min="0" value="100">
+        </div>
+        <div class="field">
+          <label for="qp-max-size">Max Size (MB)</label>
+          <input class="input tabular" id="qp-max-size" type="number" min="0" value="50000">
+        </div>
+      </div>
+      <div class="field">
+        <label class="checkbox-row">
+          <input type="checkbox" id="qp-upgrade" checked>
+          Allow automatic upgrades until cutoff quality is reached
+        </label>
       </div>
       <div class="field" style="margin-bottom:0">
         <label id="qp-allowed-label">Allowed Qualities</label>
         <input type="hidden" id="qp-allowed" value="2160p,1080p,720p">
         <div class="chip-group" id="qp-allowed-chips" role="group" aria-labelledby="qp-allowed-label">
-          <button type="button" class="chip-toggle is-active" data-qp-chip="2160p" aria-pressed="true">2160p (4K)</button>
-          <button type="button" class="chip-toggle is-active" data-qp-chip="1080p" aria-pressed="true">1080p (HD)</button>
-          <button type="button" class="chip-toggle is-active" data-qp-chip="720p" aria-pressed="true">720p</button>
+          <button type="button" class="chip-toggle is-active" data-qp-chip="2160p" aria-pressed="true">2160p (Any 4K)</button>
+          <button type="button" class="chip-toggle" data-qp-chip="Remux-2160p" aria-pressed="false">Remux-2160p</button>
+          <button type="button" class="chip-toggle" data-qp-chip="Bluray-2160p" aria-pressed="false">Bluray-2160p</button>
+          <button type="button" class="chip-toggle" data-qp-chip="WEBDL-2160p" aria-pressed="false">WEBDL-2160p</button>
+          <button type="button" class="chip-toggle" data-qp-chip="WEBRip-2160p" aria-pressed="false">WEBRip-2160p</button>
+          <button type="button" class="chip-toggle is-active" data-qp-chip="1080p" aria-pressed="true">1080p (Any)</button>
+          <button type="button" class="chip-toggle" data-qp-chip="Remux-1080p" aria-pressed="false">Remux-1080p</button>
+          <button type="button" class="chip-toggle" data-qp-chip="Bluray-1080p" aria-pressed="false">Bluray-1080p</button>
+          <button type="button" class="chip-toggle" data-qp-chip="WEBDL-1080p" aria-pressed="false">WEBDL-1080p</button>
+          <button type="button" class="chip-toggle" data-qp-chip="WEBRip-1080p" aria-pressed="false">WEBRip-1080p</button>
+          <button type="button" class="chip-toggle" data-qp-chip="HDTV-1080p" aria-pressed="false">HDTV-1080p</button>
+          <button type="button" class="chip-toggle is-active" data-qp-chip="720p" aria-pressed="true">720p (Any)</button>
+          <button type="button" class="chip-toggle" data-qp-chip="Bluray-720p" aria-pressed="false">Bluray-720p</button>
+          <button type="button" class="chip-toggle" data-qp-chip="WEBDL-720p" aria-pressed="false">WEBDL-720p</button>
+          <button type="button" class="chip-toggle" data-qp-chip="WEBRip-720p" aria-pressed="false">WEBRip-720p</button>
+          <button type="button" class="chip-toggle" data-qp-chip="HDTV-720p" aria-pressed="false">HDTV-720p</button>
           <button type="button" class="chip-toggle" data-qp-chip="480p" aria-pressed="false">480p</button>
+          <button type="button" class="chip-toggle" data-qp-chip="WEBDL-480p" aria-pressed="false">WEBDL-480p</button>
+          <button type="button" class="chip-toggle" data-qp-chip="SD" aria-pressed="false">SD</button>
         </div>
       </div>
     </div>
@@ -1524,6 +1567,9 @@
         body: JSON.stringify({
           name: document.getElementById("qp-name").value.trim(),
           cutoff: document.getElementById("qp-cutoff").value,
+          upgrade_allowed: document.getElementById("qp-upgrade").checked,
+          min_size_mb: Number(document.getElementById("qp-min-size").value || 0),
+          max_size_mb: Number(document.getElementById("qp-max-size").value || 50000),
           allowed_qualities: document.getElementById("qp-allowed").value.split(",").map(s => s.trim()).filter(Boolean),
         }),
       });

@@ -26,6 +26,7 @@ from rendarr.models import (
     RootFolder,
     Series,
     SubtitleProfile,
+    TranscodeJob,
 )
 from rendarr.schemas import (
     HistoryEventOut,
@@ -82,6 +83,11 @@ async def system_status(
     requests_pending = (
         await session.execute(select(func.count(MediaRequest.id)).where(MediaRequest.status == "pending"))
     ).scalar_one()
+    transcode_active = (
+        await session.execute(
+            select(func.count(TranscodeJob.id)).where(TranscodeJob.status.in_(["queued", "running"]))
+        )
+    ).scalar_one()
 
     missing_subs = await list_missing_subtitles(session)
     effective = await get_effective_settings(session)
@@ -115,6 +121,7 @@ async def system_status(
             "queue_active": queue_active,
             "requests_pending": requests_pending,
             "missing_subtitles": len(missing_subs),
+            "transcode_active": transcode_active,
         },
         "integrations": {
             "tmdb_configured": bool(effective["tmdb_api_key"]),

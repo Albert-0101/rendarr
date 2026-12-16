@@ -486,3 +486,68 @@ class OnboardingCompleteIn(BaseModel):
     subtitle_providers: list[str] = Field(
         default_factory=lambda: ["opensubtitles", "subdl", "podnapisi"]
     )
+
+
+# --- Transcoding (Tdarr-style) ---
+
+
+class TranscodeConfigOut(BaseModel):
+    enabled: bool = True
+    preset: str = "hevc_mkv"
+    hw_accel: Literal["auto", "cpu", "nvenc", "qsv", "amf"] = "auto"
+    crf: int = Field(default=22, ge=0, le=51)
+    replace_original: bool = True
+    skip_if_already_target: bool = True
+    min_file_size_mb: int = Field(default=100, ge=0, le=500_000)
+    auto_queue_on_scan: bool = False
+    max_workers: int = Field(default=1, ge=1, le=4)
+    ffmpeg_path: str = ""
+
+
+class TranscodeConfigIn(BaseModel):
+    enabled: bool | None = None
+    preset: str | None = None
+    hw_accel: Literal["auto", "cpu", "nvenc", "qsv", "amf"] | None = None
+    crf: int | None = Field(default=None, ge=0, le=51)
+    replace_original: bool | None = None
+    skip_if_already_target: bool | None = None
+    min_file_size_mb: int | None = Field(default=None, ge=0, le=500_000)
+    auto_queue_on_scan: bool | None = None
+    max_workers: int | None = Field(default=None, ge=1, le=4)
+    ffmpeg_path: str | None = None
+
+
+class TranscodeJobCreateIn(BaseModel):
+    media_type: Literal["movie", "episode"]
+    media_id: int
+    preset: str | None = None
+
+
+class TranscodeScanIn(BaseModel):
+    queue_missing: bool = False
+    preset: str | None = None
+
+
+class TranscodeJobOut(OrmBase):
+    id: int
+    media_type: str
+    movie_id: int | None
+    episode_id: int | None
+    title: str
+    source_path: str
+    output_path: str | None
+    status: str
+    preset: str
+    source_codec: str | None
+    target_codec: str
+    source_container: str | None
+    target_container: str
+    source_size_bytes: int
+    output_size_bytes: int
+    progress: float
+    fps: float
+    eta_seconds: int | None
+    message: str
+    created_at: datetime
+    started_at: datetime | None
+    completed_at: datetime | None

@@ -199,7 +199,12 @@ def score_release(
     score = QUALITY_RANK.get(res, 0) + SOURCE_BONUS.get(parsed.source or "", 0)
     if parsed.codec == "x265":
         score += 10
-    if res.lower() == cutoff.lower():
+    cutoff_lower = cutoff.lower()
+    if (
+        qual.lower() == cutoff_lower
+        or res.lower() == cutoff_lower
+        or (cutoff_lower == "sd" and res in {"480p", "Unknown"})
+    ):
         score += 220
     if size_bytes > 0 and target_size_mb:
         ratio_diff = abs(size_mb - target_size_mb) / max(target_size_mb, 1)

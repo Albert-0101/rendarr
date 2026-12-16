@@ -22,6 +22,7 @@ from rendarr.models import (
     RootFolder,
     Series,
     SubtitleProfile,
+    TranscodeJob,
 )
 from rendarr.services.settings_store import DEFAULT_MOVIE_FORMAT, DEFAULT_SERIES_FORMAT
 
@@ -30,6 +31,7 @@ async def reset_application(session: AsyncSession, data_dir: Path) -> None:
     """Clear persisted app state and restore seeded defaults without deleting files."""
     async with session.begin():
         for model in (
+            TranscodeJob,
             DownloadQueueItem,
             MediaRequest,
             HistoryEvent,

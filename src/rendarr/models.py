@@ -286,3 +286,34 @@ class HistoryEvent(Base):
     source_title: Mapped[str | None] = mapped_column(String(400), nullable=True)
     details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class TranscodeJob(Base):
+    """Tdarr-style media transcode job tracked in SQLite."""
+
+    __tablename__ = "transcode_jobs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    media_type: Mapped[str] = mapped_column(String(20), nullable=False)  # movie | episode
+    movie_id: Mapped[int | None] = mapped_column(ForeignKey("movies.id", ondelete="SET NULL"), nullable=True)
+    episode_id: Mapped[int | None] = mapped_column(
+        ForeignKey("episodes.id", ondelete="SET NULL"), nullable=True
+    )
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    source_path: Mapped[str] = mapped_column(String(800), nullable=False)
+    output_path: Mapped[str | None] = mapped_column(String(800), nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="queued", index=True)
+    preset: Mapped[str] = mapped_column(String(60), default="hevc_mkv")
+    source_codec: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    target_codec: Mapped[str] = mapped_column(String(40), default="hevc")
+    source_container: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    target_container: Mapped[str] = mapped_column(String(20), default="mkv")
+    source_size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    output_size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    progress: Mapped[float] = mapped_column(Float, default=0.0)
+    fps: Mapped[float] = mapped_column(Float, default=0.0)
+    eta_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    message: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
