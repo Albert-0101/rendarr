@@ -177,6 +177,12 @@
             Auto-search indexers when adding a movie or series
           </label>
         </div>
+        <div class="field">
+          <label class="checkbox-row">
+            <input type="checkbox" id="st-auto-add-scan">
+            Automatically add missing movies and TV series found on disk during Disk Scan
+          </label>
+        </div>
         <div class="form-grid-2">
           <div class="field">
             <label for="st-rss-min">RSS Sync Interval (minutes)</label>
@@ -364,6 +370,7 @@
           <select class="select" id="st-theme" aria-label="Color theme">
             <option value="dark">Cinema Dark</option>
             <option value="light">Archival Paper</option>
+            <option value="classic-windows">Classic Windows</option>
             <option value="midnight">Midnight</option>
             <option value="nord">Nord</option>
             <option value="dracula">Dracula</option>
@@ -460,12 +467,6 @@
         <h2 class="section-title">Miscellaneous</h2>
       </div>
       <form class="panel panel-pad" id="settings-form-misc">
-        <div class="field">
-          <label class="checkbox-row">
-            <input type="checkbox" id="st-auto-add-scan">
-            Automatically add missing movies and TV series found on disk during Disk Scan
-          </label>
-        </div>
         <div class="form-grid-2">
           <div class="field">
             <label for="st-log-level">Application Log Level</label>
@@ -1226,6 +1227,7 @@
         enable_scheduler: document.getElementById("st-enable-scheduler").checked,
         auto_approve_requests: document.getElementById("st-auto-approve").checked,
         auto_search_on_add: document.getElementById("st-auto-search-add").checked,
+        auto_add_on_scan: document.getElementById("st-auto-add-scan").checked,
         rss_sync_minutes: Math.max(1, Number(document.getElementById("st-rss-min").value) || 15),
         download_sync_seconds: Math.max(10, Number(document.getElementById("st-dl-sec").value) || 30),
         subtitle_sync_minutes: Math.max(5, Number(document.getElementById("st-sub-min").value) || 30),
@@ -1261,7 +1263,6 @@
     await saveServerSettings(
       document.getElementById("st-save-misc-btn"),
       {
-        auto_add_on_scan: document.getElementById("st-auto-add-scan").checked,
         log_level: document.getElementById("st-log-level").value,
         history_retention_days: Math.max(0, Number(document.getElementById("st-history-days").value) || 0),
         default_request_user: document.getElementById("st-default-req-user").value.trim() || "admin",

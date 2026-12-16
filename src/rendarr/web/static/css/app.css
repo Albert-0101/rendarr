@@ -199,6 +199,109 @@
   --live-text: #7dd3fc;
 }
 
+:root[data-theme="classic-windows"] {
+  --bg: #008080;
+  --bg-rail: #d4d0c8;
+  --bg-surface: #d4d0c8;
+  --bg-elevated: #e4e0d8;
+  --bg-hover: #b8b4ac;
+  --border: #808080;
+  --border-strong: #404040;
+
+  --text: #000000;
+  --text-muted: #222222;
+  --text-dim: #444444;
+
+  --accent: #000080;
+  --accent-hover: #1084d0;
+  --accent-text: #000080;
+  --accent-soft: rgba(0, 0, 128, 0.14);
+  --accent-border: #000080;
+  --accent-ink: #ffffff;
+
+  --live: #006666;
+  --live-soft: rgba(0, 102, 102, 0.14);
+  --live-border: #006666;
+  --live-text: #004d4d;
+
+  --ok: #006600;
+  --ok-soft: rgba(0, 102, 0, 0.12);
+  --ok-border: #006600;
+  --ok-text: #005200;
+
+  --info: #000080;
+  --info-soft: rgba(0, 0, 128, 0.12);
+  --info-border: #000080;
+  --info-text: #000080;
+
+  --warn: #805000;
+  --warn-soft: rgba(128, 80, 0, 0.14);
+  --warn-border: #805000;
+  --warn-text: #663d00;
+
+  --danger: #990000;
+  --danger-soft: rgba(153, 0, 0, 0.12);
+  --danger-border: #990000;
+  --danger-text: #800000;
+
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --shadow-sm: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080;
+  --shadow-md: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #808080, 2px 2px 0 rgba(0, 0, 0, 0.35);
+  --shadow-lg: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #404040, 4px 4px 0 rgba(0, 0, 0, 0.4);
+  --font-sans: "Tahoma", "MS Sans Serif", "Segoe UI", sans-serif;
+}
+
+:root[data-theme="classic-windows"] .panel,
+:root[data-theme="classic-windows"] .status-ledger,
+:root[data-theme="classic-windows"] .media-tile,
+:root[data-theme="classic-windows"] .topbar,
+:root[data-theme="classic-windows"] .sidebar,
+:root[data-theme="classic-windows"] dialog.modal,
+:root[data-theme="classic-windows"] .btn-secondary,
+:root[data-theme="classic-windows"] .icon-btn,
+:root[data-theme="classic-windows"] .toolbar-more-menu {
+  border: 2px solid #404040;
+  box-shadow: inset 1.5px 1.5px 0 #ffffff, inset -1.5px -1.5px 0 #808080;
+}
+
+:root[data-theme="classic-windows"] .btn-primary {
+  border: 2px solid #000040;
+  box-shadow: inset 1.5px 1.5px 0 #4d79ff, inset -1.5px -1.5px 0 #000040;
+}
+
+:root[data-theme="classic-windows"] .input,
+:root[data-theme="classic-windows"] .select,
+:root[data-theme="classic-windows"] .textarea {
+  background: #ffffff;
+  color: #000000;
+  border: 2px solid #808080;
+  box-shadow: inset 1.5px 1.5px 0 #404040, inset -1px -1px 0 #ffffff;
+}
+
+:root[data-theme="classic-windows"] .nav-link.active,
+:root[data-theme="classic-windows"] .settings-side-tab.active,
+:root[data-theme="classic-windows"] .jf-tab.active {
+  background: #000080;
+  color: #ffffff;
+  border-color: #000080;
+}
+
+:root[data-theme="classic-windows"] .modal-header {
+  background: linear-gradient(90deg, #000080, #1084d0);
+  color: #ffffff;
+}
+
+:root[data-theme="classic-windows"] .modal-header .modal-sub,
+:root[data-theme="classic-windows"] .modal-header .btn-ghost {
+  color: #e6efff;
+}
+
+:root[data-theme="classic-windows"] .modal-header .btn-ghost:hover:not(:disabled) {
+  color: #ffffff;
+}
+
 *,
 *::before,
 *::after {

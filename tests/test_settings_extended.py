@@ -162,6 +162,8 @@ async def test_settings_page_renders_tabs_and_new_controls(app_client):
     assert html.count("function bindLocalPref(") == 1
     assert '"livestream"' in html
     assert "syncFallbackCard" in html
+    assert 'value="classic-windows"' in html
+    assert html.index('data-settings-panel="automation"') < html.index('id="st-auto-add-scan"') < html.index('data-settings-panel="downloads"')
     for lang_code in ("uk", "pl", "ru", "tr", "sv", "bn", "fa"):
         assert f'data-sp-chip="{lang_code}"' in html
 
@@ -171,6 +173,7 @@ async def test_settings_page_renders_tabs_and_new_controls(app_client):
     assert "font-size: 24px;" in css_resp.text
     assert "themeCircleReveal" in css_resp.text
     assert ':root[data-density="compact"] .topbar' in css_resp.text
+    assert ':root[data-theme="classic-windows"]' in css_resp.text
 
 
 @pytest.mark.asyncio
