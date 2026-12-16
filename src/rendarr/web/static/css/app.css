@@ -3137,8 +3137,169 @@ html.theme-transitioning .icon-btn {
   mix-blend-mode: normal;
 }
 
-::view-transition-new(root) {
+html.theme-view-transition::view-transition-new(root) {
   animation: themeCircleReveal 460ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@view-transition {
+  navigation: auto;
+}
+
+.sidebar {
+  view-transition-name: sidebar;
+}
+
+.topbar {
+  view-transition-name: topbar;
+}
+
+.content {
+  view-transition-name: main-content;
+}
+
+@supports not (view-transition-name: main-content) {
+  .content {
+    animation: uiContentEnter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+::view-transition-old(main-content) {
+  animation: uiViewOut 160ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+::view-transition-new(main-content) {
+  animation: uiViewIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes uiContentEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes uiViewOut {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes uiViewIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes uiPanelReveal {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes uiModalReveal {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes uiDropReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes uiInlineReveal {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes uiToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes uiFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.settings-tab-panel:not([hidden]) {
+  animation: uiPanelReveal 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+dialog.modal[open] {
+  animation: uiModalReveal 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+dialog.modal[open]::backdrop {
+  animation: uiFadeIn 180ms ease;
+}
+
+.toolbar-more[open] > .toolbar-more-menu {
+  transform-origin: top right;
+  animation: uiDropReveal 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.inline-actions-more[open] > .inline-actions-items {
+  animation: uiInlineReveal 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.season-block[open] > .season-actions,
+.season-block[open] > .table-wrap {
+  animation: uiPanelReveal 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.toast {
+  animation: uiToastIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar-backdrop.open {
+  animation: uiFadeIn 180ms ease;
 }
 
 @keyframes themeCircleReveal {
@@ -3154,7 +3315,9 @@ html.theme-transitioning .icon-btn {
   #theme-toggle-btn.is-switching,
   #theme-toggle-btn.is-switching #theme-icon-sun:not([hidden]),
   #theme-toggle-btn.is-switching #theme-icon-moon:not([hidden]),
-  ::view-transition-new(root) {
+  ::view-transition-new(root),
+  ::view-transition-old(main-content),
+  ::view-transition-new(main-content) {
     animation: none !important;
   }
 

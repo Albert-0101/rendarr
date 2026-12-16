@@ -354,8 +354,12 @@ window.Rendarr = (() => {
     }
 
     if (typeof document.startViewTransition === "function") {
-      document.startViewTransition(() => {
+      root.classList.add("theme-view-transition");
+      const vt = document.startViewTransition(() => {
         applyTheme(nextTheme);
+      });
+      vt.finished.finally(() => {
+        root.classList.remove("theme-view-transition");
       });
       return;
     }
