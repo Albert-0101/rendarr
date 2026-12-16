@@ -20,6 +20,8 @@ from rendarr.schemas import (
 from rendarr.services.transcoder import (
     audit_transcode_library,
     clear_finished_jobs,
+    detect_ffmpeg,
+    get_ffmpeg_installer,
     get_transcode_config,
     get_transcode_manager,
     get_transcode_status_summary,
@@ -34,6 +36,28 @@ router = APIRouter(prefix="/transcode", tags=["transcode"])
 @router.get("/status")
 async def transcode_status(session: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     return await get_transcode_status_summary(session)
+
+
+@router.post("/ffmpeg/install")
+async def install_ffmpeg_binary(
+    request: Request,
+    force: bool = False,
+) -> dict[str, Any]:
+    snap = get_ffmpeg_installer().start(request.app.state.db, force=force)
+    return {"ok": True, **snap}
+
+
+@router.get("/ffmpeg/install")
+async def ffmpeg_install_status(session: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    config = await get_transcode_config(session)
+    binaries = detect_ffmpeg(str(config.get("ffmpeg_path") or ""))
+    snap = get_ffmpeg_installer().snapshot()
+    return {
+        **snap,
+        "ffmpeg_available": binaries.ffmpeg_path is not None,
+        "detected_ffmpeg_path": binaries.ffmpeg_path,
+        "detected_ffprobe_path": binaries.ffprobe_path,
+    }
 
 
 @router.get("/config", response_model=TranscodeConfigOut)

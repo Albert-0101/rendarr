@@ -491,6 +491,33 @@ window.Rendarr = (() => {
       document.getElementById("ob-movie-dir").value = state.movie_directory || "";
       document.getElementById("ob-series-dir").value = state.series_directory || "";
 
+      const syncObFfmpeg = (available, instSnap) => {
+        const badge = document.getElementById("ob-ffmpeg-badge");
+        const cb = document.getElementById("ob-install-ffmpeg");
+        const nowBtn = document.getElementById("ob-install-ffmpeg-now");
+        const msg = document.getElementById("ob-ffmpeg-msg");
+        const installing = instSnap && instSnap.status === "installing";
+        if (badge) {
+          badge.className = `badge ${available ? "badge-ok" : "badge-neutral"}`;
+          badge.textContent = available ? "Installed" : (installing ? "Installing..." : "Not Installed");
+        }
+        if (cb) {
+          cb.disabled = Boolean(available);
+          if (available) cb.checked = false;
+        }
+        if (nowBtn) {
+          nowBtn.hidden = Boolean(available);
+          nowBtn.disabled = Boolean(installing);
+          nowBtn.textContent = installing
+            ? `Installing (${Math.round(instSnap.progress || 0)}%)...`
+            : "Install FFmpeg Now";
+        }
+        if (msg) {
+          msg.textContent = (instSnap && instSnap.message) || (available ? (state.ffmpeg_path || "Ready for transcoding") : "");
+        }
+      };
+      syncObFfmpeg(Boolean(state.ffmpeg_available), state.ffmpeg_install);
+
       if (dlg.dataset.wired === "1") {
         if (setObStepFn) setObStepFn(1);
         dlg.showModal();
@@ -540,6 +567,47 @@ window.Rendarr = (() => {
         }
       });
 
+      const obFfmpegNowBtn = document.getElementById("ob-install-ffmpeg-now");
+      if (obFfmpegNowBtn) {
+        let obFfmpegPoll = null;
+        const pollObFfmpeg = async () => {
+          try {
+            const st = await api("/api/transcode/ffmpeg/install");
+            const badge = document.getElementById("ob-ffmpeg-badge");
+            const msg = document.getElementById("ob-ffmpeg-msg");
+            const cb = document.getElementById("ob-install-ffmpeg");
+            const ready = Boolean(st.ffmpeg_available || st.status === "installed");
+            const installing = st.status === "installing";
+            if (badge) {
+              badge.className = `badge ${ready ? "badge-ok" : "badge-neutral"}`;
+              badge.textContent = ready ? "Installed" : (installing ? "Installing..." : "Not Installed");
+            }
+            obFfmpegNowBtn.hidden = ready;
+            obFfmpegNowBtn.disabled = installing;
+            obFfmpegNowBtn.textContent = installing ? `Installing (${Math.round(st.progress || 0)}%)...` : "Install FFmpeg Now";
+            if (cb) {
+              cb.disabled = ready;
+              if (ready) cb.checked = false;
+            }
+            if (msg) msg.textContent = st.message || "";
+            if (installing && dlg.open) {
+              clearTimeout(obFfmpegPoll);
+              obFfmpegPoll = setTimeout(pollObFfmpeg, 1500);
+            }
+          } catch {}
+        };
+        obFfmpegNowBtn.addEventListener("click", async () => {
+          obFfmpegNowBtn.disabled = true;
+          try {
+            await api("/api/transcode/ffmpeg/install", { method: "POST" });
+            await pollObFfmpeg();
+          } catch (err) {
+            toast(err.message, "error");
+            obFfmpegNowBtn.disabled = false;
+          }
+        });
+      }
+
       const finishSetup = (msg) => {
         dlg.close();
         toast(msg);
@@ -577,6 +645,7 @@ window.Rendarr = (() => {
           subtitle_providers: ["opensubtitles", "subdl", "podnapisi"].filter(
             (p) => document.getElementById(`ob-sub-${p}`)?.checked
           ),
+          install_ffmpeg: Boolean(document.getElementById("ob-install-ffmpeg")?.checked),
           indexer: ixUrl
             ? {
                 name: ixName || "Custom Indexer",

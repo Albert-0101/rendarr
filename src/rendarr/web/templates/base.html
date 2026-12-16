@@ -28,7 +28,7 @@
       } catch {}
     })();
   </script>
-  <link rel="stylesheet" href="/static/css/app.css?v=11">
+  <link rel="stylesheet" href="/static/css/app.css?v=12">
 </head>
 <body>
   <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
@@ -73,6 +73,23 @@
               <span>Calendar</span>
             </a>
           </div>
+
+          <div class="ob-section" style="margin-bottom:0">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+              <h3 class="ob-section-title" style="margin:0">Media Transcoding (FFmpeg)</h3>
+              <span class="badge badge-neutral" id="ob-ffmpeg-badge">Checking...</span>
+            </div>
+            <div class="field" style="margin-bottom:8px">
+              <label class="checkbox-row">
+                <input type="checkbox" id="ob-install-ffmpeg">
+                <span>Automatically download &amp; install FFmpeg for Tdarr-style media transcoding</span>
+              </label>
+            </div>
+            <div class="btn-row" style="align-items:center">
+              <button type="button" class="btn btn-secondary btn-sm" id="ob-install-ffmpeg-now">Install FFmpeg Now</button>
+              <span class="dim" id="ob-ffmpeg-msg" style="font-size:12px"></span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -97,6 +114,23 @@
               <span>Requests</span>
               <span class="nav-pill accent" id="nav-badge-requests" hidden>0</span>
             </a>
+          </div>
+
+          <div class="ob-section" style="margin-bottom:0">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+              <h3 class="ob-section-title" style="margin:0">Media Transcoding (FFmpeg)</h3>
+              <span class="badge badge-neutral" id="ob-ffmpeg-badge">Checking...</span>
+            </div>
+            <div class="field" style="margin-bottom:8px">
+              <label class="checkbox-row">
+                <input type="checkbox" id="ob-install-ffmpeg">
+                <span>Automatically download &amp; install FFmpeg for Tdarr-style media transcoding</span>
+              </label>
+            </div>
+            <div class="btn-row" style="align-items:center">
+              <button type="button" class="btn btn-secondary btn-sm" id="ob-install-ffmpeg-now">Install FFmpeg Now</button>
+              <span class="dim" id="ob-ffmpeg-msg" style="font-size:12px"></span>
+            </div>
           </div>
         </div>
       </div>
@@ -126,6 +160,23 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.82 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.69 0-1.25.4-1.51 1z"/></svg>
               <span>Settings</span>
             </a>
+          </div>
+
+          <div class="ob-section" style="margin-bottom:0">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+              <h3 class="ob-section-title" style="margin:0">Media Transcoding (FFmpeg)</h3>
+              <span class="badge badge-neutral" id="ob-ffmpeg-badge">Checking...</span>
+            </div>
+            <div class="field" style="margin-bottom:8px">
+              <label class="checkbox-row">
+                <input type="checkbox" id="ob-install-ffmpeg">
+                <span>Automatically download &amp; install FFmpeg for Tdarr-style media transcoding</span>
+              </label>
+            </div>
+            <div class="btn-row" style="align-items:center">
+              <button type="button" class="btn btn-secondary btn-sm" id="ob-install-ffmpeg-now">Install FFmpeg Now</button>
+              <span class="dim" id="ob-ffmpeg-msg" style="font-size:12px"></span>
+            </div>
           </div>
         </div>
       </div>
@@ -412,7 +463,7 @@
             </div>
           </div>
 
-          <div class="ob-section" style="margin-bottom:0">
+          <div class="ob-section">
             <h3 class="ob-section-title">Torrent Downloader</h3>
             <div class="field" style="margin-bottom:8px">
               <label for="ob-dc-type">Downloader Engine</label>
@@ -449,6 +500,23 @@
               </div>
             </div>
           </div>
+
+          <div class="ob-section" style="margin-bottom:0">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+              <h3 class="ob-section-title" style="margin:0">Media Transcoding (FFmpeg)</h3>
+              <span class="badge badge-neutral" id="ob-ffmpeg-badge">Checking...</span>
+            </div>
+            <div class="field" style="margin-bottom:8px">
+              <label class="checkbox-row">
+                <input type="checkbox" id="ob-install-ffmpeg">
+                <span>Automatically download &amp; install FFmpeg for Tdarr-style media transcoding</span>
+              </label>
+            </div>
+            <div class="btn-row" style="align-items:center">
+              <button type="button" class="btn btn-secondary btn-sm" id="ob-install-ffmpeg-now">Install FFmpeg Now</button>
+              <span class="dim" id="ob-ffmpeg-msg" style="font-size:12px"></span>
+            </div>
+          </div>
         </div>
       </div>
       <div class="modal-footer">
@@ -460,7 +528,7 @@
     </form>
   </dialog>
 
-  <script src="/static/js/app.js?v=11"></script>
+  <script src="/static/js/app.js?v=12"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

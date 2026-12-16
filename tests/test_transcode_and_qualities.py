@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
+import zipfile
 
 import pytest
 
 from rendarr.services.release_parser import parse_release_title, score_release
-from rendarr.services.transcoder import TRANSCODE_PRESETS, build_ffmpeg_args
+from rendarr.services.transcoder import TRANSCODE_PRESETS, build_ffmpeg_args, extract_ffmpeg_archive
 
 
 def test_source_specific_quality_cutoff_scoring():
@@ -137,3 +138,57 @@ async def test_expanded_quality_choices_and_transcode_workflow(app_client, tmp_p
 
     del_resp = await client.delete(f"/api/transcode/jobs/{job_id}")
     assert del_resp.status_code == 204
+
+
+def test_extract_ffmpeg_archive_extracts_binaries(tmp_path: Path):
+    import os
+
+    exe_suffix = ".exe" if os.name == "nt" else ""
+    zip_path = tmp_path / "ffmpeg-release.zip"
+    with zipfile.ZipFile(zip_path, "w") as zf:
+        zf.writestr(f"ffmpeg-7.1/bin/ffmpeg{exe_suffix}", b"dummy-ffmpeg")
+        zf.writestr(f"ffmpeg-7.1/bin/ffprobe{exe_suffix}", b"dummy-ffprobe")
+        zf.writestr("ffmpeg-7.1/README.txt", b"readme")
+
+    dest = tmp_path / "out_tools"
+    ff_bin, fp_bin = extract_ffmpeg_archive(zip_path, dest)
+    assert ff_bin is not None and ff_bin.is_file()
+    assert fp_bin is not None and fp_bin.is_file()
+    assert ff_bin.read_bytes() == b"dummy-ffmpeg"
+    assert fp_bin.read_bytes() == b"dummy-ffprobe"
+
+
+@pytest.mark.asyncio
+async def test_ffmpeg_install_ui_and_onboarding_markers(app_client, monkeypatch: pytest.MonkeyPatch):
+    _, client, _ = app_client
+
+    tc_page = await client.get("/transcode")
+    assert tc_page.status_code == 200
+    assert 'id="btn-tc-install-ffmpeg"' in tc_page.text
+    assert 'id="ob-install-ffmpeg"' in tc_page.text
+    assert 'id="ob-install-ffmpeg-now"' in tc_page.text
+
+    inst_status = await client.get("/api/transcode/ffmpeg/install")
+    assert inst_status.status_code == 200
+    assert "ffmpeg_available" in inst_status.json()
+
+    ob_status = await client.get("/api/system/onboarding")
+    assert ob_status.status_code == 200
+    assert "ffmpeg_available" in ob_status.json()
+
+    from rendarr.services import transcoder
+
+    calls: list[bool] = []
+
+    def fake_start(db, *, force: bool = False):
+        calls.append(force)
+        return {"status": "installing", "progress": 5.0, "message": "Mock install"}
+
+    monkeypatch.setattr(transcoder.get_ffmpeg_installer(), "start", fake_start)
+    ob_done = await client.post(
+        "/api/system/onboarding/complete",
+        json={"add_default_indexers": False, "install_ffmpeg": True},
+    )
+    assert ob_done.status_code == 200
+    assert ob_done.json()["ffmpeg_install"]["status"] == "installing"
+    assert calls == [False]

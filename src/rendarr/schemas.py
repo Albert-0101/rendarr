@@ -486,6 +486,7 @@ class OnboardingCompleteIn(BaseModel):
     subtitle_providers: list[str] = Field(
         default_factory=lambda: ["opensubtitles", "subdl", "podnapisi"]
     )
+    install_ffmpeg: bool = False
 
 
 # --- Transcoding (Tdarr-style) ---

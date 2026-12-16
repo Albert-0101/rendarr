@@ -14,7 +14,7 @@ from rendarr.config import settings
 from rendarr.database import DatabaseManager
 from rendarr.services.scheduler import AutomationScheduler
 from rendarr.services.torrent_engine import get_builtin_manager
-from rendarr.services.transcoder import get_transcode_manager
+from rendarr.services.transcoder import get_ffmpeg_installer, get_transcode_manager
 from rendarr.web.routes import router as web_router
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -43,6 +43,7 @@ def create_app(database_url: str | None = None, *, enable_scheduler: bool | None
         finally:
             scheduler.shutdown()
             await get_transcode_manager().shutdown()
+            await get_ffmpeg_installer().shutdown()
             await get_builtin_manager(settings.data_dir).shutdown_all()
             await db.dispose()
 

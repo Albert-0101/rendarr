@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rendarr.models import AppSetting, DownloadClient, HistoryEvent, Indexer, RootFolder
 from rendarr.schemas import OnboardingCompleteIn
+from rendarr.services.transcoder import detect_ffmpeg, get_ffmpeg_installer
 
 SUBTITLE_PROVIDER_CHOICES: list[str] = ["opensubtitles", "subdl", "podnapisi"]
 
@@ -221,6 +222,7 @@ async def get_onboarding_status(session: AsyncSession) -> dict[str, Any]:
     ).scalar_one_or_none()
 
     needs_onboarding = (not completed) and indexer_count == 0 and client_count == 0
+    ffmpeg_info = detect_ffmpeg()
     return {
         "needs_onboarding": needs_onboarding,
         "onboarding_completed": completed,
@@ -228,6 +230,9 @@ async def get_onboarding_status(session: AsyncSession) -> dict[str, Any]:
         "series_directory": series_rf.path if series_rf else "",
         "indexer_count": indexer_count,
         "client_count": client_count,
+        "ffmpeg_available": ffmpeg_info.ffmpeg_path is not None,
+        "ffmpeg_path": ffmpeg_info.ffmpeg_path,
+        "ffmpeg_install": get_ffmpeg_installer().snapshot(),
     }
 
 

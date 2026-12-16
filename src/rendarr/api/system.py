@@ -48,6 +48,7 @@ from rendarr.services.reset import reset_application
 from rendarr.services.scheduler import AutomationScheduler
 from rendarr.services.settings_store import get_effective_settings, redact_default_keys, upsert_settings
 from rendarr.services.subtitles import list_missing_subtitles
+from rendarr.services.transcoder import get_ffmpeg_installer
 
 router = APIRouter(prefix="/system", tags=["system"])
 logger = logging.getLogger(__name__)
@@ -146,9 +147,15 @@ async def onboarding_skip(session: AsyncSession = Depends(get_db)) -> dict[str, 
 
 @router.post("/onboarding/complete")
 async def onboarding_complete(
-    payload: OnboardingCompleteIn, session: AsyncSession = Depends(get_db)
+    payload: OnboardingCompleteIn,
+    request: Request,
+    session: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    return await complete_onboarding(session, payload)
+    result = await complete_onboarding(session, payload)
+    if payload.install_ffmpeg:
+        snap = get_ffmpeg_installer().start(request.app.state.db)
+        result["ffmpeg_install"] = snap
+    return result
 
 
 @router.get("/settings")

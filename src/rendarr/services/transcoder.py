@@ -5,16 +5,22 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import platform
 import shutil
 import subprocess
+import sys
+import tarfile
+import zipfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import httpx
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rendarr.config import settings
 from rendarr.database import DatabaseManager
 from rendarr.models import AppSetting, Episode, HistoryEvent, Movie, Series, TranscodeJob
 from rendarr.services.release_parser import parse_release_title
@@ -122,8 +128,12 @@ def _normalize_codec(raw: str | None) -> str:
     return CODEC_ALIASES.get(key, key)
 
 
+def _managed_ffmpeg_dir() -> Path:
+    return (settings.data_dir / "tools" / "ffmpeg").resolve()
+
+
 def detect_ffmpeg(custom_ffmpeg_path: str = "") -> BinaryInfo:
-    """Locate ffmpeg and ffprobe binaries from config, PATH, or common install folders."""
+    """Locate ffmpeg and ffprobe binaries from config, managed tools, PATH, or common folders."""
     candidates: list[Path] = []
     if custom_ffmpeg_path.strip():
         custom = Path(custom_ffmpeg_path.strip())
@@ -131,6 +141,10 @@ def detect_ffmpeg(custom_ffmpeg_path: str = "") -> BinaryInfo:
             candidates.append(custom / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg"))
         else:
             candidates.append(custom)
+
+    managed_dir = _managed_ffmpeg_dir()
+    exe_name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+    candidates.extend([managed_dir / exe_name, managed_dir / "bin" / exe_name])
 
     which_ffmpeg = shutil.which("ffmpeg")
     if which_ffmpeg:
@@ -811,6 +825,190 @@ def get_transcode_manager() -> TranscodeWorkerManager:
     return _worker_manager
 
 
+def _ffmpeg_download_urls() -> list[tuple[str, str]]:
+    """Return ordered (url, kind) candidates for the current OS/architecture."""
+    if sys.platform == "win32" or os.name == "nt":
+        return [
+            ("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip", "zip"),
+            (
+                "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip",
+                "zip",
+            ),
+        ]
+    if sys.platform == "darwin":
+        return [("https://evermeet.cx/ffmpeg/getrelease/zip", "zip")]
+    arch = platform.machine().lower()
+    if "aarch64" in arch or "arm64" in arch:
+        return [("https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz", "tar.xz")]
+    return [("https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz", "tar.xz")]
+
+
+def extract_ffmpeg_archive(archive_path: Path, dest_dir: Path) -> tuple[Path | None, Path | None]:
+    """Extract ffmpeg and ffprobe binaries from a downloaded archive into dest_dir."""
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    is_win = sys.platform == "win32" or os.name == "nt"
+    target_ffmpeg = "ffmpeg.exe" if is_win else "ffmpeg"
+    target_ffprobe = "ffprobe.exe" if is_win else "ffprobe"
+    out_ffmpeg: Path | None = None
+    out_ffprobe: Path | None = None
+
+    if archive_path.suffix.lower() == ".zip":
+        with zipfile.ZipFile(archive_path, "r") as zf:
+            for member in zf.infolist():
+                if member.is_dir():
+                    continue
+                base = Path(member.filename).name.lower()
+                if base == target_ffmpeg and out_ffmpeg is None:
+                    out_ffmpeg = dest_dir / target_ffmpeg
+                    with zf.open(member) as src, open(out_ffmpeg, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                elif base == target_ffprobe and out_ffprobe is None:
+                    out_ffprobe = dest_dir / target_ffprobe
+                    with zf.open(member) as src, open(out_ffprobe, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+    else:
+        with tarfile.open(archive_path, "r:*") as tf:
+            for member in tf.getmembers():
+                if not member.isfile():
+                    continue
+                base = Path(member.name).name.lower()
+                if base == target_ffmpeg and out_ffmpeg is None:
+                    extracted = tf.extractfile(member)
+                    if extracted:
+                        out_ffmpeg = dest_dir / target_ffmpeg
+                        with extracted, open(out_ffmpeg, "wb") as dst:
+                            shutil.copyfileobj(extracted, dst)
+                elif base == target_ffprobe and out_ffprobe is None:
+                    extracted = tf.extractfile(member)
+                    if extracted:
+                        out_ffprobe = dest_dir / target_ffprobe
+                        with extracted, open(out_ffprobe, "wb") as dst:
+                            shutil.copyfileobj(extracted, dst)
+
+    if not is_win:
+        for binary in (out_ffmpeg, out_ffprobe):
+            if binary and binary.is_file():
+                binary.chmod(0o755)
+    return out_ffmpeg, out_ffprobe
+
+
+class FFmpegInstaller:
+    """Downloads and configures a local FFmpeg binary on demand."""
+
+    def __init__(self) -> None:
+        self._task: asyncio.Task[None] | None = None
+        self.status: str = "idle"
+        self.progress: float = 0.0
+        self.message: str = ""
+        self.ffmpeg_path: str | None = None
+        self.ffprobe_path: str | None = None
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "status": self.status,
+            "progress": round(self.progress, 1),
+            "message": self.message,
+            "ffmpeg_path": self.ffmpeg_path,
+            "ffprobe_path": self.ffprobe_path,
+        }
+
+    def start(self, db: DatabaseManager, *, force: bool = False) -> dict[str, Any]:
+        if self._task and not self._task.done():
+            return self.snapshot()
+
+        existing = detect_ffmpeg()
+        if existing.ffmpeg_path and not force:
+            self.status = "installed"
+            self.progress = 100.0
+            self.message = f"FFmpeg already available at {existing.ffmpeg_path}"
+            self.ffmpeg_path = existing.ffmpeg_path
+            self.ffprobe_path = existing.ffprobe_path
+            return self.snapshot()
+
+        self.status = "installing"
+        self.progress = 2.0
+        self.message = "Starting FFmpeg download..."
+        self._task = asyncio.create_task(self._run_install(db))
+        return self.snapshot()
+
+    async def shutdown(self) -> None:
+        if self._task and not self._task.done():
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+
+    async def _run_install(self, db: DatabaseManager) -> None:
+        dest_dir = _managed_ffmpeg_dir()
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        last_err = "No FFmpeg download sources succeeded"
+
+        for url, kind in _ffmpeg_download_urls():
+            archive_path = dest_dir / f".download-ffmpeg.{kind}"
+            try:
+                self.message = f"Downloading FFmpeg from {url.split('/')[2]}..."
+                self.progress = 5.0
+                async with httpx.AsyncClient(follow_redirects=True, timeout=180.0) as client:
+                    async with client.stream("GET", url) as resp:
+                        resp.raise_for_status()
+                        total = int(resp.headers.get("content-length") or 0)
+                        downloaded = 0
+                        with open(archive_path, "wb") as fh:
+                            async for chunk in resp.aiter_bytes(chunk_size=128 * 1024):
+                                fh.write(chunk)
+                                downloaded += len(chunk)
+                                if total > 0:
+                                    self.progress = min(80.0, 5.0 + (downloaded / total) * 75.0)
+
+                self.progress = 85.0
+                self.message = "Extracting FFmpeg binaries..."
+                ff_bin, fp_bin = await asyncio.to_thread(extract_ffmpeg_archive, archive_path, dest_dir)
+                archive_path.unlink(missing_ok=True)
+
+                if not ff_bin or not ff_bin.is_file():
+                    last_err = "FFmpeg binary missing inside downloaded archive"
+                    continue
+
+                verified = detect_ffmpeg(str(ff_bin))
+                if not verified.ffmpeg_path:
+                    last_err = "Downloaded FFmpeg binary failed verification"
+                    continue
+
+                async with db.session_factory() as session:
+                    await save_transcode_config(session, {"ffmpeg_path": verified.ffmpeg_path})
+                    session.add(
+                        HistoryEvent(
+                            event_type="ffmpeg_installed",
+                            media_type="system",
+                            title="Installed FFmpeg automatically",
+                            details={"ffmpeg_path": verified.ffmpeg_path, "source": url},
+                        )
+                    )
+                    await session.commit()
+
+                self.status = "installed"
+                self.progress = 100.0
+                self.ffmpeg_path = verified.ffmpeg_path
+                self.ffprobe_path = verified.ffprobe_path
+                self.message = f"Installed FFmpeg at {verified.ffmpeg_path}"
+                return
+            except Exception as exc:
+                last_err = str(exc)
+                archive_path.unlink(missing_ok=True)
+
+        self.status = "failed"
+        self.progress = 0.0
+        self.message = f"FFmpeg install failed: {last_err}"
+
+
+_ffmpeg_installer = FFmpegInstaller()
+
+
+def get_ffmpeg_installer() -> FFmpegInstaller:
+    return _ffmpeg_installer
+
+
 async def get_transcode_status_summary(session: AsyncSession) -> dict[str, Any]:
     """Return Tdarr-style health, space-saved, worker, and preset summary."""
     config = await get_transcode_config(session)
@@ -831,6 +1029,7 @@ async def get_transcode_status_summary(session: AsyncSession) -> dict[str, Any]:
             "ffmpeg_path": binaries.ffmpeg_path,
             "ffmpeg_version": binaries.ffmpeg_version,
         },
+        "ffmpeg_install": _ffmpeg_installer.snapshot(),
         "counts": {
             "library_total": len(audit_rows),
             "compliant": sum(1 for r in audit_rows if r["audit_status"] == "compliant"),

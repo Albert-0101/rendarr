@@ -4,10 +4,13 @@
   <div class="notice-main">
     <div>
       <strong>FFmpeg binary not detected on PATH.</strong>
-      <span class="muted">You can still audit codecs and queue files now. To execute transcodes, install FFmpeg or set its binary path under Flow &amp; Node Config.</span>
+      <span class="muted">You can still audit codecs and queue files now. Install FFmpeg automatically into Rendarr's tools folder or set a custom path.</span>
     </div>
   </div>
-  <button type="button" class="btn btn-secondary btn-sm" id="btn-tc-open-config">Configure FFmpeg</button>
+  <div class="btn-row">
+    <button type="button" class="btn btn-primary btn-sm" id="btn-tc-install-ffmpeg">Install FFmpeg Automatically</button>
+    <button type="button" class="btn btn-secondary btn-sm" id="btn-tc-open-config">Configure FFmpeg</button>
+  </div>
 </div>
 
 <section class="status-ledger" id="tc-ledger" aria-label="Transcode summary" style="margin-bottom:20px">
@@ -160,12 +163,19 @@
     if (!statusData) return;
     const c = statusData.counts || {};
     const w = statusData.worker || {};
+    const inst = statusData.ffmpeg_install || {};
+    const isInstalling = inst.status === "installing";
     const pctHealth = c.library_total ? Math.round((c.compliant / c.library_total) * 100) : 100;
     const workerBtn = document.getElementById("btn-tc-worker");
     if (workerBtn) {
       workerBtn.textContent = w.running && !w.paused ? "Pause Worker" : "Start Worker";
     }
-    document.getElementById("tc-ffmpeg-notice").hidden = Boolean(w.ffmpeg_available);
+    const noticeBtn = document.getElementById("btn-tc-install-ffmpeg");
+    if (noticeBtn) {
+      noticeBtn.disabled = isInstalling;
+      noticeBtn.textContent = isInstalling ? `Installing (${Math.round(inst.progress || 0)}%)...` : "Install FFmpeg Automatically";
+    }
+    document.getElementById("tc-ffmpeg-notice").hidden = Boolean(w.ffmpeg_available) && !isInstalling;
 
     document.getElementById("tc-ledger").innerHTML = `
       <div class="ledger-cell">
@@ -186,7 +196,7 @@
       <div class="ledger-cell">
         <div class="ledger-label">Worker Node</div>
         <div class="ledger-value">${w.running && !w.paused ? "Active" : "Idle"}</div>
-        <div class="ledger-sub">${w.ffmpeg_available ? "FFmpeg Ready" : "FFmpeg Missing"}</div>
+        <div class="ledger-sub">${w.ffmpeg_available ? "FFmpeg Ready" : (isInstalling ? "Installing FFmpeg..." : "FFmpeg Missing")}</div>
       </div>
     `;
 
@@ -197,7 +207,16 @@
           <div><strong>FFmpeg Binary:</strong> <span class="mono muted">${esc(w.ffmpeg_path || "Not detected")}</span></div>
           <div><strong>Version:</strong> <span class="muted">${esc(w.ffmpeg_version || "Unavailable")}</span></div>
           <div><strong>FFprobe Inspection:</strong> <span class="badge ${w.ffprobe_available ? "badge-ok" : "badge-neutral"}">${w.ffprobe_available ? "Available" : "Filename Fallback"}</span></div>
-          <div class="dim" style="font-size:12.5px;margin-top:4px">Transcode workers execute FFmpeg asynchronously with live progress tracking and replace files atomically upon verification.</div>
+          ${isInstalling ? `
+            <div>
+              <div class="progress-track"><div class="progress-fill" style="width:${Math.round(inst.progress || 0)}%"></div></div>
+              <div class="dim tabular" style="font-size:12px;margin-top:4px">${esc(inst.message || "Installing FFmpeg...")} (${Math.round(inst.progress || 0)}%)</div>
+            </div>
+          ` : (inst.message ? `<div class="dim" style="font-size:12px">${esc(inst.message)}</div>` : "")}
+          <div class="btn-row" style="margin-top:4px">
+            <button type="button" class="btn ${w.ffmpeg_available ? "btn-secondary" : "btn-primary"} btn-sm" id="btn-tc-node-install" ${isInstalling ? "disabled" : ""}>${isInstalling ? "Installing FFmpeg..." : (w.ffmpeg_available ? "Reinstall FFmpeg" : "Install FFmpeg Automatically")}</button>
+          </div>
+          <div class="dim" style="font-size:12.5px">Transcode workers execute FFmpeg asynchronously with live progress tracking and replace files atomically upon verification.</div>
         </div>
       `;
     }
@@ -328,10 +347,11 @@
       renderAudit();
       refreshNavBadges();
 
-      const hasActive = Boolean(st?.worker?.running && !st?.worker?.paused) || jobs.some(j => j.status === "running" || j.status === "queued");
+      const isInstalling = st?.ffmpeg_install?.status === "installing";
+      const hasActive = isInstalling || Boolean(st?.worker?.running && !st?.worker?.paused) || jobs.some(j => j.status === "running" || j.status === "queued");
       clearTimeout(pollTimer);
       if (hasActive) {
-        pollTimer = setTimeout(() => loadAll(false), 3000);
+        pollTimer = setTimeout(() => loadAll(false), isInstalling ? 1500 : 3000);
       }
     } catch (err) {
       toast(err.message, "error");
@@ -346,7 +366,18 @@
     renderJobs();
     renderAudit();
   });
+  async function triggerFfmpegInstall(force = false) {
+    try {
+      const res = await api(`/api/transcode/ffmpeg/install?force=${force ? "true" : "false"}`, { method: "POST" });
+      toast(res.message || "FFmpeg installation started");
+      await loadAll(true);
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  }
+
   document.getElementById("btn-tc-open-config").addEventListener("click", () => switchTab("flow"));
+  document.getElementById("btn-tc-install-ffmpeg").addEventListener("click", () => triggerFfmpegInstall(false));
 
   document.getElementById("btn-tc-scan").addEventListener("click", async (e) => {
     await withBusyButton(e.currentTarget, "Scanning...", async () => {
@@ -403,6 +434,12 @@
   });
 
   document.addEventListener("click", async (e) => {
+    const nodeInstBtn = e.target.closest("#btn-tc-node-install");
+    if (nodeInstBtn) {
+      const force = Boolean(statusData?.worker?.ffmpeg_available);
+      await triggerFfmpegInstall(force);
+      return;
+    }
     const qBtn = e.target.closest("[data-tc-queue-id]");
     if (qBtn) {
       await api("/api/transcode/jobs", {
