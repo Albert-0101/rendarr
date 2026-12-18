@@ -34,8 +34,23 @@ async def test_redesigned_ui_shell_and_pages(app_client):
         'id="tab-lib-all"',
         'id="tab-lib-movies"',
         'id="tab-lib-series"',
+        'id="tab-lib-watch"',
         'id="lib-filter"',
         'id="btn-lib-search-all"',
+        'value="size_desc"',
+        'value="progress"',
+        'id="lib-movie-releases-dialog"',
+        'id="lm-overview"',
+        'id="ls-overview"',
+        'id="ls-season-folder"',
+        "releaseTitleHtml",
+        "grabReleaseWithGuard",
+        "data-search-lib-movie",
+        "data-toggle-lib-movie",
+        "data-toggle-lib-series",
+        "jf-hero-backdrop",
+        "file_size_bytes",
+        "subtitles_found",
     ]:
         assert marker in lib.text
 
