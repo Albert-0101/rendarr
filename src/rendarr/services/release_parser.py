@@ -19,6 +19,8 @@ SOURCE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("WEBDL", re.compile(r"\bweb-?dl\b", re.IGNORECASE)),
     ("WEBRip", re.compile(r"\bweb-?rip\b", re.IGNORECASE)),
     ("HDTV", re.compile(r"\bhdtv\b", re.IGNORECASE)),
+    ("HDTS", re.compile(r"\b(hd-?ts|telesync|tele-?sync)\b", re.IGNORECASE)),
+    ("CAM", re.compile(r"\b(hd-?cam-?rip|hd-?cam|cam-?rip|cam)\b", re.IGNORECASE)),
 ]
 
 CODEC_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
@@ -60,7 +62,56 @@ SOURCE_BONUS: dict[str, int] = {
     "WEBDL": 30,
     "WEBRip": 20,
     "HDTV": 10,
+    "HDTS": 5,
+    "CAM": -35,
 }
+
+DANGEROUS_EXTENSIONS: tuple[str, ...] = (
+    ".exe",
+    ".msi",
+    ".bat",
+    ".cmd",
+    ".scr",
+    ".vbs",
+    ".ps1",
+    ".lnk",
+    ".apk",
+    ".dmg",
+    ".com",
+    ".pif",
+    ".hta",
+    ".jar",
+)
+DANGEROUS_EXT_RE = re.compile(
+    r"\.(?:exe|msi|bat|cmd|scr|vbs|ps1|lnk|apk|dmg|com|pif|hta|jar)\b",
+    re.IGNORECASE,
+)
+BIDI_CONTROL_RE = re.compile(r"[\u202a-\u202e\u2066-\u2069]")
+NON_FEATURE_EXTRA_RE = re.compile(
+    r"\b(trailer|teaser|avance|promo|featurette|soundtrack|ost|sample|remix|acid\s+techno)\b",
+    re.IGNORECASE,
+)
+FOREIGN_DUB_RE = re.compile(
+    r"\b(tamil|hindi|telugu|malayalam|kannada|bengali|punjabi|russian|rus|dubbed)\b",
+    re.IGNORECASE,
+)
+VIDEO_EXTENSIONS: tuple[str, ...] = (
+    ".mkv",
+    ".mp4",
+    ".avi",
+    ".mov",
+    ".m4v",
+    ".wmv",
+    ".ts",
+    ".webm",
+    ".mpg",
+    ".mpeg",
+)
+
+
+def is_suspicious_release_title(title: str) -> bool:
+    """Return True if a release title looks like an executable or bidi-spoofed malware."""
+    return bool(DANGEROUS_EXT_RE.search(title) or BIDI_CONTROL_RE.search(title))
 
 
 @dataclass(slots=True)
@@ -132,7 +183,7 @@ def parse_release_title(raw_title: str) -> ParsedRelease:
     # Also stop clean_title before resolution/source if no year/episode cut came earlier
     for _, pat in RESOLUTION_PATTERNS + SOURCE_PATTERNS:
         if tm := pat.search(text):
-            if tm.start() < cut_index:
+            if 0 < tm.start() < cut_index:
                 cut_index = tm.start()
 
     group_match = GROUP_RE.search(re.sub(r"\[[^\]]+\]$", "", text).strip())
@@ -193,12 +244,19 @@ def score_release(
         if max_size_mb and size_mb > max_size_mb:
             reasons.append(f"Size {size_mb:.0f} MB exceeds maximum {max_size_mb} MB")
 
+    if is_suspicious_release_title(parsed.raw_title):
+        reasons.append("Suspicious executable or non-media release")
+
     if seeders < min_seeders:
         reasons.append(f"Seeders ({seeders}) below minimum ({min_seeders})")
 
     score = QUALITY_RANK.get(res, 0) + SOURCE_BONUS.get(parsed.source or "", 0)
     if parsed.codec == "x265":
         score += 10
+    if NON_FEATURE_EXTRA_RE.search(parsed.raw_title):
+        score -= 250
+    if FOREIGN_DUB_RE.search(parsed.raw_title):
+        score -= 80
     cutoff_lower = cutoff.lower()
     if (
         qual.lower() == cutoff_lower

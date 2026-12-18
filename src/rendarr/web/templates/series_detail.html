@@ -31,7 +31,7 @@
 <script>
 (() => {
   const SERIES_ID = {{ series_id }};
-  const { api, toast, confirm, grabReleaseWithGuard, autoGrabWithGuard, formatBytes, esc, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
+  const { api, toast, confirm, grabReleaseWithGuard, autoGrabWithGuard, formatBytes, esc, releaseTitleHtml, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
   let seriesData = null;
 
   function openEpisodePlayer(epId, label, hasFile) {
@@ -323,7 +323,7 @@
             <div class="table-wrap"><table><thead><tr><th>Release</th><th>Indexer</th><th>Quality</th><th>Seeds</th><th>Size</th><th></th></tr></thead><tbody>${
               sorted.map((r, idx) => `
                 <tr>
-                  <td class="mono">${esc(r.title)}</td>
+                  <td class="mono">${releaseTitleHtml(r)}</td>
                   <td class="muted">${esc(r.indexer_name)}</td>
                   <td><span class="badge ${r.accepted ? 'badge-ok' : 'badge-warn'}">${esc(r.quality)}</span></td>
                   <td class="tabular">${r.seeders}</td>

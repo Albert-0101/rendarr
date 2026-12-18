@@ -260,6 +260,7 @@ class ReleaseResult(BaseModel):
     title: str
     guid: str
     download_url: str
+    info_url: str | None = None
     info_hash: str | None = None
     size_bytes: int = 0
     seeders: int = 0

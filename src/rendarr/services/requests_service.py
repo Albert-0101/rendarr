@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 from datetime import date
 from pathlib import Path
 from typing import Any
 
+import httpx
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,9 +27,17 @@ from rendarr.models import (
     SubtitleProfile,
 )
 from rendarr.services.download_client import get_download_client
-from rendarr.services.indexer import IndexerService, rescore_releases
+from rendarr.services.indexer import DEFAULT_HTTP_HEADERS, IndexerService, rescore_releases
 from rendarr.services.metadata import MetadataService
+from rendarr.services.release_parser import (
+    DANGEROUS_EXT_RE,
+    NON_FEATURE_EXTRA_RE,
+    VIDEO_EXTENSIONS,
+    is_suspicious_release_title,
+    parse_release_title,
+)
 from rendarr.services.settings_store import get_effective_settings
+from rendarr.services.torrent_engine import bdecode
 
 
 async def _default_profile_ids(
@@ -140,6 +150,89 @@ async def _failed_release_keys(
     return hashes, titles
 
 
+_MATCH_STOPWORDS = {"the", "and", "of", "in", "on", "at", "to", "a", "an"}
+
+
+def _clean_search_title(title: str) -> str:
+    """Strip colons and punctuation that break strict indexer search queries."""
+    cleaned = re.sub(r"[:;|/]+", " ", title or "")
+    return re.sub(r"\s{2,}", " ", cleaned).strip()
+
+
+def _title_tokens(text: str) -> list[str]:
+    tokens = re.findall(r"[a-z0-9]+", (text or "").lower())
+    significant = [t for t in tokens if len(t) >= 3 and t not in _MATCH_STOPWORDS]
+    return significant or tokens
+
+
+def _release_matches_target(
+    release_title: str,
+    target_title: str | None = None,
+    target_year: int | None = None,
+) -> bool:
+    """Ensure a release actually matches the requested media and is not malware or an extra."""
+    if is_suspicious_release_title(release_title):
+        return False
+    if NON_FEATURE_EXTRA_RE.search(release_title) and not (
+        target_title and NON_FEATURE_EXTRA_RE.search(target_title)
+    ):
+        return False
+
+    parsed = parse_release_title(release_title)
+    if target_year and parsed.year and abs(parsed.year - target_year) > 1:
+        return False
+
+    if target_title:
+        expected = _title_tokens(target_title)
+        if expected:
+            candidate_text = parsed.clean_title or re.sub(r"-[A-Za-z0-9]+$", "", release_title)
+            candidate_tokens = set(re.findall(r"[a-z0-9]+", candidate_text.lower()))
+            if not all(tok in candidate_tokens for tok in expected):
+                return False
+    return True
+
+
+async def _is_torrent_payload_safe(info_hash: str | None) -> bool:
+    """Check cached .torrent metadata when available to reject disguised .exe payloads."""
+    ih = (info_hash or "").strip().upper()
+    if len(ih) != 40 or not all(ch in "0123456789ABCDEF" for ch in ih):
+        return True
+    url = f"https://itorrents.org/torrent/{ih}.torrent"
+    try:
+        async with httpx.AsyncClient(
+            timeout=2.0, headers=DEFAULT_HTTP_HEADERS, follow_redirects=True
+        ) as client:
+            resp = await client.get(url)
+        if resp.status_code != 200 or not resp.content.startswith(b"d"):
+            return True
+        meta = bdecode(resp.content)
+        info = meta.get(b"info") if isinstance(meta, dict) else None
+        if not isinstance(info, dict):
+            return True
+        names: list[str] = []
+        if b"files" in info and isinstance(info[b"files"], list):
+            for entry in info[b"files"]:
+                if isinstance(entry, dict) and isinstance(entry.get(b"path"), list):
+                    names.append(
+                        "/".join(
+                            p.decode("utf-8", errors="replace")
+                            for p in entry[b"path"]
+                            if isinstance(p, bytes)
+                        )
+                    )
+        elif isinstance(info.get(b"name"), bytes):
+            names.append(info[b"name"].decode("utf-8", errors="replace"))
+        if not names:
+            return True
+        if any(is_suspicious_release_title(name) or DANGEROUS_EXT_RE.search(name) for name in names):
+            return False
+        if not any(name.lower().endswith(VIDEO_EXTENSIONS) for name in names):
+            return False
+    except Exception:
+        return True
+    return True
+
+
 async def _select_best_candidate(
     session: AsyncSession,
     releases: list[Any],
@@ -147,6 +240,8 @@ async def _select_best_candidate(
     movie_id: int | None = None,
     episode_id: int | None = None,
     min_seeders: int = 0,
+    target_title: str | None = None,
+    target_year: int | None = None,
 ) -> list[Any]:
     """Return ordered accepted releases skipping previously failed hashes/titles."""
     failed_hashes, failed_titles = await _failed_release_keys(
@@ -160,6 +255,7 @@ async def _select_best_candidate(
         and (r.seeders or 0) >= min_seeders
         and (not r.info_hash or r.info_hash.lower() not in failed_hashes)
         and r.title.lower() not in failed_titles
+        and _release_matches_target(r.title, target_title=target_title, target_year=target_year)
     ]
     if not candidates:
         return []
@@ -301,6 +397,8 @@ async def _search_and_grab_with_fallback(
     tmdb_id: int | None = None,
     movie_id: int | None = None,
     episode_id: int | None = None,
+    target_title: str | None = None,
+    target_year: int | None = None,
     check_size: bool = False,
 ) -> dict[str, Any]:
     """Search indexers for the preferred profile, optionally checking size guard before grabbing."""
@@ -325,65 +423,65 @@ async def _search_and_grab_with_fallback(
 
     effective = await get_effective_settings(session)
     global_min_seeders = int(effective.get("minimum_seeders", 1) or 0)
+    min_seeders_map = {idx.id: max(idx.min_seeders, global_min_seeders) for idx in indexers}
+    payload_safety_cache: dict[str, bool] = {}
 
-    ordered = await _select_best_candidate(
-        session,
-        releases,
-        movie_id=movie_id,
-        episode_id=episode_id,
-        min_seeders=global_min_seeders,
-    )
-    if not ordered:
-        min_seeders_map = {idx.id: max(idx.min_seeders, global_min_seeders) for idx in indexers}
-        for fallback_qp in profiles[1:]:
-            rescored = rescore_releases(releases, fallback_qp, min_seeders_by_indexer=min_seeders_map)
-            ordered = await _select_best_candidate(
-                session,
-                rescored,
-                movie_id=movie_id,
-                episode_id=episode_id,
-                min_seeders=global_min_seeders,
-            )
-            if ordered:
-                break
+    async def _is_safe(info_hash: str | None) -> bool:
+        key = (info_hash or "").strip().upper()
+        if key not in payload_safety_cache:
+            payload_safety_cache[key] = await _is_torrent_payload_safe(info_hash)
+        return payload_safety_cache[key]
 
-    if not ordered:
-        return {"grabbed": False, "confirmation_required": False, "candidate": None, "reasons": []}
-
-    if check_size:
-        best = ordered[0]
-        guard = await evaluate_download_size_guard(session, best.size_bytes, media_type)
-        if guard["needs_confirmation"]:
-            return {
-                "grabbed": False,
-                "confirmation_required": True,
-                "reasons": guard["reasons"],
-                "candidate": {
-                    "indexer_id": best.indexer_id,
-                    "title": best.title,
-                    "download_url": best.download_url,
-                    "media_type": media_type,
-                    "movie_id": movie_id,
-                    "episode_id": episode_id,
-                    "info_hash": best.info_hash,
-                    "size_bytes": best.size_bytes,
-                },
-            }
-
-    for candidate in ordered:
-        q_item = await grab_release_to_client(
+    profiles_to_try: list[QualityProfile | None] = list(profiles) if profiles else [None]
+    for idx_profile, qp in enumerate(profiles_to_try):
+        current_releases = (
+            releases
+            if idx_profile == 0
+            else rescore_releases(releases, qp, min_seeders_by_indexer=min_seeders_map)
+        )
+        ordered = await _select_best_candidate(
             session,
-            title=candidate.title,
-            download_url=candidate.download_url,
-            media_type=media_type,
+            current_releases,
             movie_id=movie_id,
             episode_id=episode_id,
-            indexer_id=candidate.indexer_id,
-            info_hash=candidate.info_hash,
-            size_bytes=candidate.size_bytes,
+            min_seeders=global_min_seeders,
+            target_title=target_title,
+            target_year=target_year,
         )
-        if q_item.status != "failed":
-            return {"grabbed": True, "confirmation_required": False, "candidate": None, "reasons": []}
+        for candidate in ordered:
+            if not await _is_safe(candidate.info_hash):
+                continue
+            if check_size:
+                guard = await evaluate_download_size_guard(session, candidate.size_bytes, media_type)
+                if guard["needs_confirmation"]:
+                    return {
+                        "grabbed": False,
+                        "confirmation_required": True,
+                        "reasons": guard["reasons"],
+                        "candidate": {
+                            "indexer_id": candidate.indexer_id,
+                            "title": candidate.title,
+                            "download_url": candidate.download_url,
+                            "media_type": media_type,
+                            "movie_id": movie_id,
+                            "episode_id": episode_id,
+                            "info_hash": candidate.info_hash,
+                            "size_bytes": candidate.size_bytes,
+                        },
+                    }
+            q_item = await grab_release_to_client(
+                session,
+                title=candidate.title,
+                download_url=candidate.download_url,
+                media_type=media_type,
+                movie_id=movie_id,
+                episode_id=episode_id,
+                indexer_id=candidate.indexer_id,
+                info_hash=candidate.info_hash,
+                size_bytes=candidate.size_bytes,
+            )
+            if q_item.status != "failed":
+                return {"grabbed": True, "confirmation_required": False, "candidate": None, "reasons": []}
     return {"grabbed": False, "confirmation_required": False, "candidate": None, "reasons": []}
 
 
@@ -391,8 +489,9 @@ async def auto_search_movie_with_guard(
     session: AsyncSession, movie: Movie, *, check_size: bool = False
 ) -> dict[str, Any]:
     """Search indexers for a movie and grab (or return confirmation details if oversized)."""
-    query = f"{movie.title} {movie.year}" if movie.year else movie.title
-    return await _search_and_grab_with_fallback(
+    clean_title = _clean_search_title(movie.title) or movie.title
+    query = f"{clean_title} {movie.year}" if movie.year else clean_title
+    res = await _search_and_grab_with_fallback(
         session,
         preferred_profile_id=movie.quality_profile_id,
         query=query,
@@ -401,8 +500,25 @@ async def auto_search_movie_with_guard(
         imdb_id=movie.imdb_id,
         tmdb_id=movie.tmdb_id,
         movie_id=movie.id,
+        target_title=movie.title,
+        target_year=movie.year,
         check_size=check_size,
     )
+    if not res["grabbed"] and not res["confirmation_required"] and movie.year and clean_title != query:
+        res = await _search_and_grab_with_fallback(
+            session,
+            preferred_profile_id=movie.quality_profile_id,
+            query=clean_title,
+            search_type="movie",
+            media_type="movie",
+            imdb_id=movie.imdb_id,
+            tmdb_id=movie.tmdb_id,
+            movie_id=movie.id,
+            target_title=movie.title,
+            target_year=movie.year,
+            check_size=check_size,
+        )
+    return res
 
 
 async def auto_search_and_grab_movie(session: AsyncSession, movie: Movie) -> bool:
@@ -416,16 +532,18 @@ async def auto_search_episode_with_guard(
 ) -> dict[str, Any]:
     """Search indexers for an episode and grab (or return confirmation details if oversized)."""
     tag = f"S{episode.season_number:02d}E{episode.episode_number:02d}"
+    clean_title = _clean_search_title(series.title) or series.title
     return await _search_and_grab_with_fallback(
         session,
         preferred_profile_id=series.quality_profile_id,
-        query=f"{series.title} {tag}",
+        query=f"{clean_title} {tag}",
         search_type="tvsearch",
         media_type="episode",
         season=episode.season_number,
         episode=episode.episode_number,
         imdb_id=series.imdb_id,
         episode_id=episode.id,
+        target_title=series.title,
         check_size=check_size,
     )
 

@@ -58,6 +58,16 @@ def _build_magnet_uri(info_hash: str, title: str) -> str:
     return f"magnet:?xt=urn:btih:{info_hash}&dn={quote_plus(title)}{trackers}"
 
 
+def _first_http_url(*candidates: str | None, exclude: str | None = None) -> str | None:
+    """Return the first HTTP(S) URL candidate that differs from exclude."""
+    excluded = (exclude or "").strip()
+    for cand in candidates:
+        val = (cand or "").strip()
+        if val.startswith(("http://", "https://")) and val != excluded:
+            return val
+    return None
+
+
 def _local_name(tag: str) -> str:
     return tag.split("}", 1)[-1].lower()
 
@@ -172,6 +182,7 @@ def _build_release_result(
     title: str,
     guid: str,
     download_url: str,
+    info_url: str | None = None,
     info_hash: str | None = None,
     size_bytes: int = 0,
     seeders: int = 0,
@@ -205,6 +216,7 @@ def _build_release_result(
         title=title,
         guid=guid,
         download_url=download_url,
+        info_url=info_url,
         info_hash=info_hash,
         size_bytes=size_bytes,
         seeders=seeders,
@@ -236,6 +248,7 @@ def rescore_releases(
             title=r.title,
             guid=r.guid,
             download_url=r.download_url,
+            info_url=r.info_url,
             info_hash=r.info_hash,
             size_bytes=r.size_bytes,
             seeders=r.seeders,
@@ -269,7 +282,9 @@ def parse_torznab_xml(
         if not title:
             continue
         guid = (item.findtext("guid") or title).strip()
-        link = (item.findtext("link") or "").strip()
+        raw_link = (item.findtext("link") or "").strip()
+        comments = (item.findtext("comments") or "").strip()
+        link = raw_link
         pub_date = (item.findtext("pubDate") or "").strip() or None
 
         enclosure = item.find("enclosure")
@@ -296,6 +311,7 @@ def parse_torznab_xml(
         peers = int(attrs["peers"]) if attrs.get("peers", "").isdigit() else seeders
         info_hash = attrs.get("infohash") or None
         download_url = attrs.get("magneturl") or link
+        info_url = _first_http_url(comments, guid, raw_link, exclude=download_url)
 
         results.append(
             _build_release_result(
@@ -305,6 +321,7 @@ def parse_torznab_xml(
                 title=title,
                 guid=guid,
                 download_url=download_url,
+                info_url=info_url,
                 info_hash=info_hash,
                 size_bytes=size_bytes,
                 seeders=seeders,
@@ -618,6 +635,7 @@ class IndexerService:
                 rel_title = " ".join(part for part in [base_title, quality, source_type] if part)
                 rel_title = f"{rel_title}-YTS"
                 magnet = _build_magnet_uri(info_hash, rel_title)
+                info_url = _first_http_url(t.get("url"), movie.get("url"))
                 results.append(
                     _build_release_result(
                         indexer_id=indexer.id,
@@ -626,6 +644,7 @@ class IndexerService:
                         title=rel_title,
                         guid=f"yts:{info_hash}",
                         download_url=magnet,
+                        info_url=info_url,
                         info_hash=info_hash,
                         size_bytes=int(t.get("size_bytes") or 0),
                         seeders=int(t.get("seeds") or 0),
@@ -684,6 +703,7 @@ class IndexerService:
                     title=title,
                     guid=f"eztv:{t.get('id') or info_hash or title}",
                     download_url=dl_url,
+                    info_url=_first_http_url(t.get("episode_url"), exclude=dl_url),
                     info_hash=info_hash,
                     size_bytes=size_bytes,
                     seeders=int(t.get("seeds") or 0),
@@ -726,6 +746,12 @@ class IndexerService:
             raw_size = str(row.get("size") or "0")
             raw_seeds = str(row.get("seeders") or "0")
             raw_peers = str(row.get("leechers") or "0")
+            row_id = str(row.get("id") or "").strip()
+            info_url = (
+                f"https://thepiratebay.org/description.php?id={row_id}"
+                if row_id and row_id != "0"
+                else None
+            )
             results.append(
                 _build_release_result(
                     indexer_id=indexer.id,
@@ -734,6 +760,7 @@ class IndexerService:
                     title=title,
                     guid=f"apibay:{row.get('id') or info_hash}",
                     download_url=magnet,
+                    info_url=info_url,
                     info_hash=info_hash,
                     size_bytes=int(raw_size) if raw_size.isdigit() else 0,
                     seeders=int(raw_seeds) if raw_seeds.isdigit() else 0,
@@ -774,29 +801,29 @@ class IndexerService:
             parser.feed(resp.text)
             rows = parser.rows[:10]
 
-            async def _fetch_magnet(detail_href: str) -> tuple[str, str | None]:
+            async def _fetch_magnet(detail_href: str) -> tuple[str, str | None, str]:
                 detail_url = urljoin(f"{base}/", detail_href)
                 try:
                     d_resp = await client.get(detail_url)
                     _raise_if_anti_bot_challenge(d_resp, indexer.name)
                     d_resp.raise_for_status()
                 except Exception:
-                    return "", None
+                    return "", None, detail_url
                 m = re.search(
                     r"(magnet:\?xt=urn:btih:([A-Za-z0-9]+)[^\s\"'<>]*)",
                     d_resp.text,
                     re.IGNORECASE,
                 )
                 if not m:
-                    return "", None
-                return m.group(1), m.group(2)
+                    return "", None, detail_url
+                return m.group(1), m.group(2), detail_url
 
             magnets = await asyncio.gather(*[_fetch_magnet(row["href"]) for row in rows])
 
         indexer.last_sync_at = datetime.now(timezone.utc)
         indexer.last_error = None
         results: list[ReleaseResult] = []
-        for row, (magnet, info_hash) in zip(rows, magnets):
+        for row, (magnet, info_hash, detail_url) in zip(rows, magnets):
             if not magnet:
                 continue
             results.append(
@@ -807,6 +834,7 @@ class IndexerService:
                     title=row["title"],
                     guid=f"1337x:{row['href']}",
                     download_url=magnet,
+                    info_url=detail_url,
                     info_hash=info_hash,
                     size_bytes=_parse_human_size(row["size"]),
                     seeders=row["seeders"],
@@ -859,7 +887,9 @@ class IndexerService:
                 ns_vals[_local_name(child.tag)] = (child.text or "").strip()
 
             info_hash = ns_vals.get("infohash") or None
-            link = (item.findtext("link") or "").strip()
+            guid_text = (item.findtext("guid") or "").strip()
+            raw_link = (item.findtext("link") or "").strip()
+            link = raw_link
             enclosure = item.find("enclosure")
             if enclosure is not None and enclosure.attrib.get("url"):
                 link = enclosure.attrib["url"]
@@ -867,6 +897,11 @@ class IndexerService:
             if not dl_url:
                 continue
 
+            info_url = _first_http_url(
+                guid_text,
+                raw_link if not raw_link.lower().endswith(".torrent") else None,
+                exclude=dl_url,
+            )
             size_bytes = _parse_human_size(ns_vals.get("size", ""))
             seeders = int(ns_vals["seeders"]) if ns_vals.get("seeders", "").isdigit() else 0
             peers = int(ns_vals["leechers"]) if ns_vals.get("leechers", "").isdigit() else seeders
@@ -876,8 +911,9 @@ class IndexerService:
                     indexer_name=indexer.name,
                     protocol=indexer.protocol,
                     title=title,
-                    guid=(item.findtext("guid") or link or title).strip(),
+                    guid=(guid_text or link or title),
                     download_url=dl_url,
+                    info_url=info_url,
                     info_hash=info_hash,
                     size_bytes=size_bytes,
                     seeders=seeders,
@@ -920,14 +956,21 @@ class IndexerService:
                 dl_url = _build_magnet_uri(info_hash, title)
             if not dl_url:
                 continue
+            item_id = row.get("id")
+            info_url = _first_http_url(
+                row.get("link"),
+                f"https://animetosho.org/view/n{item_id}" if item_id else None,
+                exclude=dl_url,
+            )
             results.append(
                 _build_release_result(
                     indexer_id=indexer.id,
                     indexer_name=indexer.name,
                     protocol=indexer.protocol,
                     title=title,
-                    guid=f"animetosho:{row.get('id') or info_hash or title}",
+                    guid=f"animetosho:{item_id or info_hash or title}",
                     download_url=dl_url,
+                    info_url=info_url,
                     info_hash=info_hash,
                     size_bytes=int(row.get("total_size") or 0),
                     seeders=int(row.get("seeders") or 0),
@@ -975,6 +1018,7 @@ class IndexerService:
                     title=title,
                     guid=f"solid:{row.get('torrent_id') or row.get('_id') or info_hash or title}",
                     download_url=dl_url,
+                    info_url=_first_http_url(row.get("link"), row.get("url"), exclude=dl_url),
                     info_hash=info_hash,
                     size_bytes=int(row.get("size") or 0),
                     seeders=int(swarm.get("seeders") or row.get("seeders") or 0),
@@ -993,7 +1037,9 @@ class IndexerService:
         search_type: str,
         quality_profile: QualityProfile | None,
     ) -> list[ReleaseResult]:
-        params: dict[str, Any] = {"q": query.strip() or "1080p"}
+        clean_q = re.sub(r"[:;|/]+", " ", query).strip()
+        clean_q = re.sub(r"\s{2,}", " ", clean_q)
+        params: dict[str, Any] = {"q": clean_q or "1080p"}
         if search_type == "movie":
             params["category"] = "Movies"
         elif search_type == "tvsearch":
@@ -1010,6 +1056,8 @@ class IndexerService:
         indexer.last_error = None
         results: list[ReleaseResult] = []
         for row in rows[:30]:
+            if search_type in {"movie", "tvsearch"} and row.get("subCategory") in {1, 5}:
+                continue
             title = (row.get("name") or row.get("title") or "").strip()
             if not title:
                 continue
@@ -1019,6 +1067,8 @@ class IndexerService:
             )
             if not dl_url:
                 continue
+            row_id = str(row.get("id") or "").strip()
+            info_url = f"https://bitsearch.to/torrent/{row_id}" if row_id else None
             results.append(
                 _build_release_result(
                     indexer_id=indexer.id,
@@ -1027,6 +1077,7 @@ class IndexerService:
                     title=title,
                     guid=f"bitsearch:{row.get('id') or info_hash or title}",
                     download_url=dl_url,
+                    info_url=info_url,
                     info_hash=info_hash,
                     size_bytes=int(row.get("size") or 0),
                     seeders=int(row.get("seeders") or 0),
@@ -1076,6 +1127,9 @@ class IndexerService:
                 dl_url = _build_magnet_uri(info_hash, title)
             if not dl_url:
                 continue
+            seeders = max(int(row.get("seeders") or 0), int(row.get("liveSeeders") or 0))
+            peers = max(int(row.get("peers") or 0), int(row.get("livePeers") or 0))
+            info_url = _first_http_url(row.get("details"), row.get("link"), exclude=dl_url)
             results.append(
                 _build_release_result(
                     indexer_id=indexer.id,
@@ -1084,10 +1138,11 @@ class IndexerService:
                     title=title,
                     guid=f"knaben:{row.get('id') or info_hash or title}",
                     download_url=dl_url,
+                    info_url=info_url,
                     info_hash=info_hash,
                     size_bytes=int(row.get("bytes") or 0),
-                    seeders=int(row.get("seeders") or 0),
-                    peers=int(row.get("peers") or 0),
+                    seeders=seeders,
+                    peers=peers,
                     publish_date=row.get("date"),
                     quality_profile=quality_profile,
                     min_seeders=indexer.min_seeders,
@@ -1133,6 +1188,7 @@ class IndexerService:
                     title=title,
                     guid=f"torrentscsv:{info_hash}",
                     download_url=dl_url,
+                    info_url=f"https://torrents-csv.com/search?q={quote_plus(title)}",
                     info_hash=info_hash,
                     size_bytes=int(row.get("size_bytes") or 0),
                     seeders=int(row.get("seeders") or 0),
@@ -1174,6 +1230,7 @@ class IndexerService:
             if not ident or not title:
                 continue
             torrent_url = f"https://archive.org/download/{ident}/{ident}_archive.torrent"
+            info_url = f"https://archive.org/details/{ident}"
             raw_size = doc.get("item_size")
             size_bytes = int(raw_size) if str(raw_size or "").isdigit() else 0
             results.append(
@@ -1184,6 +1241,7 @@ class IndexerService:
                     title=title,
                     guid=f"archive:{ident}",
                     download_url=torrent_url,
+                    info_url=info_url,
                     size_bytes=size_bytes,
                     seeders=max(1, min(50, int(doc.get("downloads") or 1))),
                     publish_date=doc.get("publicdate"),

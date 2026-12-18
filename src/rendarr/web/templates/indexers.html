@@ -106,7 +106,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, renderErrorBanner, withBusyButton, confirm, grabReleaseWithGuard, formatBytes, esc, emptyState, refreshNavBadges } = window.Rentarr;
+  const { api, toast, renderErrorBanner, withBusyButton, confirm, grabReleaseWithGuard, formatBytes, esc, releaseTitleHtml, emptyState, refreshNavBadges } = window.Rentarr;
   let allIndexers = [];
   let lastReleases = [];
   let lastSearchType = "search";
@@ -298,7 +298,7 @@
       <tbody>
         ${sorted.map((r, i) => `
           <tr>
-            <td class="mono">${esc(r.title)}</td>
+            <td class="mono">${releaseTitleHtml(r)}</td>
             <td class="muted">${esc(r.indexer_name)}</td>
             <td><span class="badge ${r.accepted ? 'badge-ok' : 'badge-warn'}">${esc(r.quality)}</span></td>
             <td class="tabular">${r.seeders}</td>

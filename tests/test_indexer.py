@@ -475,3 +475,201 @@ async def test_download_sync_retries_next_best_release_when_no_peers(
         assert items[0].status == "failed"
         assert items[1].title == "Inception.2010.720p.Healthy"
         assert items[1].status == "queued"
+
+
+@pytest.mark.asyncio
+async def test_knaben_live_seeders_bitsearch_filtering_and_info_urls(monkeypatch: pytest.MonkeyPatch):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.knaben.org":
+            return httpx.Response(
+                200,
+                json={
+                    "hits": [
+                        {
+                            "id": "k-hdts",
+                            "title": "Avengers.Doomsday.2026.V2.1080p.NEW.SOURCE.HDTS.CLEAN.English.Mic.Audio.x264-BOTHD",
+                            "hash": "F2D7C59ED9EFFB3AD2747D8E2E1EBEC15B464230",
+                            "magnetUrl": "magnet:?xt=urn:btih:F2D7C59ED9EFFB3AD2747D8E2E1EBEC15B464230",
+                            "details": "https://1337x.to/torrent/6780581/Avengers-Doomsday/",
+                            "bytes": 4500000000,
+                            "seeders": 0,
+                            "liveSeeders": 3168,
+                            "peers": 0,
+                            "livePeers": 2548,
+                        }
+                    ]
+                },
+            )
+        if request.url.host == "bitsearch.to":
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "torrents": [
+                            {
+                                "id": "6b1ea77cbb8335be8b8c7c08",
+                                "infohash": "4FC9188B2D47FB60855CB8FEF837D88C76ECDE0E",
+                                "title": "Avengers Doomsday (2026) 1080p AMZN WEB-DL-FLUX",
+                                "size": 1559913040,
+                                "subCategory": 5,
+                                "seeders": 140,
+                                "leechers": 218,
+                            },
+                            {
+                                "id": "6b23d22fbb8335be8b90054d",
+                                "infohash": "F265A7E3B7A077E425583D6B94145D6865746821",
+                                "title": "Avengers Doomsday (2026) 720p HDCAM-OnlyFlix",
+                                "size": 1200000000,
+                                "subCategory": 2,
+                                "seeders": 69,
+                                "leechers": 12,
+                            },
+                        ]
+                    }
+                },
+            )
+        if request.url.host == "apibay.org":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "85379248",
+                        "name": "Avengers.Doomsday.2026.1080p.CAM.EN-OnlyFlix",
+                        "info_hash": "5BC7D61F5B885FAA4EE301FDD65DDD06819061F1",
+                        "seeders": "831",
+                        "leechers": "865",
+                        "size": "5506573320",
+                    }
+                ],
+            )
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+    orig_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda *a, **kw: orig_client(*a, **{**kw, "transport": transport})
+    )
+
+    knaben = Indexer(id=1, name="Knaben", protocol="knaben", base_url="https://api.knaben.org/v1", enabled=True, enable_search=True, min_seeders=1)
+    bitsearch = Indexer(id=2, name="Bitsearch", protocol="bitsearch", base_url="https://bitsearch.to/api/v1", enabled=True, enable_search=True, min_seeders=1)
+    apibay = Indexer(id=3, name="APIBay", protocol="apibay", base_url="https://apibay.org", enabled=True, enable_search=True, min_seeders=1)
+
+    releases = await IndexerService().search_all([knaben, bitsearch, apibay], query="Avengers: Doomsday 2026", search_type="movie")
+    assert len(releases) == 3
+    by_idx = {r.indexer_name: r for r in releases}
+    assert by_idx["Knaben"].seeders == 3168
+    assert by_idx["Knaben"].info_url == "https://1337x.to/torrent/6780581/Avengers-Doomsday/"
+    assert by_idx["Bitsearch"].title == "Avengers Doomsday (2026) 720p HDCAM-OnlyFlix"
+    assert by_idx["Bitsearch"].info_url == "https://bitsearch.to/torrent/6b23d22fbb8335be8b90054d"
+    assert by_idx["APIBay"].info_url == "https://thepiratebay.org/description.php?id=85379248"
+
+
+@pytest.mark.asyncio
+async def test_auto_search_skips_malware_trailers_and_wrong_movie_for_doomsday(
+    app_client, monkeypatch: pytest.MonkeyPatch
+):
+    from sqlalchemy import select
+
+    from rendarr.models import DownloadClient, DownloadQueueItem, Movie
+    from rendarr.schemas import ReleaseResult
+    from rendarr.services import requests_service
+
+    app, _, _ = app_client
+    releases = [
+        ReleaseResult(
+            indexer_id=1,
+            indexer_name="Knaben",
+            protocol="knaben",
+            title="Avengers Doomsday (2026) 1080p AMZN WEB-DL DDP5 1 H 264-FLUX",
+            guid="k-flux",
+            download_url="magnet:?xt=urn:btih:4FC9188B2D47FB60855CB8FEF837D88C76ECDE0E",
+            info_hash="4FC9188B2D47FB60855CB8FEF837D88C76ECDE0E",
+            size_bytes=1559913040,
+            seeders=140,
+            peers=218,
+            quality="WEBDL-1080p",
+            resolution="1080p",
+            source="WEBDL",
+            score=500,
+            accepted=True,
+        ),
+        ReleaseResult(
+            indexer_id=1,
+            indexer_name="Knaben",
+            protocol="knaben",
+            title="Avengers.Endgame.(2019).[1080p].{Hindi+Eng}.~{DOOMSDAY}~",
+            guid="k-endgame",
+            download_url="magnet:?xt=urn:btih:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            info_hash="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            size_bytes=1400 * 1024 * 1024,
+            seeders=50,
+            peers=10,
+            quality="1080p",
+            resolution="1080p",
+            score=490,
+            accepted=True,
+        ),
+        ReleaseResult(
+            indexer_id=1,
+            indexer_name="Bitsearch",
+            protocol="bitsearch",
+            title="Avengers Doomsday Official Trailer 1080p.mp4",
+            guid="b-trailer",
+            download_url="magnet:?xt=urn:btih:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+            info_hash="BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+            size_bytes=300 * 1024 * 1024,
+            seeders=90,
+            peers=20,
+            quality="1080p",
+            resolution="1080p",
+            score=450,
+            accepted=True,
+        ),
+        ReleaseResult(
+            indexer_id=1,
+            indexer_name="Knaben",
+            protocol="knaben",
+            title="Avengers.Doomsday.2026.V2.1080p.NEW.SOURCE.HDTS.CLEAN.English.Mic.Audio.x264-BOTHD",
+            guid="k-bothd",
+            download_url="magnet:?xt=urn:btih:F2D7C59ED9EFFB3AD2747D8E2E1EBEC15B464230",
+            info_hash="F2D7C59ED9EFFB3AD2747D8E2E1EBEC15B464230",
+            size_bytes=4500 * 1024 * 1024,
+            seeders=3168,
+            peers=2548,
+            quality="HDTS-1080p",
+            resolution="1080p",
+            source="HDTS",
+            score=405,
+            accepted=False,
+            rejection_reasons=["Size 4500 MB exceeds maximum 2000 MB"],
+        ),
+    ]
+
+    async def fake_search_all(self, *args, **kwargs):
+        return releases
+
+    async def fake_payload_safe(info_hash: str | None) -> bool:
+        return (info_hash or "").upper() != "4FC9188B2D47FB60855CB8FEF837D88C76ECDE0E"
+
+    class FakeClient:
+        async def add_torrent(self, url: str, category: str = "") -> str:
+            return "F2D7C59ED9EFFB3AD2747D8E2E1EBEC15B464230"
+
+    monkeypatch.setattr(IndexerService, "search_all", fake_search_all)
+    monkeypatch.setattr(requests_service, "_is_torrent_payload_safe", fake_payload_safe)
+    monkeypatch.setattr(requests_service, "get_download_client", lambda cfg: FakeClient())
+
+    async with app.state.db.session_factory() as session:
+        session.add(Indexer(name="Knaben", protocol="knaben", base_url="https://api.knaben.org/v1", enabled=True))
+        session.add(DownloadClient(name="Fake", client_type="builtin", enabled=True))
+        movie = Movie(title="Avengers: Doomsday", year=2026)
+        session.add(movie)
+        await session.commit()
+        await session.refresh(movie)
+
+        ok = await requests_service.auto_search_and_grab_movie(session, movie)
+        assert ok is True
+
+        items = list((await session.execute(select(DownloadQueueItem))).scalars().all())
+        assert len(items) == 1
+        assert "BOTHD" in items[0].title

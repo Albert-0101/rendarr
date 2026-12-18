@@ -19,6 +19,8 @@ from urllib.parse import parse_qs, quote_from_bytes, unquote_plus, urlparse
 
 import httpx
 
+from rendarr.services.release_parser import is_suspicious_release_title
+
 BLOCK_SIZE = 16_384
 MAX_PIPELINED_BLOCKS = 8
 MAX_PEER_CONNECTIONS = 24
@@ -734,6 +736,12 @@ class _TorrentDownloadJob:
             self.metadata_pieces.clear()
             return False
         self.meta = parse_info_dict(info_hash, raw)
+        if any(is_suspicious_release_title(str(f.rel_path)) for f in self.meta.files):
+            self.meta = None
+            self.status = "failed"
+            self.error_message = "Rejected torrent containing executable or disguised files"
+            self._emit(force=True)
+            return False
         self.save_path = str(self._compute_save_path())
         self._save_resume_info(raw)
         self._restore_from_disk(info_hash)

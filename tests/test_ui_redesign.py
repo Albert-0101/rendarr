@@ -26,6 +26,7 @@ async def test_redesigned_ui_shell_and_pages(app_client):
 
     movies = await client.get("/movies")
     assert movies.status_code == 200
+    assert "releaseTitleHtml" in movies.text
 
     lib = await client.get("/library")
     assert lib.status_code == 200

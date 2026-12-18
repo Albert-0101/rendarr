@@ -94,3 +94,27 @@ def test_parse_episode_with_hyphen_separator():
     assert parsed.clean_title == "Severance"
     assert parsed.season == 1
     assert parsed.episodes == [1]
+
+
+def test_rejects_executable_and_ranks_hdts_above_cam():
+    exe_rel = parse_release_title("Avengers Doomsday (2026) 1080p AMZN WEB-DL-FLUX.exe")
+    ok_exe, _, reasons_exe = score_release(exe_rel, allowed_qualities=["1080p"], seeders=50)
+    assert ok_exe is False
+    assert any("executable" in r.lower() for r in reasons_exe)
+
+    bidi_rel = parse_release_title("Avengers Doomsday 2160p Refl\u202evkm.exe")
+    ok_bidi, _, _ = score_release(bidi_rel, allowed_qualities=["2160p"], seeders=10)
+    assert ok_bidi is False
+
+    hdts = parse_release_title("Avengers.Doomsday.2026.1080p.HDTS.x264-BOTHD")
+    cam = parse_release_title("Avengers.Doomsday.2026.1080p.CAM.EN-OnlyFlix")
+    assert hdts.source == "HDTS"
+    assert cam.source == "CAM"
+    ok_h, score_h, _ = score_release(hdts, allowed_qualities=["1080p"], seeders=100)
+    ok_c, score_c, _ = score_release(cam, allowed_qualities=["1080p"], seeders=100)
+    assert ok_h and ok_c
+    assert score_h > score_c
+
+    cam_movie = parse_release_title("Cam.2018.1080p.WEBRip.x264-GRP")
+    assert cam_movie.clean_title == "Cam"
+    assert cam_movie.source == "WEBRip"
