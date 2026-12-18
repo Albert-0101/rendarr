@@ -229,7 +229,7 @@ namespace RendarrInstaller
                 }
             }
             catch { }
-            return "0.2.22";
+            return "0.2.23";
         }
 
         private static void WriteUninstallMetadata(string installDir)

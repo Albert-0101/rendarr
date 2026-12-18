@@ -132,7 +132,7 @@ namespace RendarrDesktop
         private static Icon _trayIcon;
         private static Icon _smallIcon;
         private static Icon _largeIcon;
-        private static string _appVersion = "0.2.22";
+        private static string _appVersion = "0.2.23";
 
         [STAThread]
         private static void Main(string[] args)
@@ -262,7 +262,7 @@ namespace RendarrDesktop
                 }
             }
             catch { }
-            return "0.2.22";
+            return "0.2.23";
         }
 
         private static string ResolvePythonExecutable(string baseDir)

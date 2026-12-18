@@ -51,8 +51,13 @@ async def test_redesigned_ui_shell_and_pages(app_client):
         "jf-hero-backdrop",
         "file_size_bytes",
         "subtitles_found",
+        'class="releases-table"',
+        'class="mono release-title-cell"',
+        'class="release-actions-cell"',
     ]:
         assert marker in lib.text
+    assert "inline-actions-more" not in lib.text
+    assert 'id="topbar-settings-btn"' not in lib.text
 
     disc = await client.get("/discover")
     assert disc.status_code == 200
@@ -419,6 +424,8 @@ async def test_ui_hardening_semantics_and_edge_cases(app_client):
     assert "@view-transition" in css_resp.text
     assert "uiModalReveal" in css_resp.text
     assert "uiFadeIn" in css_resp.text
+    assert ".releases-table .release-title-cell" in css_resp.text
+    assert ".releases-table td.release-actions-cell" in css_resp.text
 
     js_resp = await client.get("/static/js/app.js")
     assert js_resp.status_code == 200

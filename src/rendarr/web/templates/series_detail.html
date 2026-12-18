@@ -320,15 +320,15 @@
                 <option value="size" ${sortBy === "size" ? "selected" : ""}>Sort: Largest Size</option>
               </select>
             </div>
-            <div class="table-wrap"><table><thead><tr><th>Release</th><th>Indexer</th><th>Quality</th><th>Seeds</th><th>Size</th><th></th></tr></thead><tbody>${
+            <div class="table-wrap"><table class="releases-table"><thead><tr><th>Release</th><th>Indexer</th><th>Quality</th><th>Seeds</th><th>Size</th><th></th></tr></thead><tbody>${
               sorted.map((r, idx) => `
                 <tr>
-                  <td class="mono">${releaseTitleHtml(r)}</td>
-                  <td class="muted">${esc(r.indexer_name)}</td>
+                  <td class="mono release-title-cell">${releaseTitleHtml(r)}</td>
+                  <td class="muted" data-label="Indexer">${esc(r.indexer_name)}</td>
                   <td><span class="badge ${r.accepted ? 'badge-ok' : 'badge-warn'}">${esc(r.quality)}</span></td>
-                  <td class="tabular">${r.seeders}</td>
-                  <td class="tabular muted">${formatBytes(r.size_bytes)}</td>
-                  <td><button type="button" class="btn btn-primary btn-sm" data-ep-grab-idx="${idx}">Grab</button></td>
+                  <td class="tabular" data-label="Seeds">${r.seeders}</td>
+                  <td class="tabular muted" data-label="Size">${formatBytes(r.size_bytes)}</td>
+                  <td class="release-actions-cell"><button type="button" class="btn btn-primary btn-sm" data-ep-grab-idx="${idx}">Grab</button></td>
                 </tr>
               `).join("")
             }</tbody></table></div>`;

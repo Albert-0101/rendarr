@@ -114,7 +114,7 @@ async def test_settings_page_renders_tabs_and_new_controls(app_client):
     resp = await client.get("/settings")
     assert resp.status_code == 200
     html = resp.text
-    assert 'id="topbar-settings-btn"' in html
+    assert 'id="topbar-settings-btn"' not in html
     assert '<span>Settings</span>' in html
     assert 'id="settings-dialog"' in html
     assert 'st-advanced-mode' not in html
