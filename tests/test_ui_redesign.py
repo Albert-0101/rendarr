@@ -60,6 +60,8 @@ async def test_redesigned_ui_shell_and_pages(app_client):
     disc = await client.get("/discover")
     assert disc.status_code == 200
     assert 'id="discover-sentinel"' in disc.text
+    assert "skeleton-card" in disc.text
+    assert "renderSkeletonCards" in disc.text
 
     settings_page = await client.get("/settings")
     assert settings_page.status_code == 200

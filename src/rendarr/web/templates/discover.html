@@ -20,7 +20,17 @@
 </div>
 
 <div class="media-grid" id="discover-grid">
-  <div class="panel panel-pad" style="grid-column:1/-1"><div class="skeleton-row"></div></div>
+  {% for i in range(12) %}
+  <article class="media-tile skeleton-card" data-discover-skeleton aria-hidden="true">
+    <div class="poster-box skeleton-shimmer" style="animation-delay:{{ (i % 6) * 85 }}ms">
+      <span class="poster-badge-skel"></span>
+    </div>
+    <div class="tile-body">
+      <div class="skeleton-row" style="width:{{ 66 + (i % 3) * 10 }}%;height:14px"></div>
+      <div class="skeleton-row" style="width:46%;height:11px;margin-top:4px"></div>
+    </div>
+  </article>
+  {% endfor %}
 </div>
 <div id="discover-sentinel" class="dim" style="padding:20px 0;text-align:center;font-size:13px"></div>
 
@@ -135,6 +145,20 @@
       badge: `<span class="badge badge-neutral jf-badge-tl">${item.media_type === "movie" ? "Movie" : "TV Series"}</span>`,
       actions: null,
     };
+  }
+
+  function renderSkeletonCards(count = 12) {
+    return Array.from({ length: count }, (_, i) => `
+      <article class="media-tile skeleton-card" data-discover-skeleton aria-hidden="true">
+        <div class="poster-box skeleton-shimmer" style="animation-delay:${(i % 6) * 85}ms">
+          <span class="poster-badge-skel"></span>
+        </div>
+        <div class="tile-body">
+          <div class="skeleton-row" style="width:${66 + (i % 3) * 10}%;height:14px"></div>
+          <div class="skeleton-row" style="width:46%;height:11px;margin-top:4px"></div>
+        </div>
+      </article>
+    `).join("");
   }
 
   function renderGrid(items, sourceLabel, tmdbConfigured) {
@@ -416,7 +440,7 @@
     if (keepGridOnSearch && currentItems.length) {
       srcEl.textContent = "Searching...";
     } else {
-      grid.innerHTML = `<div class="panel panel-pad" style="grid-column:1/-1"><div class="skeleton-row"></div></div>`;
+      grid.innerHTML = renderSkeletonCards(12);
     }
 
     if (updateUrl) {
@@ -461,6 +485,8 @@
     const seq = requestSeq;
     isLoadingMore = true;
     updateSentinel();
+    const grid = document.getElementById("discover-grid");
+    grid.insertAdjacentHTML("beforeend", renderSkeletonCards(6));
     const nextPage = currentPage + 1;
     const q = document.getElementById("discover-q").value.trim();
     const type = currentType;
@@ -483,15 +509,16 @@
       });
       currentPage = nextPage;
       hasMore = Boolean(data.has_more && raw.length > 0 && nextPage < 50);
+      grid.querySelectorAll("[data-discover-skeleton]").forEach(el => el.remove());
       if (fresh.length) {
         const startIdx = currentItems.length;
         currentItems.push(...fresh);
-        const grid = document.getElementById("discover-grid");
         grid.insertAdjacentHTML("beforeend", fresh.map((it, i) => renderCardHtml(it, startIdx + i)).join(""));
       }
     } catch {
       hasMore = false;
     } finally {
+      grid.querySelectorAll("[data-discover-skeleton]").forEach(el => el.remove());
       isLoadingMore = false;
       updateSentinel();
       if (hasMore && isSentinelNearViewport()) {

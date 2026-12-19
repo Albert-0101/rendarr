@@ -2054,6 +2054,37 @@ td.btn-row > :last-child {
   animation: shimmer 1.2s infinite;
 }
 
+.media-tile.skeleton-card {
+  pointer-events: none;
+}
+
+.media-tile.skeleton-card:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--border);
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    110deg,
+    var(--bg-elevated) 25%,
+    var(--bg-hover) 45%,
+    var(--bg-elevated) 65%
+  );
+  background-size: 220% 100%;
+  animation: shimmer 1.35s ease-in-out infinite;
+}
+
+.skeleton-card .poster-badge-skel {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 52px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
 @keyframes shimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
