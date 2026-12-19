@@ -345,32 +345,68 @@ window.Rendarr = (() => {
     const grabbedKeys = new Set();
     const releaseKey = (r) => `${r.guid || ""}|${r.download_url || ""}|${r.title || ""}`;
 
-    const uniqueExts = Array.from(
-      new Set(releases.map((r) => extractReleaseExtension(r.title)).filter(Boolean))
-    ).sort();
-    const hasNoExt = releases.some((r) => !extractReleaseExtension(r.title));
+    const extCounts = new Map();
+    const qualCounts = new Map();
+    const idxCounts = new Map();
+    for (const r of releases) {
+      const extKey = extractReleaseExtension(r.title) || "__none__";
+      extCounts.set(extKey, (extCounts.get(extKey) || 0) + 1);
+      const qKey = String(r.resolution || r.quality || "Unknown");
+      qualCounts.set(qKey, (qualCounts.get(qKey) || 0) + 1);
+      const ixName = String(r.indexer_name || "").trim();
+      if (ixName) idxCounts.set(ixName, (idxCounts.get(ixName) || 0) + 1);
+    }
 
-    const uniqueQualities = Array.from(
-      new Set(releases.map((r) => String(r.resolution || r.quality || "Unknown")))
-    ).sort((a, b) => (REL_QUALITY_ORDER[b.toLowerCase()] ?? 0) - (REL_QUALITY_ORDER[a.toLowerCase()] ?? 0));
+    const extEntries = Array.from(extCounts.entries()).sort((a, b) => {
+      if (a[0] === "__none__") return 1;
+      if (b[0] === "__none__") return -1;
+      return a[0].localeCompare(b[0]);
+    });
+    const qualEntries = Array.from(qualCounts.entries()).sort(
+      (a, b) => (REL_QUALITY_ORDER[b[0].toLowerCase()] ?? 0) - (REL_QUALITY_ORDER[a[0].toLowerCase()] ?? 0)
+    );
 
-    const uniqueIndexers = Array.from(
-      new Set(releases.map((r) => String(r.indexer_name || "")).filter(Boolean))
-    ).sort((a, b) => a.localeCompare(b));
+    const buildIndexerList = (configured) => {
+      const names = new Set(idxCounts.keys());
+      if (Array.isArray(configured)) {
+        for (const ix of configured) {
+          const name = String(ix?.name || "").trim();
+          if (name) names.add(name);
+        }
+      }
+      return Array.from(names).sort((a, b) => a.localeCompare(b));
+    };
+
+    const seedPresets = [1, 5, 10, 25, 50, 100];
+    const sizePresets = [
+      { id: "lt500m", label: "< 500 MB" },
+      { id: "500m_2g", label: "500 MB – 2 GB" },
+      { id: "2g_5g", label: "2 – 5 GB" },
+      { id: "5g_15g", label: "5 – 15 GB" },
+      { id: "gt15g", label: "15+ GB" },
+    ];
 
     const state = {
       query: "",
-      ext: "",
-      quality: "",
-      indexer: "",
-      minSeeders: 0,
-      sizeRange: "",
+      exts: new Set(),
+      qualities: new Set(),
+      acceptedOnly: false,
+      indexers: new Set(),
+      seedPreset: null,
+      seedCustomEnabled: false,
+      seedCustomVal: "",
+      sizeRanges: new Set(),
+      sizeCustomEnabled: false,
+      sizeCustomMin: "",
+      sizeCustomMax: "",
+      sizeCustomUnit: "GB",
       hideExe: true,
       sortCol: "score",
       sortDir: "desc",
+      filtersOpen: true,
     };
 
-    const sizeMatches = (bytes, range) => {
+    const sizeMatchesPreset = (bytes, range) => {
       const b = Number(bytes || 0);
       const mb = b / (1024 * 1024);
       const gb = b / (1024 * 1024 * 1024);
@@ -379,6 +415,19 @@ window.Rendarr = (() => {
       if (range === "2g_5g") return gb >= 2 && gb < 5;
       if (range === "5g_15g") return gb >= 5 && gb < 15;
       if (range === "gt15g") return gb >= 15;
+      return true;
+    };
+
+    const sizeMatchesCustom = (bytes) => {
+      const mult = state.sizeCustomUnit === "MB" ? 1024 * 1024 : 1024 * 1024 * 1024;
+      const minNum = state.sizeCustomMin !== "" ? Number(state.sizeCustomMin) : NaN;
+      const maxNum = state.sizeCustomMax !== "" ? Number(state.sizeCustomMax) : NaN;
+      const hasMin = Number.isFinite(minNum) && minNum >= 0;
+      const hasMax = Number.isFinite(maxNum) && maxNum >= 0;
+      if (!hasMin && !hasMax) return true;
+      const b = Number(bytes || 0);
+      if (hasMin && b < minNum * mult) return false;
+      if (hasMax && b > maxNum * mult) return false;
       return true;
     };
 
@@ -391,78 +440,202 @@ window.Rendarr = (() => {
           <div class="rel-count-meta">
             <span data-rel-count></span>
             <button type="button" class="rel-exe-pill" data-rel-show-exe hidden title="Executable files are hidden automatically. Click to show them."></button>
+            <button type="button" class="btn btn-secondary btn-sm" data-rel-toggle-sidebar aria-expanded="true">Filters</button>
           </div>
         </div>
-        <div class="rel-filter-row" aria-label="Release filters">
-          <select class="select rel-filter-select" data-rel-ext aria-label="Filter by file extension">
-            <option value="">All Extensions</option>
-            ${hasNoExt ? '<option value="__none__">No Extension (Folder)</option>' : ""}
-            ${uniqueExts.map((ext) => `<option value="${esc(ext)}">${esc(ext)}</option>`).join("")}
-          </select>
-          <select class="select rel-filter-select" data-rel-quality aria-label="Filter by quality">
-            <option value="">All Qualities</option>
-            <option value="__accepted__">Accepted Only</option>
-            ${uniqueQualities.map((q) => `<option value="${esc(q)}">${esc(q)}</option>`).join("")}
-          </select>
-          <select class="select rel-filter-select" data-rel-indexer aria-label="Filter by indexer">
-            <option value="">All Indexers</option>
-            ${uniqueIndexers.map((ix) => `<option value="${esc(ix)}">${esc(ix)}</option>`).join("")}
-          </select>
-          <select class="select rel-filter-select" data-rel-seeders aria-label="Filter by minimum seeders">
-            <option value="0">Any Seeds</option>
-            <option value="1">1+ Seeds</option>
-            <option value="5">5+ Seeds</option>
-            <option value="10">10+ Seeds</option>
-            <option value="25">25+ Seeds</option>
-            <option value="50">50+ Seeds</option>
-            <option value="100">100+ Seeds</option>
-          </select>
-          <select class="select rel-filter-select" data-rel-size aria-label="Filter by file size">
-            <option value="">Any Size</option>
-            <option value="lt500m">&lt; 500 MB</option>
-            <option value="500m_2g">500 MB – 2 GB</option>
-            <option value="2g_5g">2 – 5 GB</option>
-            <option value="5g_15g">5 – 15 GB</option>
-            <option value="gt15g">15+ GB</option>
-          </select>
-          <label class="rel-exe-toggle" title="Automatically hide .exe and executable releases unless unchecked">
-            <input type="checkbox" data-rel-hide-exe checked>
-            <span>Hide .exe</span>
-          </label>
-          <button type="button" class="btn btn-ghost btn-sm rel-filter-reset" data-rel-reset hidden>Reset</button>
-        </div>
-        <div class="table-wrap">
-          <table class="releases-table">
-            <thead>
-              <tr>
-                <th class="rel-sortable" data-col="title" aria-sort="none"><button type="button" class="rel-sort-btn" data-rel-sort="title">Release <span class="rel-sort-ind" aria-hidden="true"></span></button></th>
-                <th class="rel-sortable" data-col="indexer" aria-sort="none"><button type="button" class="rel-sort-btn" data-rel-sort="indexer">Indexer <span class="rel-sort-ind" aria-hidden="true"></span></button></th>
-                <th class="rel-sortable" data-col="quality" aria-sort="none"><button type="button" class="rel-sort-btn" data-rel-sort="quality">Quality <span class="rel-sort-ind" aria-hidden="true"></span></button></th>
-                <th class="rel-sortable" data-col="seeders" aria-sort="none"><button type="button" class="rel-sort-btn" data-rel-sort="seeders">Seeds <span class="rel-sort-ind" aria-hidden="true"></span></button></th>
-                <th class="rel-sortable" data-col="size" aria-sort="none"><button type="button" class="rel-sort-btn" data-rel-sort="size">Size <span class="rel-sort-ind" aria-hidden="true"></span></button></th>
-                <th class="rel-sortable" data-col="score" aria-sort="descending"><button type="button" class="rel-sort-btn active" data-rel-sort="score">Score <span class="rel-sort-ind" aria-hidden="true">▼</span></button></th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody data-rel-tbody></tbody>
-          </table>
+        <div class="rel-body-layout" data-rel-layout>
+          <aside class="rel-filters-sidebar" aria-label="Release filters">
+            <div class="rel-sidebar-head">
+              <span>Filters</span>
+              <button type="button" class="btn btn-ghost btn-sm" data-rel-reset hidden>Reset</button>
+            </div>
+
+            <details class="rel-filter-group" open>
+              <summary>File Extension</summary>
+              <div class="rel-check-list">
+                <label class="rel-check-item" title="Automatically hide .exe and executable releases unless unchecked">
+                  <input type="checkbox" data-rel-hide-exe checked>
+                  <span class="rel-check-label">Hide .exe files</span>
+                </label>
+                ${extEntries
+                  .map(
+                    ([ext, cnt]) => `
+                  <label class="rel-check-item">
+                    <input type="checkbox" data-rel-ext="${esc(ext)}">
+                    <span class="rel-check-label">${ext === "__none__" ? "Folder / No Ext" : esc(ext)}</span>
+                    <span class="rel-check-count">${cnt}</span>
+                  </label>`
+                  )
+                  .join("")}
+              </div>
+            </details>
+
+            <details class="rel-filter-group" open>
+              <summary>Indexers</summary>
+              <div class="rel-check-list" data-rel-indexer-list></div>
+            </details>
+
+            <details class="rel-filter-group" open>
+              <summary>Quality</summary>
+              <div class="rel-check-list">
+                <label class="rel-check-item">
+                  <input type="checkbox" data-rel-accepted-only>
+                  <span class="rel-check-label">Accepted Only</span>
+                </label>
+                ${qualEntries
+                  .map(
+                    ([q, cnt]) => `
+                  <label class="rel-check-item">
+                    <input type="checkbox" data-rel-quality="${esc(q)}">
+                    <span class="rel-check-label">${esc(q)}</span>
+                    <span class="rel-check-count">${cnt}</span>
+                  </label>`
+                  )
+                  .join("")}
+              </div>
+            </details>
+
+            <details class="rel-filter-group" open>
+              <summary>Min Seeds</summary>
+              <div class="rel-check-list">
+                ${seedPresets
+                  .map(
+                    (n) => `
+                  <label class="rel-check-item">
+                    <input type="checkbox" data-rel-seed-preset="${n}">
+                    <span class="rel-check-label">${n}+ seeds</span>
+                  </label>`
+                  )
+                  .join("")}
+                <label class="rel-check-item">
+                  <input type="checkbox" data-rel-seed-custom>
+                  <span class="rel-check-label">Custom</span>
+                </label>
+                <div class="rel-custom-box">
+                  <input type="number" min="0" step="1" class="input rel-custom-num" data-rel-seed-custom-val aria-label="Custom minimum seeders" placeholder="Any #">
+                </div>
+              </div>
+            </details>
+
+            <details class="rel-filter-group" open>
+              <summary>Size</summary>
+              <div class="rel-check-list">
+                ${sizePresets
+                  .map(
+                    (sp) => `
+                  <label class="rel-check-item">
+                    <input type="checkbox" data-rel-size-preset="${sp.id}">
+                    <span class="rel-check-label">${sp.label}</span>
+                  </label>`
+                  )
+                  .join("")}
+                <label class="rel-check-item">
+                  <input type="checkbox" data-rel-size-custom>
+                  <span class="rel-check-label">Custom</span>
+                </label>
+                <div class="rel-size-custom-grid">
+                  <input type="number" min="0" step="any" class="input rel-custom-num" data-rel-size-min aria-label="Custom minimum size" placeholder="Min">
+                  <input type="number" min="0" step="any" class="input rel-custom-num" data-rel-size-max aria-label="Custom maximum size" placeholder="Max">
+                  <button type="button" class="btn btn-secondary rel-unit-btn" data-rel-size-unit title="Toggle MB / GB">GB</button>
+                </div>
+              </div>
+            </details>
+          </aside>
+
+          <div class="rel-table-pane">
+            <div class="table-wrap">
+              <table class="releases-table">
+                <thead>
+                  <tr>
+                    <th class="rel-sortable" data-col="title" aria-sort="none"><button type="button" class="rel-sort-btn" data-rel-sort="title">Release <span class="rel-sort-ind" aria-hidden="true"></span></button></th>
+                    <th class="rel-sortable" data-col="indexer" aria-sort="none"><button type="button" class="rel-sort-btn" data-rel-sort="indexer">Indexer <span class="rel-sort-ind" aria-hidden="true"></span></button></th>
+                    <th class="rel-sortable" data-col="quality" aria-sort="none"><button type="button" class="rel-sort-btn" data-rel-sort="quality">Quality <span class="rel-sort-ind" aria-hidden="true"></span></button></th>
+                    <th class="rel-sortable" data-col="seeders" aria-sort="none"><button type="button" class="rel-sort-btn" data-rel-sort="seeders">Seeds <span class="rel-sort-ind" aria-hidden="true"></span></button></th>
+                    <th class="rel-sortable" data-col="size" aria-sort="none"><button type="button" class="rel-sort-btn" data-rel-sort="size">Size <span class="rel-sort-ind" aria-hidden="true"></span></button></th>
+                    <th class="rel-sortable" data-col="score" aria-sort="descending"><button type="button" class="rel-sort-btn active" data-rel-sort="score">Score <span class="rel-sort-ind" aria-hidden="true">▼</span></button></th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody data-rel-tbody></tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>`;
 
+    const layoutEl = container.querySelector("[data-rel-layout]");
+    const toggleSidebarBtn = container.querySelector("[data-rel-toggle-sidebar]");
     const searchEl = container.querySelector("[data-rel-search]");
-    const extEl = container.querySelector("[data-rel-ext]");
-    const qualityEl = container.querySelector("[data-rel-quality]");
-    const indexerEl = container.querySelector("[data-rel-indexer]");
-    const seedersEl = container.querySelector("[data-rel-seeders]");
-    const sizeEl = container.querySelector("[data-rel-size]");
     const hideExeEl = container.querySelector("[data-rel-hide-exe]");
     const showExePillEl = container.querySelector("[data-rel-show-exe]");
     const resetEl = container.querySelector("[data-rel-reset]");
     const countEl = container.querySelector("[data-rel-count]");
     const tbody = container.querySelector("[data-rel-tbody]");
+    const indexerListEl = container.querySelector("[data-rel-indexer-list]");
+    const acceptedOnlyEl = container.querySelector("[data-rel-accepted-only]");
+    const seedCustomChkEl = container.querySelector("[data-rel-seed-custom]");
+    const seedCustomValEl = container.querySelector("[data-rel-seed-custom-val]");
+    const sizeCustomChkEl = container.querySelector("[data-rel-size-custom]");
+    const sizeMinEl = container.querySelector("[data-rel-size-min]");
+    const sizeMaxEl = container.querySelector("[data-rel-size-max]");
+    const sizeUnitBtn = container.querySelector("[data-rel-size-unit]");
+
+    const renderIndexerCheckboxes = (configured) => {
+      if (!indexerListEl) return;
+      const names = buildIndexerList(configured);
+      if (!names.length) {
+        indexerListEl.innerHTML = '<span class="dim" style="font-size:11.5px">No indexers configured</span>';
+        return;
+      }
+      indexerListEl.innerHTML = names
+        .map((name) => {
+          const cnt = idxCounts.get(name) || 0;
+          const checked = state.indexers.has(name) ? "checked" : "";
+          return `
+            <label class="rel-check-item">
+              <input type="checkbox" data-rel-indexer="${esc(name)}" ${checked}>
+              <span class="rel-check-label" title="${esc(name)}">${esc(name)}</span>
+              <span class="rel-check-count">${cnt}</span>
+            </label>`;
+        })
+        .join("");
+
+      indexerListEl.querySelectorAll("[data-rel-indexer]").forEach((cb) => {
+        cb.addEventListener("change", () => {
+          const val = cb.dataset.relIndexer;
+          if (cb.checked) state.indexers.add(val);
+          else state.indexers.delete(val);
+          updateTable();
+        });
+      });
+    };
+
+    const getMinSeeders = () => {
+      if (state.seedCustomEnabled) {
+        const n = Number(state.seedCustomVal);
+        return Number.isFinite(n) && n >= 0 && state.seedCustomVal !== "" ? n : 0;
+      }
+      return state.seedPreset || 0;
+    };
+
+    const activeFilterCount = () => {
+      let c = 0;
+      if (state.query.trim()) c++;
+      if (!state.hideExe) c++;
+      c += state.exts.size;
+      c += state.qualities.size;
+      if (state.acceptedOnly) c++;
+      c += state.indexers.size;
+      if (state.seedPreset !== null || state.seedCustomEnabled) c++;
+      c += state.sizeRanges.size;
+      if (state.sizeCustomEnabled) c++;
+      return c;
+    };
 
     const updateTable = () => {
       const qLower = state.query.trim().toLowerCase();
+      const minSeeds = getMinSeeders();
+      const hasSizeFilter = state.sizeRanges.size > 0 || state.sizeCustomEnabled;
       let hiddenExeCount = 0;
 
       const filtered = releases.filter((r) => {
@@ -471,20 +644,28 @@ window.Rendarr = (() => {
           hiddenExeCount++;
           return false;
         }
-        const ext = extractReleaseExtension(r.title);
-        if (state.ext === "__none__" && ext !== "") return false;
-        if (state.ext && state.ext !== "__none__" && ext !== state.ext) return false;
-        if (state.quality === "__accepted__" && !r.accepted) return false;
-        if (
-          state.quality &&
-          state.quality !== "__accepted__" &&
-          String(r.resolution || r.quality || "Unknown") !== state.quality
-        ) {
-          return false;
+        const ext = extractReleaseExtension(r.title) || "__none__";
+        if (state.exts.size > 0 && !state.exts.has(ext)) return false;
+        if (state.acceptedOnly && !r.accepted) return false;
+        const qual = String(r.resolution || r.quality || "Unknown");
+        if (state.qualities.size > 0 && !state.qualities.has(qual)) return false;
+        if (state.indexers.size > 0 && !state.indexers.has(String(r.indexer_name || ""))) return false;
+        if (minSeeds > 0 && Number(r.seeders || 0) < minSeeds) return false;
+
+        if (hasSizeFilter) {
+          let matchesAnySize = false;
+          for (const preset of state.sizeRanges) {
+            if (sizeMatchesPreset(r.size_bytes, preset)) {
+              matchesAnySize = true;
+              break;
+            }
+          }
+          if (!matchesAnySize && state.sizeCustomEnabled && sizeMatchesCustom(r.size_bytes)) {
+            matchesAnySize = true;
+          }
+          if (!matchesAnySize) return false;
         }
-        if (state.indexer && String(r.indexer_name || "") !== state.indexer) return false;
-        if (state.minSeeders > 0 && Number(r.seeders || 0) < state.minSeeders) return false;
-        if (state.sizeRange && !sizeMatches(r.size_bytes, state.sizeRange)) return false;
+
         if (qLower) {
           const haystack = [
             r.title,
@@ -494,7 +675,7 @@ window.Rendarr = (() => {
             r.source,
             r.codec,
             r.release_group,
-            ext,
+            ext === "__none__" ? "" : ext,
           ]
             .filter(Boolean)
             .join(" ")
@@ -544,16 +725,9 @@ window.Rendarr = (() => {
         showExePillEl.hidden = true;
       }
 
-      const hasActiveFilters = Boolean(
-        state.query ||
-          state.ext ||
-          state.quality ||
-          state.indexer ||
-          state.minSeeders > 0 ||
-          state.sizeRange ||
-          !state.hideExe
-      );
-      resetEl.hidden = !hasActiveFilters;
+      const fCount = activeFilterCount();
+      resetEl.hidden = fCount === 0;
+      toggleSidebarBtn.textContent = fCount > 0 ? `Filters (${fCount})` : "Filters";
 
       container.querySelectorAll("th.rel-sortable").forEach((th) => {
         const col = th.dataset.col;
@@ -606,58 +780,169 @@ window.Rendarr = (() => {
       });
     };
 
+    renderIndexerCheckboxes(options.allIndexers);
+    if (!Array.isArray(options.allIndexers)) {
+      api("/api/indexers")
+        .then((list) => {
+          if (container.isConnected) renderIndexerCheckboxes(list);
+        })
+        .catch(() => {});
+    }
+
+    toggleSidebarBtn.addEventListener("click", () => {
+      state.filtersOpen = !state.filtersOpen;
+      layoutEl.classList.toggle("filters-collapsed", !state.filtersOpen);
+      toggleSidebarBtn.setAttribute("aria-expanded", String(state.filtersOpen));
+    });
+
     searchEl.addEventListener("input", () => {
       state.query = searchEl.value;
       updateTable();
     });
-    extEl.addEventListener("change", () => {
-      state.ext = extEl.value;
-      if (state.ext && REL_DANGEROUS_EXT_RE.test(`file${state.ext}`)) {
-        state.hideExe = false;
-        hideExeEl.checked = false;
-      }
-      updateTable();
-    });
-    qualityEl.addEventListener("change", () => {
-      state.quality = qualityEl.value;
-      updateTable();
-    });
-    indexerEl.addEventListener("change", () => {
-      state.indexer = indexerEl.value;
-      updateTable();
-    });
-    seedersEl.addEventListener("change", () => {
-      state.minSeeders = Number(seedersEl.value || 0);
-      updateTable();
-    });
-    sizeEl.addEventListener("change", () => {
-      state.sizeRange = sizeEl.value;
-      updateTable();
-    });
+
     hideExeEl.addEventListener("change", () => {
       state.hideExe = hideExeEl.checked;
       updateTable();
     });
+
     showExePillEl.addEventListener("click", () => {
       state.hideExe = false;
       hideExeEl.checked = false;
       updateTable();
     });
+
+    container.querySelectorAll("[data-rel-ext]").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        const val = cb.dataset.relExt;
+        if (cb.checked) {
+          state.exts.add(val);
+          if (val !== "__none__" && REL_DANGEROUS_EXT_RE.test(`file${val}`)) {
+            state.hideExe = false;
+            hideExeEl.checked = false;
+          }
+        } else {
+          state.exts.delete(val);
+        }
+        updateTable();
+      });
+    });
+
+    acceptedOnlyEl.addEventListener("change", () => {
+      state.acceptedOnly = acceptedOnlyEl.checked;
+      updateTable();
+    });
+
+    container.querySelectorAll("[data-rel-quality]").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        const val = cb.dataset.relQuality;
+        if (cb.checked) state.qualities.add(val);
+        else state.qualities.delete(val);
+        updateTable();
+      });
+    });
+
+    const syncSeedCheckboxes = () => {
+      container.querySelectorAll("[data-rel-seed-preset]").forEach((cb) => {
+        cb.checked = !state.seedCustomEnabled && Number(cb.dataset.relSeedPreset) === state.seedPreset;
+      });
+      seedCustomChkEl.checked = state.seedCustomEnabled;
+    };
+
+    container.querySelectorAll("[data-rel-seed-preset]").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        const n = Number(cb.dataset.relSeedPreset);
+        state.seedCustomEnabled = false;
+        state.seedPreset = cb.checked ? n : null;
+        syncSeedCheckboxes();
+        updateTable();
+      });
+    });
+
+    seedCustomChkEl.addEventListener("change", () => {
+      state.seedCustomEnabled = seedCustomChkEl.checked;
+      if (state.seedCustomEnabled) {
+        state.seedPreset = null;
+        seedCustomValEl.focus();
+      }
+      syncSeedCheckboxes();
+      updateTable();
+    });
+
+    seedCustomValEl.addEventListener("input", () => {
+      state.seedCustomVal = seedCustomValEl.value;
+      if (state.seedCustomVal !== "") {
+        state.seedCustomEnabled = true;
+        state.seedPreset = null;
+      } else {
+        state.seedCustomEnabled = false;
+      }
+      syncSeedCheckboxes();
+      updateTable();
+    });
+
+    container.querySelectorAll("[data-rel-size-preset]").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        const id = cb.dataset.relSizePreset;
+        if (cb.checked) state.sizeRanges.add(id);
+        else state.sizeRanges.delete(id);
+        updateTable();
+      });
+    });
+
+    sizeCustomChkEl.addEventListener("change", () => {
+      state.sizeCustomEnabled = sizeCustomChkEl.checked;
+      if (state.sizeCustomEnabled && sizeMinEl.value === "" && sizeMaxEl.value === "") {
+        sizeMinEl.focus();
+      }
+      updateTable();
+    });
+
+    const onCustomSizeInput = () => {
+      state.sizeCustomMin = sizeMinEl.value;
+      state.sizeCustomMax = sizeMaxEl.value;
+      state.sizeCustomEnabled = state.sizeCustomMin !== "" || state.sizeCustomMax !== "";
+      sizeCustomChkEl.checked = state.sizeCustomEnabled;
+      updateTable();
+    };
+    sizeMinEl.addEventListener("input", onCustomSizeInput);
+    sizeMaxEl.addEventListener("input", onCustomSizeInput);
+
+    sizeUnitBtn.addEventListener("click", () => {
+      state.sizeCustomUnit = state.sizeCustomUnit === "GB" ? "MB" : "GB";
+      sizeUnitBtn.textContent = state.sizeCustomUnit;
+      if (state.sizeCustomEnabled) updateTable();
+    });
+
     resetEl.addEventListener("click", () => {
       state.query = "";
-      state.ext = "";
-      state.quality = "";
-      state.indexer = "";
-      state.minSeeders = 0;
-      state.sizeRange = "";
+      state.exts.clear();
+      state.qualities.clear();
+      state.acceptedOnly = false;
+      state.indexers.clear();
+      state.seedPreset = null;
+      state.seedCustomEnabled = false;
+      state.seedCustomVal = "";
+      state.sizeRanges.clear();
+      state.sizeCustomEnabled = false;
+      state.sizeCustomMin = "";
+      state.sizeCustomMax = "";
+      state.sizeCustomUnit = "GB";
       state.hideExe = true;
+
       searchEl.value = "";
-      extEl.value = "";
-      qualityEl.value = "";
-      indexerEl.value = "";
-      seedersEl.value = "0";
-      sizeEl.value = "";
       hideExeEl.checked = true;
+      acceptedOnlyEl.checked = false;
+      seedCustomChkEl.checked = false;
+      seedCustomValEl.value = "";
+      sizeCustomChkEl.checked = false;
+      sizeMinEl.value = "";
+      sizeMaxEl.value = "";
+      sizeUnitBtn.textContent = "GB";
+      container.querySelectorAll(
+        "[data-rel-ext], [data-rel-quality], [data-rel-indexer], [data-rel-seed-preset], [data-rel-size-preset]"
+      ).forEach((cb) => {
+        cb.checked = false;
+      });
       updateTable();
     });
 

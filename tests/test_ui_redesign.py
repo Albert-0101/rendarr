@@ -438,14 +438,18 @@ async def test_ui_hardening_semantics_and_edge_cases(app_client):
         'class="releases-table"',
         'class="mono release-title-cell"',
         'class="release-actions-cell"',
+        'class="rel-filters-sidebar"',
         'data-rel-sort="score"',
         "data-rel-ext",
         "data-rel-quality",
         "data-rel-indexer",
-        "data-rel-seeders",
-        "data-rel-size",
+        "data-rel-seed-preset",
+        "data-rel-seed-custom-val",
+        "data-rel-size-preset",
+        "data-rel-size-min",
+        "data-rel-size-max",
         "data-rel-hide-exe",
-        "Hide .exe",
+        "Hide .exe files",
     ]:
         assert marker in js_resp.text
 

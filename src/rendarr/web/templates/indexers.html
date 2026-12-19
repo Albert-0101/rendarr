@@ -276,6 +276,7 @@
     const out = document.getElementById("idx-results");
     renderReleasesExplorer(out, {
       releases: lastReleases,
+      allIndexers,
       emptyState: {
         title: "No releases returned",
         description: "Ensure at least one enabled indexer matches your query or lower the minimum seeders requirement.",
