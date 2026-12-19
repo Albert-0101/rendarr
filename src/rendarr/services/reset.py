@@ -97,7 +97,11 @@ async def delete_all_media_files_from_disk(session: AsyncSession, data_dir: Path
             bytes_freed += freed
             if p.parent.is_dir():
                 for candidate in list(p.parent.iterdir()):
-                    if candidate.is_file() and candidate.suffix.lower() in SUBTITLE_EXTENSIONS and candidate.stem.startswith(p.stem):
+                    if (
+                        candidate.is_file()
+                        and candidate.suffix.lower() in SUBTITLE_EXTENSIONS
+                        and candidate.stem.startswith(p.stem)
+                    ):
                         scnt, sfreed = _unlink_media_path(candidate, seen_files)
                         files_deleted += scnt
                         bytes_freed += sfreed
@@ -117,7 +121,11 @@ async def delete_all_media_files_from_disk(session: AsyncSession, data_dir: Path
             bytes_freed += freed
             if p.parent.is_dir():
                 for candidate in list(p.parent.iterdir()):
-                    if candidate.is_file() and candidate.suffix.lower() in SUBTITLE_EXTENSIONS and candidate.stem.startswith(p.stem):
+                    if (
+                        candidate.is_file()
+                        and candidate.suffix.lower() in SUBTITLE_EXTENSIONS
+                        and candidate.stem.startswith(p.stem)
+                    ):
                         scnt, sfreed = _unlink_media_path(candidate, seen_files)
                         files_deleted += scnt
                         bytes_freed += sfreed
@@ -127,7 +135,9 @@ async def delete_all_media_files_from_disk(session: AsyncSession, data_dir: Path
         ep.quality = None
         ep.subtitles_found = []
 
-    root_dirs: list[Path] = [Path(rf.path) for rf in (await session.execute(select(RootFolder))).scalars().all()]
+    root_dirs: list[Path] = [
+        Path(rf.path) for rf in (await session.execute(select(RootFolder))).scalars().all()
+    ]
     default_media_dir = data_dir / "media"
     if default_media_dir.is_dir():
         root_dirs.append(default_media_dir)
@@ -146,7 +156,11 @@ async def delete_all_media_files_from_disk(session: AsyncSession, data_dir: Path
                 cnt, freed = _unlink_media_path(item, seen_files)
                 files_deleted += cnt
                 bytes_freed += freed
-        for subdir in sorted((p for p in resolved_root.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+        for subdir in sorted(
+            (p for p in resolved_root.rglob("*") if p.is_dir()),
+            key=lambda p: len(p.parts),
+            reverse=True,
+        ):
             try:
                 if not any(subdir.iterdir()):
                     subdir.rmdir()

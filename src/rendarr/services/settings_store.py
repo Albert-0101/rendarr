@@ -86,9 +86,15 @@ async def get_effective_settings(session: AsyncSession) -> dict[str, object]:
         # Automation & Scheduler
         "enable_scheduler": enable_scheduler,
         "rss_sync_minutes": _parse_int(rows.get("rss_sync_minutes"), settings.rss_sync_minutes, minimum=1),
-        "download_sync_seconds": _parse_int(rows.get("download_sync_seconds"), settings.download_sync_seconds, minimum=10),
-        "subtitle_sync_minutes": _parse_int(rows.get("subtitle_sync_minutes"), settings.subtitle_sync_minutes, minimum=5),
-        "library_scan_minutes": _parse_int(rows.get("library_scan_minutes"), settings.library_scan_minutes, minimum=5),
+        "download_sync_seconds": _parse_int(
+            rows.get("download_sync_seconds"), settings.download_sync_seconds, minimum=10
+        ),
+        "subtitle_sync_minutes": _parse_int(
+            rows.get("subtitle_sync_minutes"), settings.subtitle_sync_minutes, minimum=5
+        ),
+        "library_scan_minutes": _parse_int(
+            rows.get("library_scan_minutes"), settings.library_scan_minutes, minimum=5
+        ),
         # Downloads & Importing
         "file_import_mode": import_mode,
         "minimum_seeders": _parse_int(rows.get("minimum_seeders"), 1, minimum=0),

@@ -317,7 +317,9 @@ def _is_compliant(
 async def _collect_library_media(session: AsyncSession) -> list[dict[str, Any]]:
     movies = list((await session.execute(select(Movie).where(Movie.has_file.is_(True)))).scalars().all())
     series_map = {s.id: s for s in (await session.execute(select(Series))).scalars().all()}
-    episodes = list((await session.execute(select(Episode).where(Episode.has_file.is_(True)))).scalars().all())
+    episodes = list(
+        (await session.execute(select(Episode).where(Episode.has_file.is_(True)))).scalars().all()
+    )
 
     items: list[dict[str, Any]] = []
     for m in movies:
@@ -786,7 +788,9 @@ class TranscodeWorkerManager:
                 job.status = "completed"
                 job.completed_at = _utcnow()
                 saved = job.source_size_bytes - out_size
-                pct_saved = round((saved / job.source_size_bytes) * 100, 1) if job.source_size_bytes > 0 else 0.0
+                pct_saved = (
+                    round((saved / job.source_size_bytes) * 100, 1) if job.source_size_bytes > 0 else 0.0
+                )
                 job.message = f"Completed ({pct_saved:+.1f}% size delta)"
 
                 if config.get("replace_original", True):

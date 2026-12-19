@@ -96,9 +96,15 @@ class AutomationScheduler:
     async def apply_runtime_settings(self, effective: dict[str, Any]) -> None:
         self.enable_scheduler = bool(effective.get("enable_scheduler", settings.enable_scheduler))
         self.rss_sync_minutes = max(1, int(effective.get("rss_sync_minutes", settings.rss_sync_minutes)))
-        self.download_sync_seconds = max(10, int(effective.get("download_sync_seconds", settings.download_sync_seconds)))
-        self.subtitle_sync_minutes = max(5, int(effective.get("subtitle_sync_minutes", settings.subtitle_sync_minutes)))
-        self.library_scan_minutes = max(5, int(effective.get("library_scan_minutes", settings.library_scan_minutes)))
+        self.download_sync_seconds = max(
+            10, int(effective.get("download_sync_seconds", settings.download_sync_seconds))
+        )
+        self.subtitle_sync_minutes = max(
+            5, int(effective.get("subtitle_sync_minutes", settings.subtitle_sync_minutes))
+        )
+        self.library_scan_minutes = max(
+            5, int(effective.get("library_scan_minutes", settings.library_scan_minutes))
+        )
         if self.enable_scheduler and not self.scheduler.running:
             self._schedule_jobs()
             self.scheduler.start()

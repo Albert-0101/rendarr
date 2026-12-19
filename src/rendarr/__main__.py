@@ -1,4 +1,4 @@
-"""Allow `python -m rentarr` execution."""
+"""Allow `python -m rendarr` execution."""
 
 from rendarr.cli import main
 

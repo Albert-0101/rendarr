@@ -27,6 +27,22 @@ if (-not (Test-Path $DistDir)) {
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
+$PyProjectPath = Join-Path $Root "pyproject.toml"
+$AppVersion = "0.3.1"
+if (Test-Path $PyProjectPath) {
+    $PyProjectText = Get-Content -Raw -Path $PyProjectPath
+    $VerMatch = [regex]::Match($PyProjectText, '(?m)^\s*version\s*=\s*"([^"]+)"')
+    if ($VerMatch.Success -and -not [string]::IsNullOrWhiteSpace($VerMatch.Groups[1].Value)) {
+        $AppVersion = $VerMatch.Groups[1].Value.Trim()
+    }
+}
+$AsmParts = @($AppVersion.Split('.') | ForEach-Object {
+    $n = 0
+    if ([int]::TryParse(($_ -replace '[^0-9].*$', ''), [ref]$n)) { $n } else { 0 }
+})
+while ($AsmParts.Count -lt 4) { $AsmParts += 0 }
+$AssemblyVersion = ($AsmParts[0..3] -join '.')
+
 $VenvDir = Join-Path $Root ".venv"
 $SitePackagesDir = Join-Path $VenvDir "Lib\site-packages"
 $ScriptsDir = Join-Path $VenvDir "Scripts"
@@ -51,10 +67,12 @@ if ($CleanCache -and (Test-Path $VenvCacheZip)) {
 }
 
 $BuildId = [Guid]::NewGuid().ToString("N")
-$VenvStageDir = Join-Path $env:TEMP ("rentarr-venv-" + $BuildId)
+$VenvStageDir = Join-Path $env:TEMP ("rendarr-venv-" + $BuildId)
 $DesktopExeTemp = Join-Path $env:TEMP ("Rendarr-" + $BuildId + ".exe")
 $SetupExeTemp = Join-Path $env:TEMP ("RendarrSetup-" + $BuildId + ".exe")
-$PayloadZip = Join-Path $env:TEMP ("rentarr-payload-" + $BuildId + ".zip")
+$DesktopAsmInfo = Join-Path $env:TEMP ("RendarrDesktopAsm-" + $BuildId + ".cs")
+$SetupAsmInfo = Join-Path $env:TEMP ("RendarrSetupAsm-" + $BuildId + ".cs")
+$PayloadZip = Join-Path $env:TEMP ("rendarr-payload-" + $BuildId + ".zip")
 $DesktopExe = Join-Path $DistDir "Rendarr.exe"
 $SetupExe = Join-Path $DistDir "RendarrSetup.exe"
 $PortableZip = Join-Path $DistDir "Rendarr-Portable-win-x64.zip"
@@ -84,12 +102,35 @@ try {
         Write-Host "Using cached runtime .venv ($VenvHash)..."
     }
 
-    Write-Host "Compiling Rendarr.exe..."
+    @"
+using System.Reflection;
+[assembly: AssemblyTitle("Rendarr Desktop")]
+[assembly: AssemblyDescription("Rendarr Media Automation Desktop Launcher")]
+[assembly: AssemblyProduct("Rendarr")]
+[assembly: AssemblyCompany("Rendarr")]
+[assembly: AssemblyVersion("$AssemblyVersion")]
+[assembly: AssemblyFileVersion("$AssemblyVersion")]
+[assembly: AssemblyInformationalVersion("$AppVersion")]
+"@ | Set-Content -Path $DesktopAsmInfo -Encoding UTF8
+
+    @"
+using System.Reflection;
+[assembly: AssemblyTitle("Rendarr Setup")]
+[assembly: AssemblyDescription("Rendarr Desktop Installation Wizard")]
+[assembly: AssemblyProduct("Rendarr")]
+[assembly: AssemblyCompany("Rendarr")]
+[assembly: AssemblyVersion("$AssemblyVersion")]
+[assembly: AssemblyFileVersion("$AssemblyVersion")]
+[assembly: AssemblyInformationalVersion("$AppVersion")]
+"@ | Set-Content -Path $SetupAsmInfo -Encoding UTF8
+
+    Write-Host "Compiling Rendarr.exe (v$AppVersion)..."
     & $Csc /nologo /optimize+ /target:winexe /win32icon:$IconPath /resource:"$IconPath,rendarr.ico" /out:$DesktopExeTemp `
         /reference:System.dll `
         /reference:System.Drawing.dll `
         /reference:System.Web.Extensions.dll `
         /reference:System.Windows.Forms.dll `
+        $DesktopAsmInfo `
         (Join-Path $PSScriptRoot "RendarrDesktop.cs")
     if ($LASTEXITCODE -ne 0) { throw "Failed to compile Rendarr.exe" }
 
@@ -105,7 +146,7 @@ try {
             $Archive, $IconPath, "rendarr.ico", [System.IO.Compression.CompressionLevel]::Fastest
         ) | Out-Null
         [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
-            $Archive, (Join-Path $Root "pyproject.toml"), "pyproject.toml", [System.IO.Compression.CompressionLevel]::Fastest
+            $Archive, $PyProjectPath, "pyproject.toml", [System.IO.Compression.CompressionLevel]::Fastest
         ) | Out-Null
 
         foreach ($File in (Get-ChildItem -Path $SrcRoot -Recurse -File)) {
@@ -121,14 +162,18 @@ try {
         $Archive.Dispose()
     }
 
-    Write-Host "Compiling RendarrSetup.exe..."
-    & $Csc /nologo /optimize+ /target:winexe /win32icon:$IconPath /out:$SetupExeTemp `
-        /resource:"$PayloadZip,rentarr-payload.zip" `
+    Write-Host "Compiling RendarrSetup.exe (v$AppVersion)..."
+    & $Csc /nologo /optimize+ /target:winexe /win32icon:$IconPath `
+        /resource:"$PayloadZip,rendarr-payload.zip" `
+        /resource:"$IconPath,rendarr.ico" `
+        /out:$SetupExeTemp `
         /reference:System.dll `
+        /reference:System.Core.dll `
         /reference:System.Drawing.dll `
         /reference:System.Windows.Forms.dll `
         /reference:$CompressDll `
         /reference:$CompressFsDll `
+        $SetupAsmInfo `
         (Join-Path $PSScriptRoot "RendarrInstaller.cs")
     if ($LASTEXITCODE -ne 0) { throw "Failed to compile RendarrSetup.exe" }
 
@@ -159,7 +204,7 @@ try {
 }
 finally {
     if (Test-Path $VenvStageDir) { Remove-Item -Recurse -Force $VenvStageDir -ErrorAction SilentlyContinue }
-    foreach ($tmp in @($PayloadZip, $DesktopExeTemp, $SetupExeTemp)) {
+    foreach ($tmp in @($PayloadZip, $DesktopExeTemp, $SetupExeTemp, $DesktopAsmInfo, $SetupAsmInfo)) {
         if (Test-Path $tmp) { Remove-Item -Force $tmp -ErrorAction SilentlyContinue }
     }
 }

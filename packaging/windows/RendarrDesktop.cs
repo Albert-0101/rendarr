@@ -132,7 +132,7 @@ namespace RendarrDesktop
         private static Icon _trayIcon;
         private static Icon _smallIcon;
         private static Icon _largeIcon;
-        private static string _appVersion = "0.3.0";
+        private static string _appVersion = "0.3.1";
 
         [STAThread]
         private static void Main(string[] args)
@@ -262,7 +262,21 @@ namespace RendarrDesktop
                 }
             }
             catch { }
-            return "0.3.0";
+            try
+            {
+                object[] attrs = Assembly.GetExecutingAssembly()
+                    .GetCustomAttributes(typeof(AssemblyInformationalVersionAttribute), false);
+                if (attrs != null && attrs.Length > 0)
+                {
+                    string infoVer = ((AssemblyInformationalVersionAttribute)attrs[0]).InformationalVersion;
+                    if (!string.IsNullOrWhiteSpace(infoVer))
+                    {
+                        return infoVer.Trim();
+                    }
+                }
+            }
+            catch { }
+            return "0.3.1";
         }
 
         private static string ResolvePythonExecutable(string baseDir)

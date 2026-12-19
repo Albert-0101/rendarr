@@ -487,7 +487,10 @@ async def test_knaben_live_seeders_bitsearch_filtering_and_info_urls(monkeypatch
                     "hits": [
                         {
                             "id": "k-hdts",
-                            "title": "Avengers.Doomsday.2026.V2.1080p.NEW.SOURCE.HDTS.CLEAN.English.Mic.Audio.x264-BOTHD",
+                            "title": (
+                                "Avengers.Doomsday.2026.V2.1080p.NEW.SOURCE.HDTS."
+                                "CLEAN.English.Mic.Audio.x264-BOTHD"
+                            ),
                             "hash": "F2D7C59ED9EFFB3AD2747D8E2E1EBEC15B464230",
                             "magnetUrl": "magnet:?xt=urn:btih:F2D7C59ED9EFFB3AD2747D8E2E1EBEC15B464230",
                             "details": "https://1337x.to/torrent/6780581/Avengers-Doomsday/",
@@ -550,11 +553,37 @@ async def test_knaben_live_seeders_bitsearch_filtering_and_info_urls(monkeypatch
         httpx, "AsyncClient", lambda *a, **kw: orig_client(*a, **{**kw, "transport": transport})
     )
 
-    knaben = Indexer(id=1, name="Knaben", protocol="knaben", base_url="https://api.knaben.org/v1", enabled=True, enable_search=True, min_seeders=1)
-    bitsearch = Indexer(id=2, name="Bitsearch", protocol="bitsearch", base_url="https://bitsearch.to/api/v1", enabled=True, enable_search=True, min_seeders=1)
-    apibay = Indexer(id=3, name="APIBay", protocol="apibay", base_url="https://apibay.org", enabled=True, enable_search=True, min_seeders=1)
+    knaben = Indexer(
+        id=1,
+        name="Knaben",
+        protocol="knaben",
+        base_url="https://api.knaben.org/v1",
+        enabled=True,
+        enable_search=True,
+        min_seeders=1,
+    )
+    bitsearch = Indexer(
+        id=2,
+        name="Bitsearch",
+        protocol="bitsearch",
+        base_url="https://bitsearch.to/api/v1",
+        enabled=True,
+        enable_search=True,
+        min_seeders=1,
+    )
+    apibay = Indexer(
+        id=3,
+        name="APIBay",
+        protocol="apibay",
+        base_url="https://apibay.org",
+        enabled=True,
+        enable_search=True,
+        min_seeders=1,
+    )
 
-    releases = await IndexerService().search_all([knaben, bitsearch, apibay], query="Avengers: Doomsday 2026", search_type="movie")
+    releases = await IndexerService().search_all(
+        [knaben, bitsearch, apibay], query="Avengers: Doomsday 2026", search_type="movie"
+    )
     assert len(releases) == 3
     by_idx = {r.indexer_name: r for r in releases}
     assert by_idx["Knaben"].seeders == 3168
@@ -660,7 +689,9 @@ async def test_auto_search_skips_malware_trailers_and_wrong_movie_for_doomsday(
     monkeypatch.setattr(requests_service, "get_download_client", lambda cfg: FakeClient())
 
     async with app.state.db.session_factory() as session:
-        session.add(Indexer(name="Knaben", protocol="knaben", base_url="https://api.knaben.org/v1", enabled=True))
+        session.add(
+            Indexer(name="Knaben", protocol="knaben", base_url="https://api.knaben.org/v1", enabled=True)
+        )
         session.add(DownloadClient(name="Fake", client_type="builtin", enabled=True))
         movie = Movie(title="Avengers: Doomsday", year=2026)
         session.add(movie)
