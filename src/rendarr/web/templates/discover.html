@@ -401,7 +401,13 @@
         ? `<button type="button" class="btn btn-embed btn-sm" data-stream-idx="${idx}" title="Stream via external third-party embed">Live Stream</button>`
         : `<button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>`}
     `;
-    const metaLine = `${item.year ? item.year : ""}${item.year ? " · " : ""}${item.media_type === "movie" ? "Movie" : "TV Series"}`;
+    const genreList = Array.isArray(item.genres) ? item.genres.filter(Boolean) : [];
+    const genreText = genreList.join("/");
+    const metaLine = [
+      item.year || "",
+      item.media_type === "movie" ? "Movie" : "TV Series",
+      genreText,
+    ].filter(Boolean).map(esc).join(" · ");
     return `
       <article class="media-tile jf-card discover-card">
         <div class="poster-stage">
@@ -423,7 +429,7 @@
         </div>
         <div class="tile-body">
           <h3 class="tile-title"><button type="button" class="tile-title-btn" tabindex="-1" data-detail-idx="${idx}">${esc(item.title)}</button></h3>
-          <div class="tile-meta">${metaLine}</div>
+          <div class="tile-meta" title="${metaLine}">${metaLine}</div>
         </div>
       </article>
     `;

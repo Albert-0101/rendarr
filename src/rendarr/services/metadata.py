@@ -139,6 +139,32 @@ TMDB_TV_GENRE_IDS: dict[str, int] = {
 }
 
 
+TMDB_GENRE_NAMES: dict[int, str] = {
+    28: "Action",
+    12: "Adventure",
+    16: "Animation",
+    35: "Comedy",
+    80: "Crime",
+    99: "Documentary",
+    18: "Drama",
+    10751: "Family",
+    14: "Fantasy",
+    36: "History",
+    27: "Horror",
+    9648: "Mystery",
+    10749: "Romance",
+    878: "Sci-Fi",
+    53: "Thriller",
+    10752: "War",
+    37: "Western",
+    10759: "Action",
+    10764: "Reality-TV",
+    10765: "Sci-Fi",
+    10767: "Talk-Show",
+    10768: "War",
+}
+
+
 def _normalize_genre(genre: str | None) -> str:
     return (genre or "").strip()
 
@@ -191,12 +217,18 @@ def _tmdb_row_to_dict(row: dict[str, Any], default_kind: str) -> dict[str, Any] 
         return None
     is_movie = kind == "movie"
     date_str = row.get("release_date") if is_movie else row.get("first_air_date")
+    genres = [
+        TMDB_GENRE_NAMES[gid]
+        for gid in (row.get("genre_ids") or [])
+        if isinstance(gid, int) and gid in TMDB_GENRE_NAMES
+    ]
     return MetadataItem(
         media_type="movie" if is_movie else "series",
         tmdb_id=row.get("id"),
         title=row.get("title") if is_movie else row.get("name", ""),
         year=_parse_year(date_str),
         overview=row.get("overview") or "",
+        genres=genres,
         poster_url=f"{TMDB_IMG_W500}{row['poster_path']}" if row.get("poster_path") else None,
         backdrop_url=f"{TMDB_IMG_ORIG}{row['backdrop_path']}" if row.get("backdrop_path") else None,
         released_date=_parse_date(date_str),

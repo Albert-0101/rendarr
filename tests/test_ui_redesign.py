@@ -64,6 +64,8 @@ async def test_redesigned_ui_shell_and_pages(app_client):
     assert 'value="Comedy"' in disc.text
     assert 'value="Action"' in disc.text
     assert 'data-discover-cat="new"' in disc.text
+    assert "item.genres" in disc.text
+    assert '.join("/")' in disc.text
     assert "skeleton-card" in disc.text
     assert "renderSkeletonCards" in disc.text
 
