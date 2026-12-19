@@ -2124,11 +2124,13 @@ window.Rendarr = (() => {
       });
 
       selectEl.innerHTML = "";
+      selectEl.title = "Auto picks your preferred language from local or downloaded subtitle files (not AI-generated).";
       const autoOpt = document.createElement("option");
       autoOpt.value = "auto";
       autoOpt.textContent = chosen
         ? `Auto (${chosen.label})`
         : (tracks.length ? `Auto (${tracks[0].label})` : "Auto (None)");
+      autoOpt.title = "Auto-selected from available subtitle files (not AI-generated)";
       selectEl.appendChild(autoOpt);
 
       const offOpt = document.createElement("option");

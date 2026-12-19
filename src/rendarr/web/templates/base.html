@@ -28,7 +28,7 @@
       } catch {}
     })();
   </script>
-  <link rel="stylesheet" href="/static/css/app.css?v=20">
+  <link rel="stylesheet" href="/static/css/app.css?v=21">
 </head>
 <body>
   <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
@@ -206,17 +206,17 @@
 
   <!-- Shared Stream & Subtitle Player Dialog -->
   <dialog class="modal modal-wide" id="shared-player-dialog" aria-labelledby="sp-title">
-    <div class="modal-header">
-      <div>
+    <div class="modal-header modal-header-player">
+      <div class="modal-header-main">
         <h2 class="modal-title" id="sp-title">Now Playing</h2>
         <div class="modal-sub" id="sp-subtitle"></div>
       </div>
+      <button type="button" class="btn btn-ghost btn-sm" id="sp-close" aria-label="Close">&times;</button>
       <div class="player-sub-bar">
         <select class="select player-sub-select" id="sp-embed-source" aria-label="Stream source" hidden></select>
         <select class="select player-sub-select" id="sp-sub-select" aria-label="Subtitle track"></select>
         <span class="player-sub-bar" id="sp-sub-sync" hidden></span>
         <button type="button" class="btn btn-secondary btn-sm" id="sp-sub-fetch" hidden>Fetch</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="sp-close" aria-label="Close">&times;</button>
       </div>
     </div>
     <div class="modal-body" style="padding:12px">
@@ -470,7 +470,7 @@
     </form>
   </dialog>
 
-  <script src="/static/js/app.js?v=18"></script>
+  <script src="/static/js/app.js?v=19"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

@@ -360,7 +360,8 @@
         const cardAttr = movieTab === "watch"
           ? `data-watch-movie="${m.id}" aria-label="Watch ${esc(m.title)}"`
           : `data-open-movie="${m.id}" aria-label="View metadata for ${esc(m.title)}"`;
-        const metaLine = `${m.year || "Movie"}${m.runtime_minutes ? ` · ${m.runtime_minutes}m` : ""}${!m.monitored ? " · Paused" : ""}`;
+        const genreText = Array.isArray(m.genres) && m.genres.length ? esc(m.genres.slice(0, 2).join("/")) : "";
+        const metaLine = `${m.year || "Movie"}${m.runtime_minutes ? ` · ${m.runtime_minutes}m` : ""}${genreText ? ` · ${genreText}` : ""}${!m.monitored ? " · Paused" : ""}`;
         return `
         <article class="media-tile jf-card poster-card">
           <div class="poster-stage">

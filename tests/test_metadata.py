@@ -554,3 +554,50 @@ async def test_discover_genre_filtering_across_categories(
 
     assert "/catalog/movie/top/genre=Comedy.json" in seen_paths
     assert "/catalog/movie/imdbRating/genre=Action.json" in seen_paths
+
+
+@pytest.mark.asyncio
+async def test_search_enriches_series_genres_from_cinemeta_meta(
+    app_client, monkeypatch: pytest.MonkeyPatch
+):
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "v3.sg.media-imdb.com/suggestion/" in url:
+            return httpx.Response(
+                200,
+                json={
+                    "d": [
+                        {
+                            "id": "tt1196946",
+                            "l": "The Mentalist",
+                            "y": 2008,
+                            "q": "TV series",
+                            "s": "Simon Baker, Robin Tunney",
+                        }
+                    ]
+                },
+            )
+        if "v3-cinemeta.strem.io/meta/series/tt1196946.json" in url:
+            return httpx.Response(
+                200,
+                json={
+                    "meta": {
+                        "id": "tt1196946",
+                        "type": "series",
+                        "name": "The Mentalist",
+                        "genres": ["Crime", "Drama", "Mystery"],
+                    }
+                },
+            )
+        return httpx.Response(404, json={})
+
+    _patch_mock_transport(monkeypatch, handler)
+    _, client, _ = app_client
+
+    res = await client.get("/api/discover/search?q=The%20Mentalist&media_type=multi")
+    assert res.status_code == 200
+    items = res.json()["results"]
+    assert len(items) == 1
+    assert items[0]["title"] == "The Mentalist"
+    assert items[0]["media_type"] == "series"
+    assert items[0]["genres"] == ["Crime", "Drama", "Mystery"]

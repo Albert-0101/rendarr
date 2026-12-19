@@ -83,6 +83,10 @@
   let libraryMovies = [];
   let librarySeries = [];
   let existingRequests = [];
+  let lastKnownFetchedAt = 0;
+  const discoverResponseCache = new Map();
+  const DISCOVER_CACHE_TTL_MS = 120000;
+  const KNOWN_STATE_TTL_MS = 15000;
 
   function normalizeType(raw) {
     const val = (raw || "multi").toLowerCase();
@@ -121,7 +125,11 @@
     );
   }
 
-  async function refreshKnownState() {
+  async function refreshKnownState(force = false) {
+    const now = Date.now();
+    if (!force && lastKnownFetchedAt && now - lastKnownFetchedAt < KNOWN_STATE_TTL_MS) {
+      return;
+    }
     const [mRes, sRes, rRes] = await Promise.allSettled([
       api("/api/movies"),
       api("/api/series"),
@@ -130,6 +138,7 @@
     if (mRes.status === "fulfilled") libraryMovies = mRes.value || [];
     if (sRes.status === "fulfilled") librarySeries = sRes.value || [];
     if (rRes.status === "fulfilled") existingRequests = rRes.value || [];
+    lastKnownFetchedAt = Date.now();
   }
 
   function renderTypeTabs() {
@@ -498,9 +507,31 @@
       ? `/api/discover/search?q=${encodeURIComponent(q)}&media_type=${encodeURIComponent(type)}${genreParam}&page=1`
       : `/api/discover?media_type=${encodeURIComponent(type === "multi" ? "all" : type)}&category=${encodeURIComponent(currentCategory)}${genreParam}&page=1`;
 
+    const cachedEntry = discoverResponseCache.get(endpoint);
+    if (cachedEntry && Date.now() < cachedEntry.expiresAt) {
+      const data = cachedEntry.data;
+      const filtered = type === "multi"
+        ? (data.results || [])
+        : (data.results || []).filter(item => item.media_type === type);
+      lastMeta = { source: data.source, tmdb_configured: data.tmdb_configured };
+      hasMore = Boolean(data.has_more && filtered.length > 0);
+      renderGrid(filtered, data.source, data.tmdb_configured);
+      updateSentinel();
+      refreshKnownState().then(() => {
+        if (seq === requestSeq) {
+          renderGrid(filtered, data.source, data.tmdb_configured);
+        }
+      });
+      return;
+    }
+
     try {
       const [data] = await Promise.all([api(endpoint, { signal }), refreshKnownState()]);
       if (seq !== requestSeq) return;
+      if (data && Array.isArray(data.results) && data.results.length) {
+        if (discoverResponseCache.size > 40) discoverResponseCache.clear();
+        discoverResponseCache.set(endpoint, { data, expiresAt: Date.now() + DISCOVER_CACHE_TTL_MS });
+      }
       const filtered = type === "multi"
         ? (data.results || [])
         : (data.results || []).filter(item => item.media_type === type);
@@ -674,7 +705,7 @@
         });
         reqEpBtn.textContent = "Requested";
         toast(`Requested ${item.title} ${epTag} (${res.status})`);
-        await refreshKnownState();
+        await refreshKnownState(true);
         refreshNavBadges();
         renderGrid(currentItems, lastMeta.source, lastMeta.tmdb_configured);
       } catch (err) {
@@ -706,7 +737,7 @@
           }),
         });
         toast(`Request created (${res.status})`);
-        await refreshKnownState();
+        await refreshKnownState(true);
         refreshNavBadges();
         renderGrid(currentItems, lastMeta.source, lastMeta.tmdb_configured);
         if (document.getElementById("discover-detail-dialog").open) {
@@ -764,7 +795,7 @@
             });
             toast(`Added ${item.title} to TV Series & searched for best release`);
           }
-          await refreshKnownState();
+          await refreshKnownState(true);
           refreshNavBadges();
           renderGrid(currentItems, lastMeta.source, lastMeta.tmdb_configured);
           if (document.getElementById("discover-detail-dialog").open) {

@@ -2,13 +2,15 @@
 {% block content %}
 <section class="quick-bar" aria-label="Quick actions">
   <div class="quick-bar-copy">
-    <h2 class="quick-bar-title">Archive &amp; Live Stream</h2>
+    <h2 class="quick-bar-title">Media Stack Overview</h2>
+    <p class="quick-bar-sub" id="dash-status-line">Checking library, queue, and automation services...</p>
   </div>
   <div class="btn-row">
     <a href="/discover" class="btn btn-primary btn-sm">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       Discover Media
     </a>
+    <a href="/library" class="btn btn-secondary btn-sm">Open Library</a>
     <button type="button" class="btn btn-secondary btn-sm" id="btn-dash-scan">Scan Disk</button>
     <button type="button" class="btn btn-secondary btn-sm" id="btn-sync-queue">Sync Queue</button>
   </div>
@@ -25,9 +27,10 @@
   <div class="section-head" style="margin-top:0">
     <div>
       <h2 class="section-title">Live &amp; Ready to Watch</h2>
+      <p class="section-sub">Click any card to stream immediately in the built-in player</p>
     </div>
     <div class="btn-row">
-      <a href="/library?tab=watch" class="btn btn-ghost btn-sm">Open Live Library</a>
+      <a href="/library?tab=watch" class="btn btn-ghost btn-sm">View All Playable</a>
     </div>
   </div>
   <div class="media-grid" id="dash-ready-grid"></div>
@@ -49,6 +52,14 @@
         <a href="/requests" class="btn btn-ghost btn-sm">Manage All</a>
       </div>
       <div class="panel" id="dash-requests"></div>
+    </div>
+
+    <div class="section-head">
+      <h2 class="section-title">Storage &amp; Integrations</h2>
+      <a href="/settings" class="btn btn-ghost btn-sm">Configure</a>
+    </div>
+    <div class="panel" id="dash-storage">
+      <div class="panel-pad"><div class="skeleton-row"></div></div>
     </div>
   </div>
 
@@ -78,6 +89,30 @@
     statusBadge, emptyState, refreshNavBadges, openPlayerModal, isInteractionActive,
   } = window.Rentarr;
   let pollTimer = null;
+
+  const EVENT_LABELS = {
+    movie_added: { label: "Movie Added", cls: "badge-info" },
+    series_added: { label: "Series Added", cls: "badge-info" },
+    download_grabbed: { label: "Release Grabbed", cls: "badge-info" },
+    download_imported: { label: "Imported", cls: "badge-ok" },
+    subtitle_downloaded: { label: "Subtitle Added", cls: "badge-ok" },
+    request_created: { label: "Requested", cls: "badge-neutral" },
+    request_approved: { label: "Approved", cls: "badge-ok" },
+    onboarding_completed: { label: "Setup Completed", cls: "badge-ok" },
+    onboarding_skipped: { label: "Defaults Applied", cls: "badge-neutral" },
+    library_scanned: { label: "Disk Scanned", cls: "badge-neutral" },
+    media_files_deleted: { label: "Media Deleted", cls: "badge-warn" },
+  };
+
+  function formatEventBadge(rawType) {
+    const key = String(rawType || "").toLowerCase();
+    const mapped = EVENT_LABELS[key];
+    if (mapped) {
+      return `<span class="badge ${mapped.cls}">${esc(mapped.label)}</span>`;
+    }
+    const pretty = key.replaceAll("_", " ").replace(/\b\w/g, (ch) => ch.toUpperCase()) || "Event";
+    return `<span class="badge badge-neutral">${esc(pretty)}</span>`;
+  }
 
   function schedulePoll(queue) {
     if (pollTimer) {
@@ -119,11 +154,17 @@
 
   function renderQueuePanel(qEl, queue, playable) {
     if (!queue.length) {
-      qEl.innerHTML = emptyState({
-        title: "Download queue is idle",
-        description: `Search releases in <a href="/indexers" class="inline-link">Indexers</a> or browse Discover to start downloading.`,
-        actionHtml: `<a href="/discover" class="btn btn-primary btn-sm">Browse Discover</a>`,
-      });
+      qEl.innerHTML = `
+        <div class="dash-idle-bar">
+          <div>
+            <div style="font-weight:600;font-size:13.5px">Download queue is idle</div>
+            <div class="dim" style="font-size:12.5px">Browse Discover or query indexers to queue a movie or episode.</div>
+          </div>
+          <div class="btn-row">
+            <a href="/indexers" class="btn btn-secondary btn-sm">Search Indexers</a>
+            <a href="/discover" class="btn btn-primary btn-sm">Discover</a>
+          </div>
+        </div>`;
       return;
     }
 
@@ -176,70 +217,125 @@
     }</tbody></table></div>`;
   }
 
+  function renderStoragePanel(storageEl, status) {
+    if (!storageEl) return;
+    const folders = status.root_folders || [];
+    const integ = status.integrations || {};
+    const c = status.counts || {};
+
+    const folderRows = folders.length
+      ? folders.map(rf => `
+          <div class="dash-storage-row">
+            <div style="min-width:0">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <span class="badge badge-neutral">${rf.media_type === "movie" ? "Movies" : "TV Series"}</span>
+                ${rf.is_default ? '<span class="badge badge-ok">Default</span>' : ""}
+              </div>
+              <div class="mono dim" style="font-size:11.5px;margin-top:4px;overflow-wrap:anywhere">${esc(rf.path)}</div>
+            </div>
+            <span class="tabular muted nowrap" style="font-size:12.5px">
+              ${rf.free_space_bytes != null ? `${formatBytes(rf.free_space_bytes)} free` : "Unavailable"}
+            </span>
+          </div>
+        `).join("")
+      : `<div class="panel-pad dim" style="font-size:12.5px">No root folders configured yet.</div>`;
+
+    storageEl.innerHTML = `
+      ${folderRows}
+      <div class="dash-health-pills">
+        <span class="badge ${c.indexers_enabled > 0 ? "badge-ok" : "badge-warn"}">${c.indexers_enabled} Indexer(s)</span>
+        <span class="badge ${c.clients_enabled > 0 ? "badge-ok" : "badge-warn"}">${c.clients_enabled} Downloader(s)</span>
+        <span class="badge ${integ.opensubtitles_configured ? "badge-ok" : "badge-neutral"}">OpenSubtitles</span>
+        ${integ.tmdb_configured ? '<span class="badge badge-ok">TMDb</span>' : '<span class="badge badge-neutral">IMDb / Cinemeta</span>'}
+        ${c.transcode_active > 0 ? `<span class="badge badge-info">${c.transcode_active} Transcoding</span>` : ""}
+      </div>
+    `;
+  }
+
   async function loadDashboard() {
     try {
       const [status, queue, reqs, history, watchRes] = await Promise.all([
         api("/api/system/status"),
         api("/api/queue"),
         api("/api/requests"),
-        api("/api/system/history?limit=10"),
+        api("/api/system/history?limit=8"),
         api("/api/watch").catch(() => ({ movies: [], series: [] })),
       ]);
 
       schedulePoll(queue);
       refreshNavBadges();
       const playable = buildPlayableLookup(watchRes);
-
       const c = status.counts;
+
+      const statusLine = document.getElementById("dash-status-line");
+      if (statusLine) {
+        const parts = [
+          `v${status.version || ""}`,
+          `${c.indexers_enabled} active indexer(s)`,
+          `${c.clients_enabled} download client(s)`,
+          c.queue_active > 0 ? `${c.queue_active} active download(s)` : "Queue idle",
+        ].filter(Boolean);
+        statusLine.textContent = parts.join(" · ");
+      }
+
+      const moviePct = c.movies_total ? Math.round((c.movies_with_files / c.movies_total) * 100) : 0;
+      const epPct = c.episodes_total ? Math.round((c.episodes_with_files / c.episodes_total) * 100) : 0;
 
       const metricsEl = document.getElementById("metrics-strip");
       if (metricsEl && !window.Rentarr.isInteractionActive(metricsEl)) {
         metricsEl.innerHTML = `
         <a href="/library?tab=movies" class="ledger-cell">
-          <div class="ledger-top"><span class="ledger-label">Movies</span></div>
+          <div class="ledger-top"><span class="ledger-label">Movies</span><span class="dim tabular" style="font-size:11.5px">${moviePct}%</span></div>
           <div class="ledger-value tabular">${c.movies_with_files} / ${c.movies_total}</div>
-          <div class="ledger-sub">Ready on disk</div>
+          <div class="ledger-sub">Available on disk</div>
+          <div class="ledger-progress"><span style="width:${moviePct}%"></span></div>
         </a>
         <a href="/library?tab=series" class="ledger-cell">
-          <div class="ledger-top"><span class="ledger-label">TV Episodes</span></div>
+          <div class="ledger-top"><span class="ledger-label">TV Episodes</span><span class="dim tabular" style="font-size:11.5px">${epPct}%</span></div>
           <div class="ledger-value tabular">${c.episodes_with_files} / ${c.episodes_total}</div>
           <div class="ledger-sub">${c.series_total} tracked series</div>
+          <div class="ledger-progress"><span style="width:${epPct}%"></span></div>
         </a>
         <a href="/downloads" class="ledger-cell">
           <div class="ledger-top">
-            <span class="ledger-label">Downloads</span>
+            <span class="ledger-label">Active Queue</span>
             ${c.queue_active > 0 ? `<span class="live-dot" aria-hidden="true"></span>` : ""}
           </div>
           <div class="ledger-value tabular">${c.queue_active}</div>
           <div class="ledger-sub">${c.clients_enabled} client(s) · ${c.indexers_enabled} indexer(s)</div>
         </a>
         <a href="/subtitles" class="ledger-cell">
-          <div class="ledger-top"><span class="ledger-label">Missing Subtitles</span></div>
+          <div class="ledger-top"><span class="ledger-label">Subtitles &amp; Requests</span></div>
           <div class="ledger-value tabular">${c.missing_subtitles}</div>
-          <div class="ledger-sub">${c.requests_pending > 0 ? `${c.requests_pending} pending request(s)` : "Synced on playback"}</div>
+          <div class="ledger-sub">${c.requests_pending > 0 ? `${c.requests_pending} pending request(s)` : "Missing subtitle(s)"}</div>
         </a>
       `;
       }
 
-      // Ready & Live Watch reel (direct playback for movies, series detail link for shows)
-      const readyMovies = (watchRes.movies || []).slice(0, 4).map(m => ({
-        kind: "movie",
-        title: m.title,
-        meta: `${m.year || "Movie"}${m.is_live_download ? " · Live stream" : " · Library"}`,
-        poster: m.poster_url,
-        stream: playable.movieMap.get(m.id),
-        badge: m.is_live_download
-          ? '<span class="badge badge-live jf-badge-tl"><span class="live-dot" aria-hidden="true"></span>Live</span>'
-          : '<span class="badge badge-ok jf-badge-tl">Ready</span>',
-      }));
-      const readySeries = (watchRes.series || []).slice(0, 4).map(s => ({
-        kind: "series",
-        title: s.title,
-        meta: `${(s.playable_episodes || []).length} playable episode(s)`,
-        poster: s.poster_url,
-        href: `/series/${s.id}`,
-        badge: '<span class="badge badge-ok jf-badge-tl">Series</span>',
-      }));
+      const readyMovies = (watchRes.movies || []).slice(0, 4).map(m => {
+        const g = Array.isArray(m.genres) && m.genres.length ? m.genres.slice(0, 2).join("/") : "";
+        return {
+          kind: "movie",
+          title: m.title,
+          meta: [m.year || "Movie", g, m.is_live_download ? "Live stream" : "Library"].filter(Boolean).join(" · "),
+          poster: m.poster_url,
+          stream: playable.movieMap.get(m.id),
+          badge: m.is_live_download
+            ? '<span class="badge badge-live jf-badge-tl"><span class="live-dot" aria-hidden="true"></span>Live</span>'
+            : '<span class="badge badge-ok jf-badge-tl">Ready</span>',
+        };
+      });
+      const readySeries = (watchRes.series || []).slice(0, 4).map(s => {
+        const g = Array.isArray(s.genres) && s.genres.length ? s.genres.slice(0, 2).join("/") : "";
+        return {
+          kind: "series",
+          title: s.title,
+          meta: [`${(s.playable_episodes || []).length} playable ep(s)`, g].filter(Boolean).join(" · "),
+          poster: s.poster_url,
+          href: `/series/${s.id}`,
+          badge: '<span class="badge badge-ok jf-badge-tl">Series</span>',
+        };
+      });
       const readyItems = [...readyMovies, ...readySeries].slice(0, 6);
       const readySec = document.getElementById("dash-ready-section");
       const readyGrid = document.getElementById("dash-ready-grid");
@@ -267,7 +363,7 @@
               </div>
               <div class="tile-body">
                 <h3 class="tile-title">${esc(item.title)}</h3>
-                <div class="tile-meta">${esc(item.meta)}</div>
+                <div class="tile-meta" title="${esc(item.meta)}">${esc(item.meta)}</div>
               </div>
             </article>
           `;
@@ -277,8 +373,8 @@
       }
 
       renderQueuePanel(document.getElementById("dash-queue"), queue, playable);
+      renderStoragePanel(document.getElementById("dash-storage"), status);
 
-      // Requests (only render panel when pending requests exist)
       const rWrap = document.getElementById("dash-requests-wrap");
       const rEl = document.getElementById("dash-requests");
       if (!isInteractionActive(rEl)) {
@@ -311,7 +407,6 @@
         }
       }
 
-      // Tasks
       const tEl = document.getElementById("dash-tasks");
       if (!isInteractionActive(tEl)) {
         tEl.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Job</th><th>Schedule</th><th></th></tr></thead><tbody>${
@@ -330,7 +425,6 @@
         }</tbody></table></div>`;
       }
 
-      // History
       const hEl = document.getElementById("dash-history");
       if (!history.length) {
         hEl.innerHTML = emptyState({
@@ -343,7 +437,7 @@
             <div class="activity-row">
               <div style="min-width:0">
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                  <span class="badge badge-neutral">${esc(ev.event_type)}</span>
+                  ${formatEventBadge(ev.event_type)}
                   <strong style="word-break:break-word">${esc(ev.title)}</strong>
                 </div>
               </div>

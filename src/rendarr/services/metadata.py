@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 from urllib.parse import quote
 
 import httpx
+
+_ORIG_ASYNC_CLIENT = httpx.AsyncClient
+_CATALOG_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+_META_GENRE_CACHE: dict[str, tuple[float, list[str]]] = {}
+_CATALOG_TTL_SECONDS = 300.0
+_GENRE_TTL_SECONDS = 1800.0
 
 TMDB_BASE = "https://api.themoviedb.org/3"
 TMDB_IMG_W500 = "https://image.tmdb.org/t/p/w500"
@@ -639,17 +646,22 @@ class MetadataService:
                 pass
         return None
 
-    async def _safe_imdb_suggest(self, query: str, kind: str) -> list[dict[str, Any]]:
+    async def _safe_imdb_suggest(
+        self, query: str, kind: str, *, client: httpx.AsyncClient | None = None
+    ) -> list[dict[str, Any]]:
         clean = query.strip()
         if not clean:
             return []
         first = clean[0].lower() if clean[0].isalnum() else "x"
         url = f"{IMDB_SUGGEST_BASE}/{first}/{quote(clean)}.json"
         try:
-            async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+            if client is not None:
                 resp = await client.get(url)
-                resp.raise_for_status()
-                rows = resp.json().get("d") or []
+            else:
+                async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as local_client:
+                    resp = await local_client.get(url)
+            resp.raise_for_status()
+            rows = resp.json().get("d") or []
         except (httpx.HTTPError, ValueError):
             return []
 
@@ -667,6 +679,8 @@ class MetadataService:
         page: int = 1,
         catalog: str = "top",
         genre: str = "",
+        *,
+        client: httpx.AsyncClient | None = None,
     ) -> list[dict[str, Any]]:
         cat_name = catalog if catalog in {"top", "year", "imdbRating"} else "top"
         clean_genre = _normalize_genre(genre)
@@ -688,54 +702,163 @@ class MetadataService:
         else:
             path = f"{CINEMETA_BASE}/catalog/{catalog_kind}/{cat_name}.json"
 
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
-                resp = await client.get(path)
+        use_cache = httpx.AsyncClient is _ORIG_ASYNC_CLIENT
+        now = time.monotonic()
+        metas: list[dict[str, Any]] | None = None
+        if use_cache and path in _CATALOG_CACHE:
+            exp, cached_metas = _CATALOG_CACHE[path]
+            if now < exp:
+                metas = cached_metas
+
+        if metas is None:
+            try:
+                if client is not None:
+                    resp = await client.get(path)
+                else:
+                    async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as local_client:
+                        resp = await local_client.get(path)
                 resp.raise_for_status()
                 metas = resp.json().get("metas") or []
-        except (httpx.HTTPError, ValueError):
-            return []
+                if use_cache and metas:
+                    if len(_CATALOG_CACHE) > 96:
+                        _CATALOG_CACHE.clear()
+                    _CATALOG_CACHE[path] = (now + _CATALOG_TTL_SECONDS, metas)
+            except (httpx.HTTPError, ValueError):
+                return []
         start = 0 if query else local_start
         return [_cinemeta_row_to_dict(row, catalog_kind) for row in metas[start : start + 20]]
+
+    async def _enrich_missing_genres(
+        self, items: list[dict[str, Any]], client: httpx.AsyncClient
+    ) -> None:
+        """Populate genres on search items via TVMaze/Cinemeta metadata when missing."""
+        use_cache = httpx.AsyncClient is _ORIG_ASYNC_CLIENT
+        now = time.monotonic()
+        pending: list[dict[str, Any]] = []
+        for item in items[:8]:
+            if item.get("genres"):
+                continue
+            imdb_id = item.get("imdb_id")
+            if not imdb_id:
+                continue
+            if use_cache and imdb_id in _META_GENRE_CACHE:
+                exp, cached_genres = _META_GENRE_CACHE[imdb_id]
+                if now < exp:
+                    item["genres"] = list(cached_genres)
+                    continue
+            pending.append(item)
+
+        if not pending:
+            return
+
+        async def _fetch_one(it: dict[str, Any]) -> None:
+            imdb_id = str(it.get("imdb_id") or "")
+            c_type = "series" if it.get("media_type") == "series" else "movie"
+            try:
+                resp = await client.get(f"{CINEMETA_BASE}/meta/{c_type}/{quote(imdb_id)}.json")
+                if resp.status_code != 200:
+                    return
+                meta = resp.json().get("meta")
+                if not isinstance(meta, dict):
+                    return
+                genres = [str(g).strip() for g in (meta.get("genres") or meta.get("genre") or []) if g]
+                if genres:
+                    it["genres"] = genres
+                    if use_cache:
+                        if len(_META_GENRE_CACHE) > 256:
+                            _META_GENRE_CACHE.clear()
+                        _META_GENRE_CACHE[imdb_id] = (now + _GENRE_TTL_SECONDS, genres)
+                if not it.get("overview") and meta.get("description"):
+                    it["overview"] = str(meta["description"])
+                if not it.get("vote_average") and meta.get("imdbRating"):
+                    try:
+                        it["vote_average"] = float(meta["imdbRating"])
+                    except (TypeError, ValueError):
+                        pass
+            except (httpx.HTTPError, ValueError):
+                pass
+
+        await asyncio.gather(*[_fetch_one(it) for it in pending[:6]])
 
     async def _safe_imdb_search(
         self, query: str, kind: str, *, prefer_catalog: bool = False
     ) -> list[dict[str, Any]]:
-        if not prefer_catalog:
-            suggest_items = await self._safe_imdb_suggest(query, kind)
-            if suggest_items:
-                return suggest_items
-        if kind == "movie":
-            return await self._safe_cinemeta_catalog("movie", query)
-        if kind == "series":
-            return await self._safe_cinemeta_catalog("series", query)
-        movies, series = await asyncio.gather(
-            self._safe_cinemeta_catalog("movie", query),
-            self._safe_cinemeta_catalog("series", query),
-        )
-        return _interleave_items(movies, series, limit=24)
+        async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+            if not prefer_catalog:
+                if kind in {"all", "series"}:
+                    suggest_items, tvmaze_items = await asyncio.gather(
+                        self._safe_imdb_suggest(query, kind, client=client),
+                        self._safe_tvmaze_search(query),
+                    )
+                else:
+                    suggest_items = await self._safe_imdb_suggest(query, kind, client=client)
+                    tvmaze_items = []
+
+                if suggest_items:
+                    tv_by_imdb = {
+                        it["imdb_id"]: it for it in tvmaze_items if it.get("imdb_id")
+                    }
+                    tv_by_title = {
+                        re.sub(r"[^a-z0-9]", "", (it.get("title") or "").lower()): it
+                        for it in tvmaze_items
+                    }
+                    for it in suggest_items:
+                        if it.get("media_type") == "series" and not it.get("genres"):
+                            match = tv_by_imdb.get(it.get("imdb_id") or "") or tv_by_title.get(
+                                re.sub(r"[^a-z0-9]", "", (it.get("title") or "").lower())
+                            )
+                            if match:
+                                if match.get("genres"):
+                                    it["genres"] = list(match["genres"])
+                                if not it.get("overview") and match.get("overview"):
+                                    it["overview"] = match["overview"]
+                                if not it.get("vote_average") and match.get("vote_average"):
+                                    it["vote_average"] = match["vote_average"]
+                    await self._enrich_missing_genres(suggest_items, client)
+                    return suggest_items
+
+            if kind == "movie":
+                res = await self._safe_cinemeta_catalog("movie", query, client=client)
+            elif kind == "series":
+                res = await self._safe_cinemeta_catalog("series", query, client=client)
+            else:
+                movies, series = await asyncio.gather(
+                    self._safe_cinemeta_catalog("movie", query, client=client),
+                    self._safe_cinemeta_catalog("series", query, client=client),
+                )
+                res = _interleave_items(movies, series, limit=24)
+            await self._enrich_missing_genres(res, client)
+            return res
 
     async def _safe_cinemeta_discover_kind(
-        self, catalog_kind: str, *, category: str, page: int, genre: str = ""
+        self,
+        catalog_kind: str,
+        *,
+        category: str,
+        page: int,
+        genre: str = "",
+        client: httpx.AsyncClient | None = None,
     ) -> list[dict[str, Any]]:
         catalog = self._cinemeta_catalog_for_category(category)
         clean_genre = _normalize_genre(genre)
         if clean_genre and catalog == "year":
-            raw = await self._safe_cinemeta_catalog(catalog_kind, page=page, catalog="year")
+            raw = await self._safe_cinemeta_catalog(
+                catalog_kind, page=page, catalog="year", client=client
+            )
             filtered = _filter_by_genre(raw, clean_genre)
             if filtered or page > 1:
                 return filtered
             top_genre = await self._safe_cinemeta_catalog(
-                catalog_kind, page=page, catalog="top", genre=clean_genre
+                catalog_kind, page=page, catalog="top", genre=clean_genre, client=client
             )
             return sorted(top_genre, key=lambda x: x.get("year") or 0, reverse=True)
 
         items = await self._safe_cinemeta_catalog(
-            catalog_kind, page=page, catalog=catalog, genre=clean_genre
+            catalog_kind, page=page, catalog=catalog, genre=clean_genre, client=client
         )
         if not items and catalog != "top":
             items = await self._safe_cinemeta_catalog(
-                catalog_kind, page=page, catalog="top", genre=clean_genre
+                catalog_kind, page=page, catalog="top", genre=clean_genre, client=client
             )
         return items
 
@@ -747,19 +870,24 @@ class MetadataService:
         page: int = 1,
         genre: str = "",
     ) -> list[dict[str, Any]]:
-        if kind == "movie":
-            return await self._safe_cinemeta_discover_kind(
-                "movie", category=category, page=page, genre=genre
+        async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+            if kind == "movie":
+                return await self._safe_cinemeta_discover_kind(
+                    "movie", category=category, page=page, genre=genre, client=client
+                )
+            if kind == "series":
+                return await self._safe_cinemeta_discover_kind(
+                    "series", category=category, page=page, genre=genre, client=client
+                )
+            movies, series = await asyncio.gather(
+                self._safe_cinemeta_discover_kind(
+                    "movie", category=category, page=page, genre=genre, client=client
+                ),
+                self._safe_cinemeta_discover_kind(
+                    "series", category=category, page=page, genre=genre, client=client
+                ),
             )
-        if kind == "series":
-            return await self._safe_cinemeta_discover_kind(
-                "series", category=category, page=page, genre=genre
-            )
-        movies, series = await asyncio.gather(
-            self._safe_cinemeta_discover_kind("movie", category=category, page=page, genre=genre),
-            self._safe_cinemeta_discover_kind("series", category=category, page=page, genre=genre),
-        )
-        return _interleave_items(movies, series, limit=24)
+            return _interleave_items(movies, series, limit=24)
 
     async def _imdb_movie_details(self, imdb_id: str) -> MetadataItem | None:
         try:

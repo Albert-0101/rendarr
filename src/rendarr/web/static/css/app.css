@@ -676,6 +676,14 @@ textarea {
   height: 40px;
 }
 
+.topbar-right .input {
+  height: 40px;
+  min-height: 40px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 13.5px;
+}
+
 .topbar-search {
   position: relative;
   display: flex;
@@ -843,6 +851,53 @@ textarea {
 }
 
 a.ledger-cell:hover {
+  background: var(--bg-elevated);
+}
+
+.ledger-progress {
+  height: 3px;
+  background: var(--bg-elevated);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.ledger-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 240ms ease;
+}
+
+.dash-idle-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+}
+
+.dash-storage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.dash-storage-row:last-child {
+  border-bottom: none;
+}
+
+.dash-health-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
   background: var(--bg-elevated);
 }
 
@@ -2133,9 +2188,9 @@ dialog.modal::backdrop {
 
 .modal-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 12px;
   padding: 15px 20px;
   border-bottom: 1px solid var(--border);
@@ -2144,7 +2199,36 @@ dialog.modal::backdrop {
 
 .modal-header > div {
   min-width: 0;
-  flex: 1 1 200px;
+  flex: 1 1 0;
+}
+
+.modal-header.modal-header-player {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px 12px;
+}
+
+.modal-header-player .modal-header-main {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.modal-header-player > #sp-close {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  align-self: start;
+}
+
+.modal-header-player > .player-sub-bar {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.modal-header-player > .player-sub-bar:not(:has(> :not([hidden]))) {
+  display: none;
 }
 
 .modal-title {
@@ -2991,6 +3075,13 @@ dialog.modal::backdrop {
     height: 42px;
   }
 
+  .topbar-right .input {
+    height: 42px;
+    min-height: 42px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
   .icon-btn {
     width: 42px;
   }
@@ -3460,6 +3551,14 @@ dialog.modal::backdrop {
 :root[data-density="compact"] .topbar-right .btn,
 :root[data-density="compact"] .topbar-right .icon-btn {
   height: 32px;
+}
+
+:root[data-density="compact"] .topbar-right .input {
+  height: 32px;
+  min-height: 32px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 13px;
 }
 
 :root[data-density="compact"] .icon-btn {

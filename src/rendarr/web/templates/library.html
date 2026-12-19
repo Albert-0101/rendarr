@@ -272,7 +272,8 @@
     const cardAttr = libTab === "watch"
       ? `data-watch-lib-movie="${m.id}" aria-label="Watch ${esc(m.title)}"`
       : `data-open-lib-movie="${m.id}" aria-label="View metadata for ${esc(m.title)}"`;
-    const metaLine = `${m.year || "Movie"}${m.runtime_minutes ? ` · ${m.runtime_minutes}m` : ""}${!m.monitored ? " · Paused" : ""}`;
+    const genreText = Array.isArray(m.genres) && m.genres.length ? esc(m.genres.slice(0, 2).join("/")) : "";
+    const metaLine = `${m.year || "Movie"}${m.runtime_minutes ? ` · ${m.runtime_minutes}m` : ""}${genreText ? ` · ${genreText}` : ""}${!m.monitored ? " · Paused" : ""}`;
     return `
       <article class="media-tile jf-card poster-card">
         <div class="poster-stage">
@@ -316,7 +317,8 @@
     const live = s.live_download_count > 0;
     const isWatchMode = libTab === "watch";
     const hasMissing = !s.episode_count || s.episode_file_count < s.episode_count;
-    const metaLine = `${s.year || "TV Series"}${s.network ? ` · ${esc(s.network)}` : ""}${!s.monitored ? " · Paused" : ""}`;
+    const genreText = Array.isArray(s.genres) && s.genres.length ? esc(s.genres.slice(0, 3).join("/")) : "";
+    const metaLine = `${s.year || "TV Series"}${s.network ? ` · ${esc(s.network)}` : ""}${genreText ? ` · ${genreText}` : ""}${!s.monitored ? " · Paused" : ""}`;
     const triggerHtml = isWatchMode
       ? `<button type="button" class="poster-trigger" data-open-lib-ws="${s.id}" aria-label="Browse ${esc(s.title)} playable episodes">`
       : `<a href="/series/${s.id}" class="poster-trigger" aria-label="Open ${esc(s.title)}">`;

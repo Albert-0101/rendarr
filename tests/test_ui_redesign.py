@@ -20,9 +20,16 @@ async def test_redesigned_ui_shell_and_pages(app_client):
         'id="nav-badge-requests"',
         'id="nav-badge-downloads"',
         'id="dash-ready-section"',
+        'id="dash-storage"',
+        'id="dash-status-line"',
         'id="btn-dash-scan"',
+        'class="modal-header modal-header-player"',
     ]:
         assert marker in home.text
+    sp_header = home.text.split('class="modal-header modal-header-player"', 1)[1].split(
+        '</div>\n    <div class="modal-body"', 1
+    )[0]
+    assert sp_header.index('id="sp-close"') < sp_header.index('class="player-sub-bar"')
 
     movies = await client.get("/movies")
     assert movies.status_code == 200

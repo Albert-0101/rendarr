@@ -290,7 +290,8 @@
         const pct = s.episode_count ? Math.round((s.episode_file_count / s.episode_count) * 100) : 0;
         const playable = s.playable_count > 0;
         const isWatchMode = seriesTab === "watch";
-        const metaLine = `${s.year || "TV Series"}${s.network ? ` · ${esc(s.network)}` : ""}`;
+        const genreText = Array.isArray(s.genres) && s.genres.length ? esc(s.genres.slice(0, 3).join("/")) : "";
+        const metaLine = `${s.year || "TV Series"}${s.network ? ` · ${esc(s.network)}` : ""}${genreText ? ` · ${genreText}` : ""}`;
         const triggerHtml = isWatchMode
           ? `<button type="button" class="poster-trigger" data-open-ws="${s.id}" aria-label="Browse ${esc(s.title)} playable episodes">`
           : `<a href="/series/${s.id}" class="poster-trigger" data-series-href="/series/${s.id}" aria-label="Open ${esc(s.title)}">`;
