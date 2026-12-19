@@ -1,12 +1,37 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="toolbar">
-  <form class="toolbar-left" id="discover-form" style="flex:1;max-width:660px">
+  <form class="toolbar-left" id="discover-form" style="flex:1;max-width:780px">
     <input class="input" id="discover-q" type="search" aria-label="Search movies and TV shows" placeholder="Search movies & TV shows by title..." style="flex:1;min-width:210px" autocomplete="off">
-    <select class="select" id="discover-type" aria-label="Filter by media type" style="width:140px">
+    <select class="select" id="discover-type" aria-label="Filter by media type" style="width:130px">
       <option value="multi">All Media</option>
       <option value="movie">Movies</option>
       <option value="series">TV Series</option>
+    </select>
+    <select class="select" id="discover-genre" aria-label="Filter by genre" style="width:145px">
+      <option value="">All Genres</option>
+      <option value="Action">Action</option>
+      <option value="Adventure">Adventure</option>
+      <option value="Animation">Animation</option>
+      <option value="Biography">Biography</option>
+      <option value="Comedy">Comedy</option>
+      <option value="Crime">Crime</option>
+      <option value="Documentary">Documentary</option>
+      <option value="Drama">Drama</option>
+      <option value="Family">Family</option>
+      <option value="Fantasy">Fantasy</option>
+      <option value="History">History</option>
+      <option value="Horror">Horror</option>
+      <option value="Mystery">Mystery</option>
+      <option value="Romance">Romance</option>
+      <option value="Sci-Fi">Sci-Fi</option>
+      <option value="Sport">Sport</option>
+      <option value="Thriller">Thriller</option>
+      <option value="War">War</option>
+      <option value="Western">Western</option>
+      <option value="Reality-TV">Reality-TV</option>
+      <option value="Talk-Show">Talk-Show</option>
+      <option value="Game-Show">Game-Show</option>
     </select>
     <button class="btn btn-primary" type="submit">Search</button>
   </form>
@@ -54,6 +79,7 @@
   let activeAbort = null;
   let currentType = "multi";
   let currentCategory = "trending";
+  let currentGenre = "";
   let libraryMovies = [];
   let librarySeries = [];
   let existingRequests = [];
@@ -109,6 +135,8 @@
   function renderTypeTabs() {
     const typeEl = document.getElementById("discover-type");
     if (typeEl && typeEl.value !== currentType) typeEl.value = currentType;
+    const genreEl = document.getElementById("discover-genre");
+    if (genreEl && genreEl.value !== currentGenre) genreEl.value = currentGenre;
     document.querySelectorAll("[data-discover-cat]").forEach(btn => {
       const isActive = btn.dataset.discoverCat === currentCategory;
       btn.classList.toggle("active", isActive);
@@ -454,12 +482,15 @@
       else url.searchParams.delete("media_type");
       if (currentCategory !== "trending") url.searchParams.set("category", currentCategory);
       else url.searchParams.delete("category");
+      if (currentGenre) url.searchParams.set("genre", currentGenre);
+      else url.searchParams.delete("genre");
       window.history.replaceState({}, "", url.toString());
     }
 
+    const genreParam = currentGenre ? `&genre=${encodeURIComponent(currentGenre)}` : "";
     const endpoint = q
-      ? `/api/discover/search?q=${encodeURIComponent(q)}&media_type=${encodeURIComponent(type)}&page=1`
-      : `/api/discover?media_type=${encodeURIComponent(type === "multi" ? "all" : type)}&category=${encodeURIComponent(currentCategory)}&page=1`;
+      ? `/api/discover/search?q=${encodeURIComponent(q)}&media_type=${encodeURIComponent(type)}${genreParam}&page=1`
+      : `/api/discover?media_type=${encodeURIComponent(type === "multi" ? "all" : type)}&category=${encodeURIComponent(currentCategory)}${genreParam}&page=1`;
 
     try {
       const [data] = await Promise.all([api(endpoint, { signal }), refreshKnownState()]);
@@ -495,9 +526,10 @@
     const nextPage = currentPage + 1;
     const q = document.getElementById("discover-q").value.trim();
     const type = currentType;
+    const genreParam = currentGenre ? `&genre=${encodeURIComponent(currentGenre)}` : "";
     const endpoint = q
-      ? `/api/discover/search?q=${encodeURIComponent(q)}&media_type=${encodeURIComponent(type)}&page=${nextPage}`
-      : `/api/discover?media_type=${encodeURIComponent(type === "multi" ? "all" : type)}&category=${encodeURIComponent(currentCategory)}&page=${nextPage}`;
+      ? `/api/discover/search?q=${encodeURIComponent(q)}&media_type=${encodeURIComponent(type)}${genreParam}&page=${nextPage}`
+      : `/api/discover?media_type=${encodeURIComponent(type === "multi" ? "all" : type)}&category=${encodeURIComponent(currentCategory)}${genreParam}&page=${nextPage}`;
 
     try {
       const data = await api(endpoint);
@@ -537,6 +569,7 @@
     const q = params.get("q");
     const catParam = (params.get("category") || "").toLowerCase();
     if (catParam === "popular" || catParam === "trending" || catParam === "new") currentCategory = catParam;
+    currentGenre = (params.get("genre") || "").trim();
     currentType = normalizeType(params.get("media_type"));
     if (q) document.getElementById("discover-q").value = q;
     await runDiscover({ updateUrl: false });
@@ -581,6 +614,11 @@
 
   document.getElementById("discover-type").addEventListener("change", (e) => {
     currentType = normalizeType(e.target.value);
+    runDiscover();
+  });
+
+  document.getElementById("discover-genre").addEventListener("change", (e) => {
+    currentGenre = (e.target.value || "").trim();
     runDiscover();
   });
 

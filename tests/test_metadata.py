@@ -473,3 +473,84 @@ async def test_discover_trending_and_popular_use_distinct_catalogs(
     assert "/catalog/movie/imdbRating.json" in seen_paths
     assert "/catalog/movie/top.json" in seen_paths
     assert "/catalog/movie/year.json" in seen_paths
+
+
+@pytest.mark.asyncio
+async def test_discover_genre_filtering_across_categories(
+    app_client, monkeypatch: pytest.MonkeyPatch
+):
+    seen_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        if request.url.path == "/catalog/movie/top/genre=Comedy.json":
+            return httpx.Response(
+                200,
+                json={
+                    "metas": [
+                        {
+                            "id": "tt7001",
+                            "type": "movie",
+                            "name": "Funny Movie",
+                            "year": "2025",
+                            "genres": ["Comedy"],
+                        }
+                    ]
+                },
+            )
+        if request.url.path == "/catalog/movie/imdbRating/genre=Action.json":
+            return httpx.Response(
+                200,
+                json={
+                    "metas": [
+                        {
+                            "id": "tt7002",
+                            "type": "movie",
+                            "name": "Action Hit",
+                            "year": "2026",
+                            "genres": ["Action"],
+                        }
+                    ]
+                },
+            )
+        if request.url.path == "/catalog/movie/year.json":
+            return httpx.Response(
+                200,
+                json={
+                    "metas": [
+                        {
+                            "id": "tt7003",
+                            "type": "movie",
+                            "name": "New Drama",
+                            "year": "2026",
+                            "genres": ["Drama"],
+                        },
+                        {
+                            "id": "tt7004",
+                            "type": "movie",
+                            "name": "New Comedy",
+                            "year": "2026",
+                            "genres": ["Comedy"],
+                        },
+                    ]
+                },
+            )
+        return httpx.Response(404, json={})
+
+    _patch_mock_transport(monkeypatch, handler)
+    _, client, _ = app_client
+
+    pop_comedy = await client.get("/api/discover?media_type=movie&category=popular&genre=Comedy")
+    assert pop_comedy.status_code == 200
+    assert [i["title"] for i in pop_comedy.json()["results"]] == ["Funny Movie"]
+
+    trend_action = await client.get("/api/discover?media_type=movie&category=trending&genre=Action")
+    assert trend_action.status_code == 200
+    assert [i["title"] for i in trend_action.json()["results"]] == ["Action Hit"]
+
+    new_comedy = await client.get("/api/discover?media_type=movie&category=new&genre=Comedy")
+    assert new_comedy.status_code == 200
+    assert [i["title"] for i in new_comedy.json()["results"]] == ["New Comedy"]
+
+    assert "/catalog/movie/top/genre=Comedy.json" in seen_paths
+    assert "/catalog/movie/imdbRating/genre=Action.json" in seen_paths
