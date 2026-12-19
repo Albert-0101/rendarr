@@ -423,12 +423,12 @@ async def test_discover_trending_and_popular_use_distinct_catalogs(
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen_paths.append(request.url.path)
-        if request.url.path == "/catalog/movie/year.json":
+        if request.url.path == "/catalog/movie/imdbRating.json":
             return httpx.Response(
                 200,
                 json={"metas": [{"id": "tt1001", "type": "movie", "name": "Trending Movie", "year": "2026"}]},
             )
-        if request.url.path == "/catalog/series/year.json":
+        if request.url.path == "/catalog/series/imdbRating.json":
             return httpx.Response(
                 200,
                 json={"metas": [{"id": "tt2001", "type": "series", "name": "Trending Show", "year": "2026"}]},
@@ -443,6 +443,16 @@ async def test_discover_trending_and_popular_use_distinct_catalogs(
                 200,
                 json={"metas": [{"id": "tt4001", "type": "series", "name": "Popular Show", "year": "2024"}]},
             )
+        if request.url.path == "/catalog/movie/year.json":
+            return httpx.Response(
+                200,
+                json={"metas": [{"id": "tt5001", "type": "movie", "name": "New Movie", "year": "2026"}]},
+            )
+        if request.url.path == "/catalog/series/year.json":
+            return httpx.Response(
+                200,
+                json={"metas": [{"id": "tt6001", "type": "series", "name": "New Show", "year": "2026"}]},
+            )
         return httpx.Response(404, json={})
 
     _patch_mock_transport(monkeypatch, handler)
@@ -456,5 +466,10 @@ async def test_discover_trending_and_popular_use_distinct_catalogs(
     assert popular.status_code == 200
     assert [i["title"] for i in popular.json()["results"]] == ["Popular Movie", "Popular Show"]
 
-    assert "/catalog/movie/year.json" in seen_paths
+    new_rel = await client.get("/api/discover?media_type=all&category=new&page=1")
+    assert new_rel.status_code == 200
+    assert [i["title"] for i in new_rel.json()["results"]] == ["New Movie", "New Show"]
+
+    assert "/catalog/movie/imdbRating.json" in seen_paths
     assert "/catalog/movie/top.json" in seen_paths
+    assert "/catalog/movie/year.json" in seen_paths

@@ -14,6 +14,7 @@
     <div class="jf-tabs" id="discover-cat-tabs" role="tablist" aria-label="Discovery category">
       <button type="button" class="jf-tab active" data-discover-cat="trending">Trending</button>
       <button type="button" class="jf-tab" data-discover-cat="popular">Popular</button>
+      <button type="button" class="jf-tab" data-discover-cat="new">New</button>
     </div>
     <span class="badge badge-neutral" id="discover-source">Loading source...</span>
   </div>
@@ -535,7 +536,7 @@
     const params = new URLSearchParams(window.location.search);
     const q = params.get("q");
     const catParam = (params.get("category") || "").toLowerCase();
-    if (catParam === "popular" || catParam === "trending") currentCategory = catParam;
+    if (catParam === "popular" || catParam === "trending" || catParam === "new") currentCategory = catParam;
     currentType = normalizeType(params.get("media_type"));
     if (q) document.getElementById("discover-q").value = q;
     await runDiscover({ updateUrl: false });

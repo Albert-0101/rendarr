@@ -373,10 +373,19 @@ class MetadataService:
                 pass
         return []
 
+    @staticmethod
+    def _cinemeta_catalog_for_category(category: str) -> str:
+        cat = (category or "trending").strip().lower()
+        if cat == "popular":
+            return "top"
+        if cat == "new":
+            return "year"
+        return "imdbRating"
+
     async def _free_movies_page(
         self, q_term: str, page: int, *, category: str = "trending"
     ) -> list[dict[str, Any]]:
-        catalog = "year" if category == "trending" else "top"
+        catalog = self._cinemeta_catalog_for_category(category)
         items = await self._safe_cinemeta_catalog("movie", page=page, catalog=catalog)
         if not items and catalog != "top":
             items = await self._safe_cinemeta_catalog("movie", page=page, catalog="top")
@@ -525,11 +534,11 @@ class MetadataService:
         first = clean[0].lower() if clean[0].isalnum() else "x"
         url = f"{IMDB_SUGGEST_BASE}/{first}/{quote(clean)}.json"
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
+            async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
                 resp = await client.get(url)
                 resp.raise_for_status()
                 rows = resp.json().get("d") or []
-        except httpx.HTTPError:
+        except (httpx.HTTPError, ValueError):
             return []
 
         items: list[dict[str, Any]] = []
@@ -549,11 +558,11 @@ class MetadataService:
             else f"{CINEMETA_BASE}/catalog/{catalog_kind}/{cat_name}.json"
         )
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
+            async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
                 resp = await client.get(path)
                 resp.raise_for_status()
                 metas = resp.json().get("metas") or []
-        except httpx.HTTPError:
+        except (httpx.HTTPError, ValueError):
             return []
         start = 0 if query else max(0, (page - 1) * 20)
         return [_cinemeta_row_to_dict(row, catalog_kind) for row in metas[start : start + 20]]
@@ -575,7 +584,7 @@ class MetadataService:
     async def _safe_cinemeta_discover_kind(
         self, catalog_kind: str, *, category: str, page: int
     ) -> list[dict[str, Any]]:
-        catalog = "year" if category == "trending" else "top"
+        catalog = self._cinemeta_catalog_for_category(category)
         items = await self._safe_cinemeta_catalog(catalog_kind, page=page, catalog=catalog)
         if not items and catalog != "top":
             items = await self._safe_cinemeta_catalog(catalog_kind, page=page, catalog="top")
@@ -596,7 +605,7 @@ class MetadataService:
 
     async def _imdb_movie_details(self, imdb_id: str) -> MetadataItem | None:
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
+            async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
                 resp = await client.get(f"{CINEMETA_BASE}/meta/movie/{quote(imdb_id)}.json")
                 resp.raise_for_status()
                 meta = resp.json().get("meta")
@@ -615,20 +624,20 @@ class MetadataService:
                     released_date=_parse_date(parsed.get("released_date")),
                     vote_average=parsed.get("vote_average"),
                 )
-        except httpx.HTTPError:
+        except (httpx.HTTPError, ValueError):
             pass
         return None
 
     async def _imdb_series_details(self, imdb_id: str) -> MetadataItem | None:
         meta: dict[str, Any] = {}
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
+            async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
                 resp = await client.get(f"{CINEMETA_BASE}/meta/series/{quote(imdb_id)}.json")
                 resp.raise_for_status()
                 raw_meta = resp.json().get("meta")
                 if isinstance(raw_meta, dict):
                     meta = raw_meta
-        except httpx.HTTPError:
+        except (httpx.HTTPError, ValueError):
             meta = {}
 
         episodes: list[dict[str, Any]] = []
@@ -751,6 +760,46 @@ class MetadataService:
                     if (parsed := _tmdb_row_to_dict(row, default_kind=tmdb_kind)) is not None
                 ]
                 return items
+
+            if category == "new":
+                if kind == "all":
+                    m_resp, t_resp = await asyncio.gather(
+                        client.get(
+                            f"{TMDB_BASE}/movie/now_playing",
+                            params=self._tmdb_params(page=page),
+                        ),
+                        client.get(
+                            f"{TMDB_BASE}/tv/on_the_air",
+                            params=self._tmdb_params(page=page),
+                        ),
+                    )
+                    m_resp.raise_for_status()
+                    t_resp.raise_for_status()
+                    movies = [
+                        parsed
+                        for row in m_resp.json().get("results", [])[:12]
+                        if (parsed := _tmdb_row_to_dict(row, default_kind="movie")) is not None
+                    ]
+                    series = [
+                        parsed
+                        for row in t_resp.json().get("results", [])[:12]
+                        if (parsed := _tmdb_row_to_dict(row, default_kind="tv")) is not None
+                    ]
+                    return _interleave_items(movies, series, limit=24)
+
+                tmdb_path = "tv/on_the_air" if kind == "series" else "movie/now_playing"
+                tmdb_default = "tv" if kind == "series" else "movie"
+                resp = await client.get(
+                    f"{TMDB_BASE}/{tmdb_path}",
+                    params=self._tmdb_params(page=page),
+                )
+                resp.raise_for_status()
+                results = resp.json().get("results", [])
+                return [
+                    parsed
+                    for row in results[:24]
+                    if (parsed := _tmdb_row_to_dict(row, default_kind=tmdb_default)) is not None
+                ]
 
             if kind == "all":
                 m_resp, t_resp = await asyncio.gather(
