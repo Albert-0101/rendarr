@@ -312,14 +312,15 @@ class MetadataService:
         self, media_type: str = "all", category: str = "trending", page: int = 1
     ) -> list[dict[str, Any]]:
         kind = _normalize_media_type(media_type)
+        cat = (category or "trending").strip().lower()
         if page == 1:
-            imdb_items = await self._safe_imdb_discover(kind)
+            imdb_items = await self._safe_imdb_discover(kind, category=cat)
             if imdb_items:
                 return _filter_by_media_type(imdb_items, kind)
 
             if self.tmdb_api_key:
                 try:
-                    items = await self._tmdb_discover(kind, category, page=page)
+                    items = await self._tmdb_discover(kind, cat, page=page)
                     if items:
                         return _filter_by_media_type(items, kind)
                 except httpx.HTTPError:
@@ -343,33 +344,42 @@ class MetadataService:
         ]
         q_term = discover_queries[(page - 2) % len(discover_queries)]
         if kind == "movie":
-            items = await self._free_movies_page(q_term, page)
+            items = await self._free_movies_page(q_term, page, category=cat)
             if items:
                 return items
         elif kind == "series":
-            items = await self._safe_tvmaze_discover(page=page)
+            items = await self._safe_imdb_discover("series", category=cat, page=page)
+            if not items:
+                items = await self._safe_tvmaze_discover(page=page)
             if items:
                 return items
         else:
             movies_res, series_res = await asyncio.gather(
-                self._free_movies_page(q_term, page),
-                self._safe_tvmaze_discover(page=page),
+                self._free_movies_page(q_term, page, category=cat),
+                self._safe_imdb_discover("series", category=cat, page=page),
             )
+            if not series_res:
+                series_res = await self._safe_tvmaze_discover(page=page)
             combined = _interleave_items(movies_res, series_res, limit=24)
             if combined:
                 return combined
 
         if self.tmdb_api_key:
             try:
-                items = await self._tmdb_discover(kind, category, page=page)
+                items = await self._tmdb_discover(kind, cat, page=page)
                 if items:
                     return _filter_by_media_type(items, kind)
             except httpx.HTTPError:
                 pass
         return []
 
-    async def _free_movies_page(self, q_term: str, page: int) -> list[dict[str, Any]]:
-        items = await self._safe_cinemeta_catalog("movie", page=page)
+    async def _free_movies_page(
+        self, q_term: str, page: int, *, category: str = "trending"
+    ) -> list[dict[str, Any]]:
+        catalog = "year" if category == "trending" else "top"
+        items = await self._safe_cinemeta_catalog("movie", page=page, catalog=catalog)
+        if not items and catalog != "top":
+            items = await self._safe_cinemeta_catalog("movie", page=page, catalog="top")
         if items:
             return items
         items = await self._safe_cinemeta_catalog("movie", query=q_term)
@@ -530,12 +540,13 @@ class MetadataService:
         return _filter_by_media_type(items, kind)[:24]
 
     async def _safe_cinemeta_catalog(
-        self, catalog_kind: str, query: str = "", page: int = 1
+        self, catalog_kind: str, query: str = "", page: int = 1, catalog: str = "top"
     ) -> list[dict[str, Any]]:
+        cat_name = catalog if catalog in {"top", "year", "imdbRating"} else "top"
         path = (
             f"{CINEMETA_BASE}/catalog/{catalog_kind}/top/search={quote(query)}.json"
             if query
-            else f"{CINEMETA_BASE}/catalog/{catalog_kind}/top.json"
+            else f"{CINEMETA_BASE}/catalog/{catalog_kind}/{cat_name}.json"
         )
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
@@ -561,14 +572,25 @@ class MetadataService:
         )
         return _interleave_items(movies, series, limit=24)
 
-    async def _safe_imdb_discover(self, kind: str) -> list[dict[str, Any]]:
+    async def _safe_cinemeta_discover_kind(
+        self, catalog_kind: str, *, category: str, page: int
+    ) -> list[dict[str, Any]]:
+        catalog = "year" if category == "trending" else "top"
+        items = await self._safe_cinemeta_catalog(catalog_kind, page=page, catalog=catalog)
+        if not items and catalog != "top":
+            items = await self._safe_cinemeta_catalog(catalog_kind, page=page, catalog="top")
+        return items
+
+    async def _safe_imdb_discover(
+        self, kind: str, *, category: str = "trending", page: int = 1
+    ) -> list[dict[str, Any]]:
         if kind == "movie":
-            return await self._safe_cinemeta_catalog("movie")
+            return await self._safe_cinemeta_discover_kind("movie", category=category, page=page)
         if kind == "series":
-            return await self._safe_cinemeta_catalog("series")
+            return await self._safe_cinemeta_discover_kind("series", category=category, page=page)
         movies, series = await asyncio.gather(
-            self._safe_cinemeta_catalog("movie"),
-            self._safe_cinemeta_catalog("series"),
+            self._safe_cinemeta_discover_kind("movie", category=category, page=page),
+            self._safe_cinemeta_discover_kind("series", category=category, page=page),
         )
         return _interleave_items(movies, series, limit=24)
 

@@ -109,7 +109,9 @@
     const typeEl = document.getElementById("discover-type");
     if (typeEl && typeEl.value !== currentType) typeEl.value = currentType;
     document.querySelectorAll("[data-discover-cat]").forEach(btn => {
-      btn.classList.toggle("active", btn.dataset.discoverCat === currentCategory);
+      const isActive = btn.dataset.discoverCat === currentCategory;
+      btn.classList.toggle("active", isActive);
+      btn.setAttribute("aria-selected", String(isActive));
     });
     const catWrap = document.getElementById("discover-cat-tabs");
     if (catWrap) {
@@ -449,6 +451,8 @@
       else url.searchParams.delete("q");
       if (type !== "multi") url.searchParams.set("media_type", type);
       else url.searchParams.delete("media_type");
+      if (currentCategory !== "trending") url.searchParams.set("category", currentCategory);
+      else url.searchParams.delete("category");
       window.history.replaceState({}, "", url.toString());
     }
 
@@ -530,6 +534,8 @@
   async function loadInitial() {
     const params = new URLSearchParams(window.location.search);
     const q = params.get("q");
+    const catParam = (params.get("category") || "").toLowerCase();
+    if (catParam === "popular" || catParam === "trending") currentCategory = catParam;
     currentType = normalizeType(params.get("media_type"));
     if (q) document.getElementById("discover-q").value = q;
     await runDiscover({ updateUrl: false });
@@ -580,7 +586,7 @@
   document.querySelectorAll("[data-discover-cat]").forEach(btn => {
     btn.addEventListener("click", () => {
       currentCategory = btn.dataset.discoverCat;
-      runDiscover({ updateUrl: false });
+      runDiscover({ updateUrl: true });
     });
   });
 

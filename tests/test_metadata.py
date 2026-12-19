@@ -413,3 +413,48 @@ async def test_imdb_is_primary_and_tmdb_is_only_fallback_and_ui_does_not_ask_for
     assert discover_page.status_code == 200
     assert "Add TMDB key" not in discover_page.text
     assert "TMDB API key" not in discover_page.text
+
+
+@pytest.mark.asyncio
+async def test_discover_trending_and_popular_use_distinct_catalogs(
+    app_client, monkeypatch: pytest.MonkeyPatch
+):
+    seen_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        if request.url.path == "/catalog/movie/year.json":
+            return httpx.Response(
+                200,
+                json={"metas": [{"id": "tt1001", "type": "movie", "name": "Trending Movie", "year": "2026"}]},
+            )
+        if request.url.path == "/catalog/series/year.json":
+            return httpx.Response(
+                200,
+                json={"metas": [{"id": "tt2001", "type": "series", "name": "Trending Show", "year": "2026"}]},
+            )
+        if request.url.path == "/catalog/movie/top.json":
+            return httpx.Response(
+                200,
+                json={"metas": [{"id": "tt3001", "type": "movie", "name": "Popular Movie", "year": "2024"}]},
+            )
+        if request.url.path == "/catalog/series/top.json":
+            return httpx.Response(
+                200,
+                json={"metas": [{"id": "tt4001", "type": "series", "name": "Popular Show", "year": "2024"}]},
+            )
+        return httpx.Response(404, json={})
+
+    _patch_mock_transport(monkeypatch, handler)
+    _, client, _ = app_client
+
+    trending = await client.get("/api/discover?media_type=all&category=trending&page=1")
+    assert trending.status_code == 200
+    assert [i["title"] for i in trending.json()["results"]] == ["Trending Movie", "Trending Show"]
+
+    popular = await client.get("/api/discover?media_type=all&category=popular&page=1")
+    assert popular.status_code == 200
+    assert [i["title"] for i in popular.json()["results"]] == ["Popular Movie", "Popular Show"]
+
+    assert "/catalog/movie/year.json" in seen_paths
+    assert "/catalog/movie/top.json" in seen_paths
