@@ -218,7 +218,7 @@ class SubtitleService:
         if episode_number is not None:
             params["episode_number"] = episode_number
 
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
+        async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
             resp = await client.get(
                 f"{OPENSUBTITLES_API}/subtitles",
                 params=params,
@@ -349,17 +349,13 @@ class SubtitleService:
             return_exceptions=True,
         )
         combined: list[SubtitleSearchResult] = []
-        errors: list[Exception] = []
         for name, result in zip(provider_names, outcomes, strict=True):
             if isinstance(result, asyncio.CancelledError):
                 raise result
             if isinstance(result, Exception):
-                errors.append(result)
                 logger.warning("Subtitle search failed for %s (%s)", name, type(result).__name__)
             else:
                 combined.extend(result)
-        if errors and not combined:
-            raise RuntimeError(f"Subtitle searches failed for {len(errors)} provider(s)")
 
         for item in combined:
             s_score, s_matched = score_subtitle_sync(
@@ -406,7 +402,7 @@ class SubtitleService:
                 raise ValueError("Unsupported subtitle provider result")
             if not self.api_key:
                 raise ValueError("OpenSubtitles API key is not configured in Settings")
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
+            async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
                 dl_resp = await client.post(
                     f"{OPENSUBTITLES_API}/download",
                     json={"file_id": int(file_id) if file_id.isdigit() else file_id},
@@ -661,26 +657,47 @@ async def ensure_subtitles_for_media(
             "tracks": local_tracks,
         }
 
-    best = candidates[0]
-    saved = await svc.download_to_sidecar(
-        file_id=best.file_id,
-        video_path=video_path,
-        language=best.language or (wanted_lang or prefs[0]),
-        referer=best.referer,
-    )
+    chosen: SubtitleSearchResult | None = None
+    saved: Path | None = None
+    for candidate in candidates[:5]:
+        try:
+            saved = await svc.download_to_sidecar(
+                file_id=candidate.file_id,
+                video_path=video_path,
+                language=candidate.language or (wanted_lang or prefs[0]),
+                referer=candidate.referer,
+            )
+            chosen = candidate
+            break
+        except (httpx.HTTPError, ValueError, OSError) as exc:
+            logger.warning(
+                "Subtitle download failed for %s (%s): %s",
+                candidate.provider,
+                type(exc).__name__,
+                exc,
+            )
+    if not chosen or not saved:
+        return {
+            "source": "none",
+            "provider": None,
+            "sync_matched": False,
+            "preferred_languages": prefs,
+            "tracks": local_tracks,
+        }
+
     await record_downloaded_subtitle(
         session,
         media_type=media_type,
         media_id=media_id,
-        language=best.language or (wanted_lang or prefs[0]),
+        language=chosen.language or (wanted_lang or prefs[0]),
         subtitle_path=saved,
         video_path=video_path,
     )
     updated_tracks = find_sidecar_subtitle_files(video_path, search_root=search_root)
     return {
         "source": "online",
-        "provider": best.provider,
-        "sync_matched": best.sync_matched,
+        "provider": chosen.provider,
+        "sync_matched": chosen.sync_matched,
         "preferred_languages": prefs,
         "tracks": updated_tracks,
     }

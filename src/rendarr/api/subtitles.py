@@ -5,12 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rendarr.api.deps import get_db
 from rendarr.models import Episode, Movie, Series
 from rendarr.schemas import SubtitleDownloadIn, SubtitleSearchResult
+from rendarr.services.importer import find_largest_video
 from rendarr.services.settings_store import get_effective_settings
 from rendarr.services.subtitles import SubtitleService, list_missing_subtitles, record_downloaded_subtitle
 
@@ -95,11 +97,12 @@ async def download_subtitle(
     if not entity or not entity.file_path:
         raise HTTPException(status_code=400, detail="Media item has no imported video file on disk")
 
-    video_path = Path(entity.file_path)
+    raw_path = Path(entity.file_path)
+    video_path = find_largest_video(raw_path) or raw_path
     svc = SubtitleService(api_key=api_key, subdl_api_key=subdl_api_key)
-    file_id = payload.file_id
-    referer: str | None = None
-    if not file_id:
+    saved: Path | None = None
+    last_err: Exception | None = None
+    if not payload.file_id:
         matches = await svc.search(
             query=query,
             languages=[payload.language],
@@ -112,15 +115,34 @@ async def download_subtitle(
         )
         if not matches:
             raise HTTPException(status_code=404, detail="No matching subtitles found")
-        file_id = matches[0].file_id
-        referer = matches[0].referer
+        for match in matches[:5]:
+            try:
+                saved = await svc.download_to_sidecar(
+                    file_id=match.file_id,
+                    video_path=video_path,
+                    language=payload.language,
+                    referer=match.referer,
+                )
+                break
+            except (httpx.HTTPError, ValueError, OSError) as exc:
+                last_err = exc
+    else:
+        try:
+            saved = await svc.download_to_sidecar(
+                file_id=payload.file_id,
+                video_path=video_path,
+                language=payload.language,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except (httpx.HTTPError, OSError) as exc:
+            raise HTTPException(status_code=502, detail=f"Subtitle download failed: {exc}") from exc
 
-    saved = await svc.download_to_sidecar(
-        file_id=file_id,
-        video_path=video_path,
-        language=payload.language,
-        referer=referer,
-    )
+    if saved is None:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Subtitle download failed across providers: {last_err}",
+        )
     await record_downloaded_subtitle(
         session,
         media_type=payload.media_type,

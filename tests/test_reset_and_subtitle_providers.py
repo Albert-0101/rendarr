@@ -386,3 +386,118 @@ async def test_delete_all_media_files_from_disk(app_client, tmp_path):
     movie_after = (await client.get(f"/api/movies/{movie_id}")).json()
     assert movie_after["has_file"] is False
     assert movie_after["file_path"] is None
+
+
+@pytest.mark.asyncio
+async def test_subtitle_fetch_handles_301_redirects_provider_errors_and_fallbacks(
+    app_client, tmp_path, monkeypatch: pytest.MonkeyPatch
+):
+    app, client, _ = app_client
+
+    video_file = tmp_path / "Inception.2010.1080p.WEB-DL.mkv"
+    video_file.write_bytes(b"v" * (128 * 1024))
+
+    m_resp = await client.post("/api/movies", json={"title": "Inception", "year": 2010})
+    assert m_resp.status_code == 201
+    movie_id = m_resp.json()["id"]
+
+    await client.put("/api/system/settings", json={"opensubtitles_api_key": "test-os-key"})
+
+    async with app.state.db.session_factory() as session:
+        m = await session.get(Movie, movie_id)
+        m.has_file = True
+        m.file_path = str(video_file)
+        m.file_size_bytes = video_file.stat().st_size
+        await session.commit()
+
+    # 1. Provider failures (e.g. Podnapisi ConnectError + SubDB 404 + OpenSubtitles 503) must NOT 500
+    def fail_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "www.podnapisi.net":
+            raise httpx.ConnectError("connection reset", request=request)
+        if request.url.host == "api.thesubdb.com":
+            return httpx.Response(404)
+        return httpx.Response(503)
+
+    orig_client = httpx.AsyncClient
+    fail_transport = httpx.MockTransport(fail_handler)
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda *args, **kwargs: orig_client(*args, **{**kwargs, "transport": fail_transport}),
+    )
+
+    auto_none = await client.post(f"/api/movies/{movie_id}/subtitles/auto")
+    assert auto_none.status_code == 200
+    assert auto_none.json()["source"] == "none"
+
+    dl_none = await client.post(
+        "/api/subtitles/download",
+        json={"media_type": "movie", "media_id": movie_id, "language": "en"},
+    )
+    assert dl_none.status_code == 404
+
+    # 2. OpenSubtitles 301 redirect + fallback from failing candidate #1 to working candidate #2
+    def redirect_and_fallback_handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if request.url.host == "api.opensubtitles.com" and "/api/v1/subtitles" in url:
+            if request.url.params.get("query") == "Inception":
+                return httpx.Response(
+                    301,
+                    headers={"Location": "/api/v1/subtitles?languages=en&query=inception"},
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "attributes": {
+                                "language": "en",
+                                "release": "Inception.2010.1080p.WEB-DL",
+                                "download_count": 900,
+                                "files": [{"file_id": 111, "file_name": "bad.srt"}],
+                            }
+                        },
+                        {
+                            "attributes": {
+                                "language": "en",
+                                "release": "Inception.2010.1080p.BluRay",
+                                "download_count": 400,
+                                "files": [{"file_id": 222, "file_name": "good.srt"}],
+                            }
+                        },
+                    ]
+                },
+            )
+        if request.url.host == "api.opensubtitles.com" and "/api/v1/download" in url:
+            if b"111" in request.content:
+                return httpx.Response(406, json={"message": "quota"})
+            return httpx.Response(200, json={"link": "https://cdn.opensubtitles.com/sub/222.srt"})
+        if request.url.host == "cdn.opensubtitles.com":
+            return httpx.Response(
+                200,
+                content=b"1\n00:00:01,000 --> 00:00:03,000\nDream within a dream.\n",
+            )
+        if request.url.host == "www.podnapisi.net":
+            raise httpx.ConnectError("connection reset", request=request)
+        return httpx.Response(404)
+
+    ok_transport = httpx.MockTransport(redirect_and_fallback_handler)
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda *args, **kwargs: orig_client(*args, **{**kwargs, "transport": ok_transport}),
+    )
+
+    auto_ok = await client.post(f"/api/movies/{movie_id}/subtitles/auto")
+    assert auto_ok.status_code == 200
+    assert auto_ok.json()["source"] == "online"
+    assert auto_ok.json()["provider"] == "opensubtitles"
+    assert len(auto_ok.json()["tracks"]) == 1
+
+    # Also verify /api/subtitles/download succeeds with the fallback candidate
+    dl_ok = await client.post(
+        "/api/subtitles/download",
+        json={"media_type": "movie", "media_id": movie_id, "language": "en"},
+    )
+    assert dl_ok.status_code == 200
+    assert dl_ok.json()["ok"] is True

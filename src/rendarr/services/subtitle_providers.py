@@ -92,7 +92,7 @@ async def search_subdl(
     if episode_number is not None:
         params["episode_number"] = episode_number
 
-    async with httpx.AsyncClient(timeout=timeout) as client:
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
         response = await client.get(SUBDL_API, params=params)
         response.raise_for_status()
         rows = response.json().get("subtitles", [])
@@ -104,7 +104,10 @@ async def search_subdl(
         if not raw_url:
             continue
         url = urljoin("https://subdl.com", str(raw_url))
-        url = _valid_download_url("subdl", url)
+        try:
+            url = _valid_download_url("subdl", url)
+        except ValueError:
+            continue
         language = _normalize_result_language(row.get("language") or row.get("lang"))
         if language == "und":
             continue
@@ -173,7 +176,10 @@ async def search_podnapisi(
                 continue
             if not re.search(r"/download(?:/|$)|download=", href, flags=re.IGNORECASE):
                 continue
-            url = _valid_download_url("podnapisi", urljoin(page_url, html.unescape(href)))
+            try:
+                url = _valid_download_url("podnapisi", urljoin(page_url, html.unescape(href)))
+            except ValueError:
+                continue
             lang_match = re.search(
                 r"(?:data-language|lang)=[\"']([^\"']+)[\"']",
                 row,
@@ -241,6 +247,8 @@ async def search_subdb(
     headers = {"User-Agent": "SubDB/1.0 (Rendarr/0.1.0)"}
     async with httpx.AsyncClient(timeout=timeout) as client:
         response = await client.get(SUBDB_API, params=params, headers=headers)
+        if response.status_code == 404:
+            return []
         response.raise_for_status()
 
     wanted = _wanted_languages(languages)
@@ -285,6 +293,8 @@ async def download_subdb_subtitle(
     headers = {"User-Agent": "SubDB/1.0 (Rendarr/0.1.0)"}
     async with httpx.AsyncClient(timeout=timeout) as client:
         response = await client.get(SUBDB_API, params=params, headers=headers)
+        if response.status_code == 404:
+            return []
         response.raise_for_status()
     content = response.content
     if b"-->" not in content:
@@ -294,17 +304,20 @@ async def download_subdb_subtitle(
 
 def _extract_subtitle_content(content: bytes) -> bytes:
     if content.startswith(b"PK\x03\x04"):
-        with zipfile.ZipFile(BytesIO(content)) as archive:
-            members = [
-                member
-                for member in archive.infolist()
-                if _path_suffix(member.filename) in _SUBTITLE_EXTENSIONS
-                and not member.is_dir()
-                and member.file_size <= _MAX_SUBTITLE_SIZE
-            ]
-            if not members:
-                raise ValueError("Subtitle archive contains no supported subtitle file")
-            return archive.read(members[0])
+        try:
+            with zipfile.ZipFile(BytesIO(content)) as archive:
+                members = [
+                    member
+                    for member in archive.infolist()
+                    if _path_suffix(member.filename) in _SUBTITLE_EXTENSIONS
+                    and not member.is_dir()
+                    and member.file_size <= _MAX_SUBTITLE_SIZE
+                ]
+                if not members:
+                    raise ValueError("Subtitle archive contains no supported subtitle file")
+                return archive.read(members[0])
+        except zipfile.BadZipFile as exc:
+            raise ValueError("Subtitle archive is invalid or corrupted") from exc
     return content
 
 

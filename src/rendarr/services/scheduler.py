@@ -362,22 +362,26 @@ class AutomationScheduler:
                             video_name=video_path.name,
                             video_path=video_path,
                         )
-                        if candidates:
-                            saved = await sub_svc.download_to_sidecar(
-                                file_id=candidates[0].file_id,
-                                video_path=video_path,
-                                language=lang,
-                                referer=candidates[0].referer,
-                            )
-                            await record_downloaded_subtitle(
-                                session,
-                                media_type=entry["media_type"],
-                                media_id=entry["media_id"],
-                                language=lang,
-                                subtitle_path=saved,
-                                video_path=video_path,
-                            )
-                            downloaded += 1
+                        for cand in candidates[:5]:
+                            try:
+                                saved = await sub_svc.download_to_sidecar(
+                                    file_id=cand.file_id,
+                                    video_path=video_path,
+                                    language=lang,
+                                    referer=cand.referer,
+                                )
+                                await record_downloaded_subtitle(
+                                    session,
+                                    media_type=entry["media_type"],
+                                    media_id=entry["media_id"],
+                                    language=lang,
+                                    subtitle_path=saved,
+                                    video_path=video_path,
+                                )
+                                downloaded += 1
+                                break
+                            except Exception:
+                                continue
                     except Exception:
                         continue
         return self._record("subtitle_sync", {"missing": len(missing), "downloaded": downloaded})
