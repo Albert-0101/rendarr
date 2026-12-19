@@ -204,7 +204,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, withBusyButton, confirm, grabReleaseWithGuard, autoGrabWithGuard, formatBytes, esc, releaseTitleHtml, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
+  const { api, toast, withBusyButton, confirm, grabReleaseWithGuard, autoGrabWithGuard, formatBytes, esc, renderReleasesExplorer, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
   let allMovies = [];
   let allSeries = [];
   const libParams = new URLSearchParams(window.location.search);
@@ -610,75 +610,39 @@
     dlg.showModal();
     try {
       const releases = await api(`/api/indexers/search?q=${encodeURIComponent(q)}&media_type=movie`);
-      if (!releases.length) {
-        body.innerHTML = emptyState({
-          title: "No releases found",
-          description: `Check that at least one enabled indexer matches in <a href="/indexers" class="inline-link">Indexers</a>.`,
-        });
-        return;
-      }
-      const renderTable = (sortBy) => {
-        const sorted = [...releases];
-        if (sortBy === "seeders") sorted.sort((a, b) => (b.seeders || 0) - (a.seeders || 0));
-        else if (sortBy === "size") sorted.sort((a, b) => (b.size_bytes || 0) - (a.size_bytes || 0));
-        else sorted.sort((a, b) => (b.score || 0) - (a.score || 0));
-
-        body.innerHTML = `
-          <div class="toolbar" style="margin-bottom:10px">
-            <span class="muted">${sorted.length} release(s) found</span>
-            <select class="select" id="lib-rel-sort-select" aria-label="Sort releases" style="width:165px">
-              <option value="score" ${sortBy === "score" ? "selected" : ""}>Sort: Best Score</option>
-              <option value="seeders" ${sortBy === "seeders" ? "selected" : ""}>Sort: Most Seeds</option>
-              <option value="size" ${sortBy === "size" ? "selected" : ""}>Sort: Largest Size</option>
-            </select>
-          </div>
-          <div class="table-wrap"><table class="releases-table"><thead><tr><th>Release</th><th>Indexer</th><th>Quality</th><th>Seeds</th><th>Size</th><th></th></tr></thead><tbody>${
-            sorted.map((r, idx) => `
-              <tr>
-                <td class="mono release-title-cell">${releaseTitleHtml(r)}</td>
-                <td class="muted" data-label="Indexer">${esc(r.indexer_name)}</td>
-                <td><span class="badge ${r.accepted ? 'badge-ok' : 'badge-warn'}">${esc(r.quality)}</span></td>
-                <td class="tabular" data-label="Seeds">${r.seeders}</td>
-                <td class="tabular muted" data-label="Size">${formatBytes(r.size_bytes)}</td>
-                <td class="release-actions-cell"><button type="button" class="btn btn-primary btn-sm" data-lib-grab-idx="${idx}">Grab</button></td>
-              </tr>
-            `).join("")
-          }</tbody></table></div>`;
-
-        document.getElementById("lib-rel-sort-select").addEventListener("change", (ev) => renderTable(ev.target.value));
-        body.querySelectorAll("[data-lib-grab-idx]").forEach(btn => {
-          btn.addEventListener("click", async () => {
-            const rel = sorted[Number(btn.dataset.libGrabIdx)];
-            btn.disabled = true;
-            btn.textContent = "Grabbing...";
-            try {
-              const grabRes = await grabReleaseWithGuard({
-                indexer_id: rel.indexer_id,
-                title: rel.title,
-                download_url: rel.download_url,
-                media_type: "movie",
-                movie_id: movieId,
-                info_hash: rel.info_hash,
-                size_bytes: rel.size_bytes,
-              });
-              if (grabRes.cancelled) {
-                btn.disabled = false;
-                btn.textContent = "Grab";
-                return;
-              }
-              btn.textContent = "Queued";
-              toast("Sent release to download queue");
-              refreshNavBadges();
-              loadLibrary();
-            } catch (err) {
-              toast(err.message, "error");
+      renderReleasesExplorer(body, {
+        releases,
+        onGrab: async (rel, btn) => {
+          btn.disabled = true;
+          btn.textContent = "Grabbing...";
+          try {
+            const grabRes = await grabReleaseWithGuard({
+              indexer_id: rel.indexer_id,
+              title: rel.title,
+              download_url: rel.download_url,
+              media_type: "movie",
+              movie_id: movieId,
+              info_hash: rel.info_hash,
+              size_bytes: rel.size_bytes,
+            });
+            if (grabRes.cancelled) {
               btn.disabled = false;
               btn.textContent = "Grab";
+              return { queued: false };
             }
-          });
-        });
-      };
-      renderTable("score");
+            btn.textContent = "Queued";
+            toast("Sent release to download queue");
+            refreshNavBadges();
+            loadLibrary();
+            return { queued: true };
+          } catch (err) {
+            toast(err.message, "error");
+            btn.disabled = false;
+            btn.textContent = "Grab";
+            return { queued: false };
+          }
+        },
+      });
     } catch (err) {
       body.innerHTML = `<p class="muted">${esc(err.message)}</p>`;
     }

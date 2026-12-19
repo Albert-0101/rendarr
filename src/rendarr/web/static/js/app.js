@@ -280,6 +280,403 @@ window.Rendarr = (() => {
     return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="inline-link" title="Open torrent page">${title} <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-1px"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>`;
   }
 
+  const REL_DANGEROUS_EXT_RE = /\.(?:exe|msi|bat|cmd|scr|vbs|ps1|lnk|apk|dmg|com|pif|hta|jar)\b/i;
+  const REL_BIDI_RE = /[\u202a-\u202e\u2066-\u2069]/;
+  const REL_KNOWN_EXT_RE = /\.(mkv|mp4|avi|m4v|mov|wmv|ts|webm|mpg|mpeg|iso|zip|rar|7z|exe|msi|bat|cmd|scr|vbs|ps1|lnk|apk|dmg|com|pif|hta|jar)(?=$|[\s\]\)"'])/i;
+  const REL_QUALITY_ORDER = {
+    "2160p": 400,
+    "4k": 400,
+    "uhd": 400,
+    "1080p": 300,
+    "1080i": 295,
+    "720p": 200,
+    "480p": 100,
+    "576p": 100,
+    "sd": 50,
+    "unknown": 0,
+  };
+  const REL_SOURCE_ORDER = {
+    "remux": 45,
+    "bluray": 35,
+    "webdl": 30,
+    "web-dl": 30,
+    "webrip": 20,
+    "hdtv": 10,
+    "hdts": 5,
+    "cam": -35,
+  };
+
+  function isExecutableRelease(release) {
+    const title = String(release?.title || "");
+    if (REL_DANGEROUS_EXT_RE.test(title) || REL_BIDI_RE.test(title)) return true;
+    const reasons = Array.isArray(release?.rejection_reasons) ? release.rejection_reasons : [];
+    return reasons.some((reason) => /executable|malware/i.test(String(reason)));
+  }
+
+  function extractReleaseExtension(title) {
+    const text = String(title || "").trim();
+    const endMatch = text.match(REL_KNOWN_EXT_RE);
+    if (endMatch) return `.${endMatch[1].toLowerCase()}`;
+    const dangerMatch = text.match(REL_DANGEROUS_EXT_RE);
+    if (dangerMatch) return dangerMatch[0].toLowerCase();
+    return "";
+  }
+
+  function getReleaseQualityValue(release) {
+    const resKey = String(release?.resolution || release?.quality || "Unknown").toLowerCase();
+    const base = REL_QUALITY_ORDER[resKey] ?? 0;
+    const srcKey = String(release?.source || "").toLowerCase();
+    const bonus = REL_SOURCE_ORDER[srcKey] ?? 0;
+    return base + bonus;
+  }
+
+  function renderReleasesExplorer(container, options = {}) {
+    if (!container) return;
+    const releases = Array.isArray(options.releases) ? options.releases : [];
+    if (!releases.length) {
+      container.innerHTML = emptyState(options.emptyState || {
+        title: "No releases found",
+        description: `Check that at least one enabled indexer matches in <a href="/indexers" class="inline-link">Indexers</a>.`,
+      });
+      return;
+    }
+
+    const onGrab = typeof options.onGrab === "function" ? options.onGrab : null;
+    const grabbedKeys = new Set();
+    const releaseKey = (r) => `${r.guid || ""}|${r.download_url || ""}|${r.title || ""}`;
+
+    const uniqueExts = Array.from(
+      new Set(releases.map((r) => extractReleaseExtension(r.title)).filter(Boolean))
+    ).sort();
+    const hasNoExt = releases.some((r) => !extractReleaseExtension(r.title));
+
+    const uniqueQualities = Array.from(
+      new Set(releases.map((r) => String(r.resolution || r.quality || "Unknown")))
+    ).sort((a, b) => (REL_QUALITY_ORDER[b.toLowerCase()] ?? 0) - (REL_QUALITY_ORDER[a.toLowerCase()] ?? 0));
+
+    const uniqueIndexers = Array.from(
+      new Set(releases.map((r) => String(r.indexer_name || "")).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b));
+
+    const state = {
+      query: "",
+      ext: "",
+      quality: "",
+      indexer: "",
+      minSeeders: 0,
+      sizeRange: "",
+      hideExe: true,
+      sortCol: "score",
+      sortDir: "desc",
+    };
+
+    const sizeMatches = (bytes, range) => {
+      const b = Number(bytes || 0);
+      const mb = b / (1024 * 1024);
+      const gb = b / (1024 * 1024 * 1024);
+      if (range === "lt500m") return b > 0 && mb < 500;
+      if (range === "500m_2g") return mb >= 500 && gb < 2;
+      if (range === "2g_5g") return gb >= 2 && gb < 5;
+      if (range === "5g_15g") return gb >= 5 && gb < 15;
+      if (range === "gt15g") return gb >= 15;
+      return true;
+    };
+
+    container.innerHTML = `
+      <div class="rel-explorer">
+        <div class="rel-search-row">
+          <div class="rel-search-input-wrap">
+            <input type="search" class="input" data-rel-search aria-label="Search within releases" placeholder="${esc(options.searchPlaceholder || "Filter releases by title, codec, group, or extension...")}">
+          </div>
+          <div class="rel-count-meta">
+            <span data-rel-count></span>
+            <button type="button" class="rel-exe-pill" data-rel-show-exe hidden title="Executable files are hidden automatically. Click to show them."></button>
+          </div>
+        </div>
+        <div class="rel-filter-row" aria-label="Release filters">
+          <select class="select rel-filter-select" data-rel-ext aria-label="Filter by file extension">
+            <option value="">All Extensions</option>
+            ${hasNoExt ? '<option value="__none__">No Extension (Folder)</option>' : ""}
+            ${uniqueExts.map((ext) => `<option value="${esc(ext)}">${esc(ext)}</option>`).join("")}
+          </select>
+          <select class="select rel-filter-select" data-rel-quality aria-label="Filter by quality">
+            <option value="">All Qualities</option>
+            <option value="__accepted__">Accepted Only</option>
+            ${uniqueQualities.map((q) => `<option value="${esc(q)}">${esc(q)}</option>`).join("")}
+          </select>
+          <select class="select rel-filter-select" data-rel-indexer aria-label="Filter by indexer">
+            <option value="">All Indexers</option>
+            ${uniqueIndexers.map((ix) => `<option value="${esc(ix)}">${esc(ix)}</option>`).join("")}
+          </select>
+          <select class="select rel-filter-select" data-rel-seeders aria-label="Filter by minimum seeders">
+            <option value="0">Any Seeds</option>
+            <option value="1">1+ Seeds</option>
+            <option value="5">5+ Seeds</option>
+            <option value="10">10+ Seeds</option>
+            <option value="25">25+ Seeds</option>
+            <option value="50">50+ Seeds</option>
+            <option value="100">100+ Seeds</option>
+          </select>
+          <select class="select rel-filter-select" data-rel-size aria-label="Filter by file size">
+            <option value="">Any Size</option>
+            <option value="lt500m">&lt; 500 MB</option>
+            <option value="500m_2g">500 MB – 2 GB</option>
+            <option value="2g_5g">2 – 5 GB</option>
+            <option value="5g_15g">5 – 15 GB</option>
+            <option value="gt15g">15+ GB</option>
+          </select>
+          <label class="rel-exe-toggle" title="Automatically hide .exe and executable releases unless unchecked">
+            <input type="checkbox" data-rel-hide-exe checked>
+            <span>Hide .exe</span>
+          </label>
+          <button type="button" class="btn btn-ghost btn-sm rel-filter-reset" data-rel-reset hidden>Reset</button>
+        </div>
+        <div class="table-wrap">
+          <table class="releases-table">
+            <thead>
+              <tr>
+                <th class="rel-sortable" data-col="title" aria-sort="none"><button type="button" class="rel-sort-btn" data-rel-sort="title">Release <span class="rel-sort-ind" aria-hidden="true"></span></button></th>
+                <th class="rel-sortable" data-col="indexer" aria-sort="none"><button type="button" class="rel-sort-btn" data-rel-sort="indexer">Indexer <span class="rel-sort-ind" aria-hidden="true"></span></button></th>
+                <th class="rel-sortable" data-col="quality" aria-sort="none"><button type="button" class="rel-sort-btn" data-rel-sort="quality">Quality <span class="rel-sort-ind" aria-hidden="true"></span></button></th>
+                <th class="rel-sortable" data-col="seeders" aria-sort="none"><button type="button" class="rel-sort-btn" data-rel-sort="seeders">Seeds <span class="rel-sort-ind" aria-hidden="true"></span></button></th>
+                <th class="rel-sortable" data-col="size" aria-sort="none"><button type="button" class="rel-sort-btn" data-rel-sort="size">Size <span class="rel-sort-ind" aria-hidden="true"></span></button></th>
+                <th class="rel-sortable" data-col="score" aria-sort="descending"><button type="button" class="rel-sort-btn active" data-rel-sort="score">Score <span class="rel-sort-ind" aria-hidden="true">▼</span></button></th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody data-rel-tbody></tbody>
+          </table>
+        </div>
+      </div>`;
+
+    const searchEl = container.querySelector("[data-rel-search]");
+    const extEl = container.querySelector("[data-rel-ext]");
+    const qualityEl = container.querySelector("[data-rel-quality]");
+    const indexerEl = container.querySelector("[data-rel-indexer]");
+    const seedersEl = container.querySelector("[data-rel-seeders]");
+    const sizeEl = container.querySelector("[data-rel-size]");
+    const hideExeEl = container.querySelector("[data-rel-hide-exe]");
+    const showExePillEl = container.querySelector("[data-rel-show-exe]");
+    const resetEl = container.querySelector("[data-rel-reset]");
+    const countEl = container.querySelector("[data-rel-count]");
+    const tbody = container.querySelector("[data-rel-tbody]");
+
+    const updateTable = () => {
+      const qLower = state.query.trim().toLowerCase();
+      let hiddenExeCount = 0;
+
+      const filtered = releases.filter((r) => {
+        const isExe = isExecutableRelease(r);
+        if (state.hideExe && isExe) {
+          hiddenExeCount++;
+          return false;
+        }
+        const ext = extractReleaseExtension(r.title);
+        if (state.ext === "__none__" && ext !== "") return false;
+        if (state.ext && state.ext !== "__none__" && ext !== state.ext) return false;
+        if (state.quality === "__accepted__" && !r.accepted) return false;
+        if (
+          state.quality &&
+          state.quality !== "__accepted__" &&
+          String(r.resolution || r.quality || "Unknown") !== state.quality
+        ) {
+          return false;
+        }
+        if (state.indexer && String(r.indexer_name || "") !== state.indexer) return false;
+        if (state.minSeeders > 0 && Number(r.seeders || 0) < state.minSeeders) return false;
+        if (state.sizeRange && !sizeMatches(r.size_bytes, state.sizeRange)) return false;
+        if (qLower) {
+          const haystack = [
+            r.title,
+            r.indexer_name,
+            r.quality,
+            r.resolution,
+            r.source,
+            r.codec,
+            r.release_group,
+            ext,
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+          if (!haystack.includes(qLower)) return false;
+        }
+        return true;
+      });
+
+      const dirMult = state.sortDir === "asc" ? 1 : -1;
+      const sorted = [...filtered].sort((a, b) => {
+        let cmp = 0;
+        switch (state.sortCol) {
+          case "title":
+            cmp = String(a.title || "").localeCompare(String(b.title || ""));
+            break;
+          case "indexer":
+            cmp = String(a.indexer_name || "").localeCompare(String(b.indexer_name || ""));
+            break;
+          case "quality":
+            cmp = getReleaseQualityValue(a) - getReleaseQualityValue(b);
+            break;
+          case "seeders":
+            cmp = Number(a.seeders || 0) - Number(b.seeders || 0);
+            break;
+          case "size":
+            cmp = Number(a.size_bytes || 0) - Number(b.size_bytes || 0);
+            break;
+          case "score":
+          default:
+            cmp = Number(a.score || 0) - Number(b.score || 0);
+            break;
+        }
+        if (cmp !== 0) return cmp * dirMult;
+        return (Number(b.score || 0) - Number(a.score || 0)) || (Number(b.seeders || 0) - Number(a.seeders || 0));
+      });
+
+      countEl.textContent =
+        filtered.length === releases.length
+          ? `${releases.length} release(s)`
+          : `${filtered.length} of ${releases.length} release(s)`;
+
+      if (state.hideExe && hiddenExeCount > 0) {
+        showExePillEl.hidden = false;
+        showExePillEl.textContent = `${hiddenExeCount} .exe hidden · Show`;
+      } else {
+        showExePillEl.hidden = true;
+      }
+
+      const hasActiveFilters = Boolean(
+        state.query ||
+          state.ext ||
+          state.quality ||
+          state.indexer ||
+          state.minSeeders > 0 ||
+          state.sizeRange ||
+          !state.hideExe
+      );
+      resetEl.hidden = !hasActiveFilters;
+
+      container.querySelectorAll("th.rel-sortable").forEach((th) => {
+        const col = th.dataset.col;
+        const btn = th.querySelector("[data-rel-sort]");
+        const ind = th.querySelector(".rel-sort-ind");
+        const isActive = col === state.sortCol;
+        th.setAttribute("aria-sort", isActive ? (state.sortDir === "asc" ? "ascending" : "descending") : "none");
+        if (btn) btn.classList.toggle("active", isActive);
+        if (ind) ind.textContent = isActive ? (state.sortDir === "asc" ? "▲" : "▼") : "↕";
+      });
+
+      if (!sorted.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">No releases match the active filters.${
+          hiddenExeCount > 0 ? ` (${hiddenExeCount} executable release(s) hidden)` : ""
+        }</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = sorted
+        .map((r, idx) => {
+          const isExe = isExecutableRelease(r);
+          const reasons = Array.isArray(r.rejection_reasons) ? r.rejection_reasons : [];
+          const scoreTitle = reasons.length ? reasons.join("; ") : "Matches quality profile";
+          const scoreBadgeCls = isExe ? "badge-danger" : r.accepted ? "badge-ok" : "badge-neutral";
+          const grabbed = grabbedKeys.has(releaseKey(r));
+          const exeBadge = isExe ? '<span class="badge badge-danger rel-ext-tag">EXE</span>' : "";
+
+          return `
+            <tr>
+              <td class="mono release-title-cell">${releaseTitleHtml(r)}${exeBadge}</td>
+              <td class="muted" data-label="Indexer">${esc(r.indexer_name)}</td>
+              <td data-label="Quality"><span class="badge ${r.accepted ? "badge-ok" : "badge-warn"}">${esc(r.quality)}</span></td>
+              <td class="tabular" data-label="Seeds">${Number(r.seeders || 0)}</td>
+              <td class="tabular muted" data-label="Size">${formatBytes(r.size_bytes)}</td>
+              <td class="tabular rel-score-cell" data-label="Score"><span class="badge ${scoreBadgeCls}" title="${esc(scoreTitle)}">${Number(r.score || 0)}</span></td>
+              <td class="release-actions-cell"><button type="button" class="btn btn-primary btn-sm" data-rel-grab="${idx}" ${grabbed ? "disabled" : ""}>${grabbed ? "Queued" : "Grab"}</button></td>
+            </tr>`;
+        })
+        .join("");
+
+      tbody.querySelectorAll("[data-rel-grab]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const rel = sorted[Number(btn.dataset.relGrab)];
+          if (!rel || !onGrab) return;
+          const result = await onGrab(rel, btn);
+          if (result && result.queued) {
+            grabbedKeys.add(releaseKey(rel));
+          }
+        });
+      });
+    };
+
+    searchEl.addEventListener("input", () => {
+      state.query = searchEl.value;
+      updateTable();
+    });
+    extEl.addEventListener("change", () => {
+      state.ext = extEl.value;
+      if (state.ext && REL_DANGEROUS_EXT_RE.test(`file${state.ext}`)) {
+        state.hideExe = false;
+        hideExeEl.checked = false;
+      }
+      updateTable();
+    });
+    qualityEl.addEventListener("change", () => {
+      state.quality = qualityEl.value;
+      updateTable();
+    });
+    indexerEl.addEventListener("change", () => {
+      state.indexer = indexerEl.value;
+      updateTable();
+    });
+    seedersEl.addEventListener("change", () => {
+      state.minSeeders = Number(seedersEl.value || 0);
+      updateTable();
+    });
+    sizeEl.addEventListener("change", () => {
+      state.sizeRange = sizeEl.value;
+      updateTable();
+    });
+    hideExeEl.addEventListener("change", () => {
+      state.hideExe = hideExeEl.checked;
+      updateTable();
+    });
+    showExePillEl.addEventListener("click", () => {
+      state.hideExe = false;
+      hideExeEl.checked = false;
+      updateTable();
+    });
+    resetEl.addEventListener("click", () => {
+      state.query = "";
+      state.ext = "";
+      state.quality = "";
+      state.indexer = "";
+      state.minSeeders = 0;
+      state.sizeRange = "";
+      state.hideExe = true;
+      searchEl.value = "";
+      extEl.value = "";
+      qualityEl.value = "";
+      indexerEl.value = "";
+      seedersEl.value = "0";
+      sizeEl.value = "";
+      hideExeEl.checked = true;
+      updateTable();
+    });
+
+    container.querySelectorAll("[data-rel-sort]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const col = btn.dataset.relSort;
+        if (state.sortCol === col) {
+          state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+        } else {
+          state.sortCol = col;
+          state.sortDir = col === "title" || col === "indexer" ? "asc" : "desc";
+        }
+        updateTable();
+      });
+    });
+
+    updateTable();
+  }
+
   function statusBadge(status) {
     const map = {
       available: "badge-ok",
@@ -1786,6 +2183,7 @@ window.Rendarr = (() => {
     relativeTime,
     esc,
     releaseTitleHtml,
+    renderReleasesExplorer,
     statusBadge,
     starIcon,
     emptyState,

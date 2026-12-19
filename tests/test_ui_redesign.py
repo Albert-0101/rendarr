@@ -26,7 +26,7 @@ async def test_redesigned_ui_shell_and_pages(app_client):
 
     movies = await client.get("/movies")
     assert movies.status_code == 200
-    assert "releaseTitleHtml" in movies.text
+    assert "renderReleasesExplorer" in movies.text
 
     lib = await client.get("/library")
     assert lib.status_code == 200
@@ -43,7 +43,7 @@ async def test_redesigned_ui_shell_and_pages(app_client):
         'id="lm-overview"',
         'id="ls-overview"',
         'id="ls-season-folder"',
-        "releaseTitleHtml",
+        "renderReleasesExplorer",
         "grabReleaseWithGuard",
         "data-search-lib-movie",
         "data-toggle-lib-movie",
@@ -51,11 +51,9 @@ async def test_redesigned_ui_shell_and_pages(app_client):
         "jf-hero-backdrop",
         "file_size_bytes",
         "subtitles_found",
-        'class="releases-table"',
-        'class="mono release-title-cell"',
-        'class="release-actions-cell"',
     ]:
         assert marker in lib.text
+    assert 'id="lib-rel-sort-select"' not in lib.text
     assert "inline-actions-more" not in lib.text
     assert 'id="topbar-settings-btn"' not in lib.text
 
@@ -127,7 +125,8 @@ async def test_redesigned_ui_shell_and_pages(app_client):
     indexers = await client.get("/indexers")
     assert indexers.status_code == 200
     assert 'id="idx-metrics"' in indexers.text
-    assert 'id="idx-sort"' in indexers.text
+    assert 'id="idx-sort"' not in indexers.text
+    assert "renderReleasesExplorer" in indexers.text
 
     downloads = await client.get("/downloads")
     assert downloads.status_code == 200
@@ -434,11 +433,27 @@ async def test_ui_hardening_semantics_and_edge_cases(app_client):
     assert "theme-view-transition" in js_resp.text
     assert 'aria-live", "polite"' in js_resp.text
     assert 'Dismiss notification' in js_resp.text
+    for marker in [
+        "renderReleasesExplorer",
+        'class="releases-table"',
+        'class="mono release-title-cell"',
+        'class="release-actions-cell"',
+        'data-rel-sort="score"',
+        "data-rel-ext",
+        "data-rel-quality",
+        "data-rel-indexer",
+        "data-rel-seeders",
+        "data-rel-size",
+        "data-rel-hide-exe",
+        "Hide .exe",
+    ]:
+        assert marker in js_resp.text
 
     movies_resp = await client.get("/movies")
     assert movies_resp.status_code == 200
     assert 'aria-label="Filter movies"' in movies_resp.text
-    assert 'aria-label="Sort releases"' in movies_resp.text
+    assert 'aria-label="Sort releases"' not in movies_resp.text
+    assert "renderReleasesExplorer" in movies_resp.text
     assert "poster-trigger" in movies_resp.text
     assert "tile-body" in movies_resp.text
     assert "add-movie-form" in movies_resp.text

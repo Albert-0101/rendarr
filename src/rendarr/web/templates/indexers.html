@@ -28,11 +28,6 @@
         <option value="movie">Movies</option>
         <option value="tv">TV Shows</option>
       </select>
-      <select class="select" id="idx-sort" aria-label="Sort results" style="width:155px">
-        <option value="score">Sort: Best Score</option>
-        <option value="seeders">Sort: Most Seeds</option>
-        <option value="size">Sort: Largest Size</option>
-      </select>
       <button class="btn btn-primary" type="submit" id="idx-search-btn">Search Indexers</button>
     </div>
   </form>
@@ -106,7 +101,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, renderErrorBanner, withBusyButton, confirm, grabReleaseWithGuard, formatBytes, esc, releaseTitleHtml, emptyState, refreshNavBadges } = window.Rentarr;
+  const { api, toast, renderErrorBanner, withBusyButton, confirm, grabReleaseWithGuard, formatBytes, esc, renderReleasesExplorer, emptyState, refreshNavBadges } = window.Rentarr;
   let allIndexers = [];
   let lastReleases = [];
   let lastSearchType = "search";
@@ -279,41 +274,15 @@
 
   function renderReleaseResults() {
     const out = document.getElementById("idx-results");
-    if (!lastReleases.length) {
-      out.innerHTML = emptyState({
+    renderReleasesExplorer(out, {
+      releases: lastReleases,
+      emptyState: {
         title: "No releases returned",
         description: "Ensure at least one enabled indexer matches your query or lower the minimum seeders requirement.",
-      });
-      return;
-    }
-
-    const sortBy = document.getElementById("idx-sort").value;
-    const sorted = [...lastReleases];
-    if (sortBy === "seeders") sorted.sort((a, b) => (b.seeders || 0) - (a.seeders || 0));
-    else if (sortBy === "size") sorted.sort((a, b) => (b.size_bytes || 0) - (a.size_bytes || 0));
-    else sorted.sort((a, b) => (b.score || 0) - (a.score || 0));
-
-    out.innerHTML = `<div class="table-wrap"><table class="releases-table">
-      <thead><tr><th>Release Title</th><th>Indexer</th><th>Quality</th><th>Seeds</th><th>Size</th><th>Score</th><th></th></tr></thead>
-      <tbody>
-        ${sorted.map((r, i) => `
-          <tr>
-            <td class="mono release-title-cell">${releaseTitleHtml(r)}</td>
-            <td class="muted" data-label="Indexer">${esc(r.indexer_name)}</td>
-            <td><span class="badge ${r.accepted ? 'badge-ok' : 'badge-warn'}">${esc(r.quality)}</span></td>
-            <td class="tabular" data-label="Seeds">${r.seeders}</td>
-            <td class="tabular muted" data-label="Size">${formatBytes(r.size_bytes)}</td>
-            <td class="tabular" data-label="Score">${r.score}</td>
-            <td class="release-actions-cell"><button type="button" class="btn btn-primary btn-sm" data-grab-res="${i}">Grab</button></td>
-          </tr>
-        `).join("")}
-      </tbody>
-    </table></div>`;
-
-    out.querySelectorAll("[data-grab-res]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const r = sorted[Number(btn.dataset.grabRes)];
-        withBusyButton(btn, "Grabbing...", async () => {
+      },
+      onGrab: async (r, btn) => {
+        let queued = false;
+        await withBusyButton(btn, "Grabbing...", async () => {
           try {
             const grabRes = await grabReleaseWithGuard({
               indexer_id: r.indexer_id,
@@ -326,6 +295,7 @@
             if (grabRes.cancelled) {
               return { keepDisabled: false };
             }
+            queued = true;
             toast("Release sent to download queue");
             refreshNavBadges();
             setTimeout(() => { btn.textContent = "Queued"; }, 0);
@@ -335,7 +305,8 @@
             renderErrorBanner(out, err.message);
           }
         });
-      });
+        return { queued };
+      },
     });
   }
 
@@ -484,10 +455,6 @@
     } finally {
       saveBtn.disabled = false;
     }
-  });
-
-  document.getElementById("idx-sort").addEventListener("change", () => {
-    if (lastReleases.length) renderReleaseResults();
   });
 
   const runIdxSearch = () => {
