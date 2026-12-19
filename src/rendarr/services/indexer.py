@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import re
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import quote_plus, urljoin
@@ -588,7 +588,7 @@ class IndexerService:
         async with self._client() as client:
             resp = await client.get(url, params=params)
             resp.raise_for_status()
-            indexer.last_sync_at = datetime.now(timezone.utc)
+            indexer.last_sync_at = datetime.now(UTC)
             indexer.last_error = None
             return parse_torznab_xml(
                 resp.text,
@@ -620,7 +620,7 @@ class IndexerService:
         )
         data = resp.json()
 
-        indexer.last_sync_at = datetime.now(timezone.utc)
+        indexer.last_sync_at = datetime.now(UTC)
         indexer.last_error = None
         movies = (data.get("data") or {}).get("movies") or []
         results: list[ReleaseResult] = []
@@ -679,7 +679,7 @@ class IndexerService:
         )
         data = resp.json()
 
-        indexer.last_sync_at = datetime.now(timezone.utc)
+        indexer.last_sync_at = datetime.now(UTC)
         indexer.last_error = None
         tokens = [tok for tok in query.lower().split() if tok]
         results: list[ReleaseResult] = []
@@ -731,7 +731,7 @@ class IndexerService:
             resp.raise_for_status()
             rows = resp.json()
 
-        indexer.last_sync_at = datetime.now(timezone.utc)
+        indexer.last_sync_at = datetime.now(UTC)
         indexer.last_error = None
         if not isinstance(rows, list):
             return []
@@ -820,7 +820,7 @@ class IndexerService:
 
             magnets = await asyncio.gather(*[_fetch_magnet(row["href"]) for row in rows])
 
-        indexer.last_sync_at = datetime.now(timezone.utc)
+        indexer.last_sync_at = datetime.now(UTC)
         indexer.last_error = None
         results: list[ReleaseResult] = []
         for row, (magnet, info_hash, detail_url) in zip(rows, magnets):
@@ -870,7 +870,7 @@ class IndexerService:
             _raise_if_anti_bot_challenge(resp, indexer.name)
             resp.raise_for_status()
 
-        indexer.last_sync_at = datetime.now(timezone.utc)
+        indexer.last_sync_at = datetime.now(UTC)
         indexer.last_error = None
         root = ET.fromstring(resp.text)
         tokens = [tok for tok in query.lower().split() if tok]
@@ -943,7 +943,7 @@ class IndexerService:
         if not isinstance(rows, list):
             return []
 
-        indexer.last_sync_at = datetime.now(timezone.utc)
+        indexer.last_sync_at = datetime.now(UTC)
         indexer.last_error = None
         results: list[ReleaseResult] = []
         for row in rows[:30]:
@@ -996,7 +996,7 @@ class IndexerService:
             data = resp.json()
 
         rows = data.get("results") or data.get("hits") or []
-        indexer.last_sync_at = datetime.now(timezone.utc)
+        indexer.last_sync_at = datetime.now(UTC)
         indexer.last_error = None
         results: list[ReleaseResult] = []
         for row in rows[:30]:
@@ -1052,7 +1052,7 @@ class IndexerService:
             data = resp.json()
 
         rows = (data.get("data") or {}).get("torrents") or data.get("results") or []
-        indexer.last_sync_at = datetime.now(timezone.utc)
+        indexer.last_sync_at = datetime.now(UTC)
         indexer.last_error = None
         results: list[ReleaseResult] = []
         for row in rows[:30]:
@@ -1114,7 +1114,7 @@ class IndexerService:
             data = resp.json()
 
         rows = data.get("hits") or []
-        indexer.last_sync_at = datetime.now(timezone.utc)
+        indexer.last_sync_at = datetime.now(UTC)
         indexer.last_error = None
         results: list[ReleaseResult] = []
         for row in rows[:30]:
@@ -1165,7 +1165,7 @@ class IndexerService:
             data = resp.json()
 
         rows = data.get("torrents") or []
-        indexer.last_sync_at = datetime.now(timezone.utc)
+        indexer.last_sync_at = datetime.now(UTC)
         indexer.last_error = None
         results: list[ReleaseResult] = []
         for row in rows[:30]:
@@ -1176,7 +1176,7 @@ class IndexerService:
             dl_url = _build_magnet_uri(info_hash, title)
             created_unix = row.get("created_unix")
             pub_date = (
-                datetime.fromtimestamp(int(created_unix), tz=timezone.utc).isoformat()
+                datetime.fromtimestamp(int(created_unix), tz=UTC).isoformat()
                 if created_unix
                 else None
             )
@@ -1221,7 +1221,7 @@ class IndexerService:
             resp.raise_for_status()
             docs = (resp.json().get("response") or {}).get("docs") or []
 
-        indexer.last_sync_at = datetime.now(timezone.utc)
+        indexer.last_sync_at = datetime.now(UTC)
         indexer.last_error = None
         results: list[ReleaseResult] = []
         for doc in docs:

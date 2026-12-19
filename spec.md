@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-Rendarr (`rendarr` v0.1.1) is a self-hosted Python media automation and live browser streaming application. It unifies media discovery, release searching and scoring, torrent downloading (built-in or external clients), library organization, subtitle automation, and mid-download browser playback in a single web server (`http://0.0.0.0:7979` by default).
+Rendarr (`rendarr`) is a self-hosted Python media automation and live browser streaming application. It unifies media discovery, release searching and scoring, torrent downloading (built-in or external clients), library organization, subtitle automation, and mid-download browser playback in a single web server (`http://0.0.0.0:7979` by default).
 
 - **Primary User**: Solo self-hoster managing their media stack and streaming movies or TV episodes in desktop (`>= 921px`) or mobile (`390x844+`) browsers.
 - **Core Differentiator**: **Live Watch + Instant Grab** — active torrent downloads can stream directly in `#shared-player-dialog` with automatic local and online subtitle detection plus live `-0.5s` / `+0.5s` cue timing sync (`[` / `]`).

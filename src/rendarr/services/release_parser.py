@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Iterable
 
 RESOLUTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("2160p", re.compile(r"\b(2160p|4k|uhd)\b", re.IGNORECASE)),

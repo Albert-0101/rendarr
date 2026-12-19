@@ -49,8 +49,8 @@ Browser (HTML/CSS/JS)
 
 ## 2. Naming Conventions & Plain-English Glossary
 
-### Why You Might See Both "Rendarr" and "Rentarr"
-The project started under the name **Rentarr** (which is why the repository folder is `rentarr`, `localStorage` uses keys like `rentarr-theme`, `app.js` aliases `window.Rentarr = window.Rendarr`, and `dist/` contains legacy `Rentarr.exe` alongside `Rendarr.exe`). The current, official product and Python package name is **Rendarr** (`rendarr`).
+### Why You Might See Legacy `rentarr-*` Storage Keys
+The project started under the name **Rentarr** (which is why browser `localStorage` preserves `rentarr-*` preference keys and `app.js` aliases `window.Rentarr = window.Rendarr`). The official product and Python package name is **Rendarr** (`rendarr`).
 
 ### Code & File Naming Patterns
 - **`__init__.py`**: Tells Python "this folder is an importable package."
@@ -76,7 +76,7 @@ The project started under the name **Rentarr** (which is why the repository fold
 ## 3. Repository Structure
 
 ```text
-rentarr/
+rendarr/
 ├── .env.example                 # Template for environment variables
 ├── .gitignore                   # Files/folders Git should ignore
 ├── DESIGN.md                    # UI design system & color/typography rules
@@ -103,7 +103,7 @@ rentarr/
 | File | Purpose & Details |
 | :--- | :--- |
 | **`README.md`** | Project overview, feature list, `uv` quick-start (`rendarr --port 7979`), Windows installer build commands, and `pytest` instructions. |
-| **`pyproject.toml`** | Defines the Python package (`rendarr` v0.1.1, requires Python 3.11+) using `hatchling`. Lists runtime dependencies (`fastapi`, `uvicorn`, `sqlalchemy[asyncio]`, `aiosqlite`, `httpx`, `apscheduler`, `pydantic`, `pydantic-settings`, `jinja2`, `python-multipart`) and dev dependencies (`pytest`, `pytest-asyncio`, `ruff`). Registers the `rendarr` CLI command pointing to `rendarr.cli:main`, configures `pytest` (`asyncio_mode = "auto"`), and sets `ruff` linting rules (`E`, `F`, `I`, line length 110). |
+| **`pyproject.toml`** | Defines the Python package (`rendarr`, requires Python 3.11+) using `hatchling`. Lists runtime dependencies (`fastapi`, `uvicorn`, `sqlalchemy[asyncio]`, `aiosqlite`, `httpx`, `apscheduler`, `pydantic`, `pydantic-settings`, `jinja2`, `python-multipart`) and dev dependencies (`pytest`, `pytest-asyncio`, `ruff`). Registers the `rendarr` CLI command pointing to `rendarr.cli:main`, configures `pytest` (`asyncio_mode = "auto"`), and sets `ruff` linting rules (`E`, `F`, `I`, line length 110). |
 | **`.env.example`** | Example environment file showing `RENDARR_*` variables: `RENDARR_HOST`, `RENDARR_PORT` (7979), `RENDARR_DATA_DIR` (`./data`), optional API keys (`RENDARR_TMDB_API_KEY`, `RENDARR_OPENSUBTITLES_API_KEY`, `RENDARR_SUBDL_API_KEY`), `RENDARR_AUTO_APPROVE_REQUESTS`, and scheduler intervals. |
 | **`.gitignore`** | Excludes Python caches (`__pycache__/`, `*.pyc`), virtualenvs (`.venv/`), build outputs (`dist/`, `build/`), runtime `data/` and `*.db` files, `.env` secrets, logs, certificates, and `.exe`/`.zip` binaries. |
 | **`Dockerfile`** | Builds a container from `python:3.12-slim`, sets `RENDARR_DATA_DIR=/data`, installs the package via `pip install --no-cache-dir .`, exposes port `7979`, declares `/data` as a volume, and runs `rendarr --host 0.0.0.0 --port 7979`. |
@@ -116,7 +116,7 @@ rentarr/
 ## 5. Core Application & Database Layer (`src/rendarr/`)
 
 ### `src/rendarr/__init__.py`
-Defines the package docstring and `__version__ = "0.1.1"`.
+Defines the package docstring and `__version__`.
 
 ### `src/rendarr/__main__.py`
 Allows running the package directly as a module (`python -m rendarr`). Imports and calls `main()` from `rendarr.cli`.
@@ -334,17 +334,17 @@ Shared client-side runtime (`window.Rendarr`, also aliased as `window.Rentarr`):
 ## 9. Windows Desktop & Installer Packaging (`packaging/windows/` & `dist/`)
 
 Rendarr can be packaged as a standalone Windows desktop app and installer using only built-in .NET Framework 4.x (`csc.exe`):
-- **`packaging/windows/build_installer.ps1`**: PowerShell build script that compiles `RendarrDesktop.cs` into `Rendarr.exe`, stages `Rendarr.exe`, `pyproject.toml`, `src/`, and `.venv/` into a zip (`rentarr-payload.zip`), embeds that zip as a resource inside `RendarrInstaller.cs`, and compiles `RendarrSetup.exe` into `dist/`.
+- **`packaging/windows/build_installer.ps1`**: PowerShell build script that compiles `RendarrDesktop.cs` into `Rendarr.exe`, stages `Rendarr.exe`, `rendarr.ico`, `pyproject.toml`, `src/`, and `.venv/` into a zip (`rendarr-payload.zip`), embeds that zip as a resource inside `RendarrInstaller.cs`, compiles `RendarrSetup.exe`, and produces `Rendarr-Portable-win-x64.zip` in `dist/`.
 - **`packaging/windows/RendarrDesktop.cs`**: C# WinForms launcher (`Rendarr.exe`). Uses a `Mutex` to ensure single-instance behavior, finds an available port (preferring `7979`), sets `RENDARR_DATA_DIR` to `%LocalAppData%\Rendarr\data`, starts `pythonw.exe -m rendarr` hidden, shows a splash screen while polling `/health`, and opens the UI in Edge/Chrome `--app` mode (falling back to a WinForms `WebBrowser` or system tray icon).
-- **`packaging/windows/RendarrInstaller.cs`**: C# WinForms installer (`RendarrSetup.exe`). Supports GUI and silent (`/S`, `/D=...`, `/uninstall`, `/nolaunch`, `/noshortcuts`) modes, extracts `rentarr-payload.zip` to `%LocalAppData%\Programs\Rendarr`, creates Desktop/Start Menu `.lnk` shortcuts, and registers an `Uninstall.bat` + Windows Registry uninstall entry.
-- **`dist/`**: Holds the compiled Windows binaries (`Rendarr.exe`, `RendarrSetup.exe`, and legacy-named `Rentarr.exe`, `RentarrSetup.exe`) plus `.gitkeep`.
+- **`packaging/windows/RendarrInstaller.cs`**: C# WinForms installer (`RendarrSetup.exe`). Features a multi-step DPI-aware installation & uninstall wizard plus silent (`/S`, `/D=...`, `/uninstall`, `/nolaunch`, `/noshortcuts`, `/portable`, `/autostart`) modes, extracts `rendarr-payload.zip` to `%LocalAppData%\Programs\Rendarr`, creates Desktop/Start Menu/Startup `.lnk` shortcuts, and registers an `Uninstall.bat` + Windows Registry uninstall entry.
+- **`dist/`**: Holds the compiled Windows binaries (`Rendarr.exe`, `RendarrSetup.exe`, and `Rendarr-Portable-win-x64.zip`) plus `.gitkeep`.
 
 ---
 
 ## 10. Runtime Data Directory (`data/`)
 
 Created and populated while Rendarr runs (ignored by Git):
-- **`data/rendarr.db`** (and legacy `data/rentarr.db`): SQLite database storing all tables from `models.py`.
+- **`data/rendarr.db`**: SQLite database storing all tables from `models.py`.
 - **`data/builtin_torrents.json`**: Persistent list of torrents managed by `BuiltinTorrentManager` (external ID, magnet URL, status, progress, speed, save path).
 - **`data/resume/`**: `.info` (raw bencoded torrent info dicts) and `.json` (completed piece indices + tracker lists) files keyed by info-hash for resuming torrents across restarts.
 - **`data/downloads/`**: Raw downloaded torrent files organized by category (`rendarr-movies/`, `rendarr-tv/`).

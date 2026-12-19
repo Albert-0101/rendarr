@@ -12,9 +12,10 @@ import re
 import socket
 import struct
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import parse_qs, quote_from_bytes, unquote_plus, urlparse
 
 import httpx
