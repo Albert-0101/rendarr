@@ -507,12 +507,12 @@ window.Rendarr = (() => {
                   </label>`
                   )
                   .join("")}
-                <label class="rel-check-item">
-                  <input type="checkbox" data-rel-seed-custom>
-                  <span class="rel-check-label">Custom</span>
-                </label>
-                <div class="rel-custom-box">
-                  <input type="number" min="0" step="1" class="input rel-custom-num" data-rel-seed-custom-val aria-label="Custom minimum seeders" placeholder="Any #">
+                <div class="rel-check-item-inline">
+                  <label class="rel-check-item">
+                    <input type="checkbox" data-rel-seed-custom>
+                    <span class="rel-check-label">Custom</span>
+                  </label>
+                  <input type="number" min="0" step="1" class="input rel-custom-num rel-seed-num" data-rel-seed-custom-val aria-label="Custom minimum seeders" placeholder="Min #">
                 </div>
               </div>
             </details>
@@ -535,6 +535,7 @@ window.Rendarr = (() => {
                 </label>
                 <div class="rel-size-custom-grid">
                   <input type="number" min="0" step="any" class="input rel-custom-num" data-rel-size-min aria-label="Custom minimum size" placeholder="Min">
+                  <span class="rel-size-sep" aria-hidden="true">–</span>
                   <input type="number" min="0" step="any" class="input rel-custom-num" data-rel-size-max aria-label="Custom maximum size" placeholder="Max">
                   <button type="button" class="btn btn-secondary rel-unit-btn" data-rel-size-unit title="Toggle MB / GB">GB</button>
                 </div>
