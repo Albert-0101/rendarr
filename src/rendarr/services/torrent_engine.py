@@ -240,15 +240,15 @@ def _decode_compact_nodes(blob: bytes) -> list[tuple[str, int]]:
     return nodes
 
 
-async def announce_http_tracker(
+async def announce_http_tracker_detail(
     tracker_url: str,
     info_hash: bytes,
     peer_id: bytes,
     port: int = 6881,
     left: int = 0,
     timeout: float = 5.0,
-) -> list[tuple[str, int]]:
-    """Query an HTTP/HTTPS BitTorrent tracker and return (ip, port) peers."""
+) -> tuple[list[tuple[str, int]], int, int]:
+    """Query an HTTP/HTTPS BitTorrent tracker and return (peers, seeders, leechers)."""
     sep = "&" if "?" in tracker_url else "?"
     url = (
         f"{tracker_url}{sep}"
@@ -262,19 +262,36 @@ async def announce_http_tracker(
             resp.raise_for_status()
         decoded = bdecode(resp.content)
         if not isinstance(decoded, dict):
-            return []
+            return [], 0, 0
+        seeders = int(decoded.get(b"complete") or 0)
+        leechers = int(decoded.get(b"incomplete") or 0)
         raw_peers = decoded.get(b"peers")
         if isinstance(raw_peers, bytes):
-            return _decode_compact_peers(raw_peers)
+            return _decode_compact_peers(raw_peers), max(0, seeders), max(0, leechers)
         if isinstance(raw_peers, list):
             out: list[tuple[str, int]] = []
             for p in raw_peers:
                 if isinstance(p, dict) and b"ip" in p and b"port" in p:
                     out.append((p[b"ip"].decode("ascii", errors="ignore"), int(p[b"port"])))
-            return out
+            return out, max(0, seeders), max(0, leechers)
+        return [], max(0, seeders), max(0, leechers)
     except Exception:
-        return []
-    return []
+        return [], 0, 0
+
+
+async def announce_http_tracker(
+    tracker_url: str,
+    info_hash: bytes,
+    peer_id: bytes,
+    port: int = 6881,
+    left: int = 0,
+    timeout: float = 5.0,
+) -> list[tuple[str, int]]:
+    """Query an HTTP/HTTPS BitTorrent tracker and return (ip, port) peers."""
+    peers, _, _ = await announce_http_tracker_detail(
+        tracker_url, info_hash, peer_id, port=port, left=left, timeout=timeout
+    )
+    return peers
 
 
 class _UdpResponseProtocol(asyncio.DatagramProtocol):
@@ -285,20 +302,20 @@ class _UdpResponseProtocol(asyncio.DatagramProtocol):
         self.queue.put_nowait((data, addr))
 
 
-async def announce_udp_tracker(
+async def announce_udp_tracker_detail(
     tracker_url: str,
     info_hash: bytes,
     peer_id: bytes,
     port: int = 6881,
     left: int = 0,
     timeout: float = 4.0,
-) -> list[tuple[str, int]]:
-    """Query a BEP 15 UDP tracker and return (ip, port) peers."""
+) -> tuple[list[tuple[str, int]], int, int]:
+    """Query a BEP 15 UDP tracker and return (peers, seeders, leechers)."""
     parsed = urlparse(tracker_url)
     host = parsed.hostname
     tracker_port = parsed.port or 80
     if not host:
-        return []
+        return [], 0, 0
 
     loop = asyncio.get_running_loop()
     transport = None
@@ -312,10 +329,10 @@ async def announce_udp_tracker(
         transport.sendto(connect_req)
         data, _ = await asyncio.wait_for(proto.queue.get(), timeout=timeout)
         if len(data) < 16:
-            return []
+            return [], 0, 0
         action, resp_tx, conn_id = struct.unpack("!IIQ", data[:16])
         if action != 0 or resp_tx != tx_id:
-            return []
+            return [], 0, 0
 
         tx_id2 = random.randint(0, 0x7FFFFFFF)
         key = random.randint(0, 0x7FFFFFFF)
@@ -332,22 +349,37 @@ async def announce_udp_tracker(
             2,
             0,
             key,
-            50,
+            80,
             port,
         )
         transport.sendto(announce_req)
         data2, _ = await asyncio.wait_for(proto.queue.get(), timeout=timeout)
         if len(data2) < 20:
-            return []
-        action2, resp_tx2 = struct.unpack("!II", data2[:8])
+            return [], 0, 0
+        action2, resp_tx2, _interval, leechers, seeders = struct.unpack("!IIIII", data2[:20])
         if action2 != 1 or resp_tx2 != tx_id2:
-            return []
-        return _decode_compact_peers(data2[20:])
+            return [], 0, 0
+        return _decode_compact_peers(data2[20:]), max(0, seeders), max(0, leechers)
     except Exception:
-        return []
+        return [], 0, 0
     finally:
         if transport is not None:
             transport.close()
+
+
+async def announce_udp_tracker(
+    tracker_url: str,
+    info_hash: bytes,
+    peer_id: bytes,
+    port: int = 6881,
+    left: int = 0,
+    timeout: float = 4.0,
+) -> list[tuple[str, int]]:
+    """Query a BEP 15 UDP tracker and return (ip, port) peers."""
+    peers, _, _ = await announce_udp_tracker_detail(
+        tracker_url, info_hash, peer_id, port=port, left=left, timeout=timeout
+    )
+    return peers
 
 
 async def discover_dht_peers(
@@ -438,27 +470,52 @@ async def discover_dht_peers(
     return found_peers[:max_peers]
 
 
-async def discover_peers(magnet: MagnetInfo, peer_id: bytes) -> list[tuple[str, int]]:
-    """Gather peers from trackers and Mainline DHT concurrently."""
-    tasks: list[asyncio.Future[Any] | asyncio.Coroutine[Any, Any, list[tuple[str, int]]]] = []
-    for tr in magnet.trackers[:8]:
+async def discover_swarm(
+    magnet: MagnetInfo, peer_id: bytes
+) -> tuple[list[tuple[str, int]], int, int]:
+    """Gather peers and swarm seeder/leecher counts from trackers and Mainline DHT."""
+    tracker_tasks: list[Any] = []
+    for tr in magnet.trackers[:16]:
         if tr.startswith("udp://"):
-            tasks.append(announce_udp_tracker(tr, magnet.info_hash, peer_id))
+            tracker_tasks.append(announce_udp_tracker_detail(tr, magnet.info_hash, peer_id))
         elif tr.startswith(("http://", "https://")):
-            tasks.append(announce_http_tracker(tr, magnet.info_hash, peer_id))
-    tasks.append(discover_dht_peers(magnet.info_hash))
+            tracker_tasks.append(announce_http_tracker_detail(tr, magnet.info_hash, peer_id))
+    dht_task = discover_dht_peers(magnet.info_hash, max_peers=80)
 
-    batches = await asyncio.gather(*tasks, return_exceptions=True)
+    results = await asyncio.gather(*tracker_tasks, dht_task, return_exceptions=True)
     peers: list[tuple[str, int]] = []
     seen: set[tuple[str, int]] = set()
-    for batch in batches:
-        if not isinstance(batch, list):
+    max_seeders = 0
+    max_leechers = 0
+
+    for res in results[:-1]:
+        if not isinstance(res, tuple) or len(res) != 3:
             continue
+        batch, tr_seeders, tr_leechers = res
+        max_seeders = max(max_seeders, int(tr_seeders or 0))
+        max_leechers = max(max_leechers, int(tr_leechers or 0))
         for addr in batch:
             if addr not in seen:
                 seen.add(addr)
                 peers.append(addr)
+
+    dht_res = results[-1]
+    if isinstance(dht_res, list):
+        for addr in dht_res:
+            if addr not in seen:
+                seen.add(addr)
+                peers.append(addr)
+
+    return peers, max_seeders, max_leechers
+
+
+async def discover_peers(magnet: MagnetInfo, peer_id: bytes) -> list[tuple[str, int]]:
+    """Gather peers from trackers and Mainline DHT concurrently."""
+    peers, _, _ = await discover_swarm(magnet, peer_id)
     return peers
+
+
+_ORIGINAL_DISCOVER_PEERS = discover_peers
 
 
 def _atomic_write_bytes(path: Path, data: bytes) -> None:
@@ -577,6 +634,10 @@ class _TorrentDownloadJob:
         self.trackers: list[str] = []
         self.discovered_peers = 0
         self.active_peers = 0
+        self.connected_peers = 0
+        self.connected_seeders = 0
+        self.tracker_seeders = 0
+        self.tracker_leechers = 0
         self.status = "queued"
         self.error_message: str | None = None
 
@@ -688,7 +749,15 @@ class _TorrentDownloadJob:
 
         total_pieces = len(self.meta.pieces) if self.meta is not None else 0
         completed_count = len(self.completed_pieces)
-        if self.status == "completed" or self.active_peers > 0:
+        effective_seeders = max(self.connected_seeders, self.tracker_seeders)
+        if effective_seeders == 0 and self.connected_peers > 0:
+            effective_seeders = self.connected_peers
+        effective_leechers = max(
+            self.tracker_leechers,
+            max(0, self.discovered_peers - max(self.connected_peers, effective_seeders)),
+        )
+
+        if self.status == "completed" or self.connected_peers > 0 or self.tracker_seeders > 0:
             availability = 100.0
         elif total_pieces > 0:
             availability = round((completed_count / total_pieces) * 100, 1)
@@ -702,12 +771,8 @@ class _TorrentDownloadJob:
             "downloaded_bytes": self.downloaded_bytes,
             "download_speed": self.speed_bytes,
             "eta_seconds": eta,
-            "seeders": self.active_peers if self.status == "downloading" else 0,
-            "leechers": (
-                max(0, self.discovered_peers - self.active_peers)
-                if self.status == "downloading"
-                else 0
-            ),
+            "seeders": effective_seeders if self.status == "downloading" else 0,
+            "leechers": effective_leechers if self.status == "downloading" else 0,
             "availability": availability,
             "pieces_completed": completed_count,
             "pieces_total": total_pieces,
@@ -762,10 +827,19 @@ class _TorrentDownloadJob:
                 return
             writer: asyncio.StreamWriter | None = None
             claimed_piece: int | None = None
+            handshaken = False
+            counted_seeder = False
+
+            def _mark_seeder() -> None:
+                nonlocal counted_seeder
+                if not counted_seeder:
+                    counted_seeder = True
+                    self.connected_seeders += 1
+
             try:
                 reader, writer = await asyncio.wait_for(
                     asyncio.open_connection(addr[0], addr[1]),
-                    timeout=5.0,
+                    timeout=4.0,
                 )
                 reserved = bytearray(8)
                 reserved[5] |= 0x10  # BEP 10 Extension Protocol
@@ -776,6 +850,8 @@ class _TorrentDownloadJob:
                 resp_hs = await asyncio.wait_for(reader.readexactly(68), timeout=6.0)
                 if resp_hs[:20] != BT_PROTOCOL_HEADER or resp_hs[28:48] != info_hash:
                     return
+                handshaken = True
+                self.connected_peers += 1
                 peer_supports_ext = bool(resp_hs[25] & 0x10)
 
                 if peer_supports_ext:
@@ -851,13 +927,13 @@ class _TorrentDownloadJob:
                     else:
                         await _pump_blocks()
 
-                    length_raw = await asyncio.wait_for(reader.readexactly(4), timeout=15.0)
+                    length_raw = await asyncio.wait_for(reader.readexactly(4), timeout=30.0)
                     msg_len = struct.unpack("!I", length_raw)[0]
                     if msg_len == 0:
                         continue
                     if msg_len > 2_000_000:
                         return
-                    payload = await asyncio.wait_for(reader.readexactly(msg_len), timeout=15.0)
+                    payload = await asyncio.wait_for(reader.readexactly(msg_len), timeout=30.0)
                     msg_id = payload[0]
                     body = payload[1:]
 
@@ -865,16 +941,22 @@ class _TorrentDownloadJob:
                         peer_choking = True
                     elif msg_id == 1:  # unchoke
                         peer_choking = False
+                        _mark_seeder()
                         await _pump_blocks()
                     elif msg_id == 4 and len(body) == 4:  # have
                         idx = struct.unpack("!I", body)[0]
                         peer_bitfield.add(idx)
+                        if self.meta is not None and len(peer_bitfield) >= len(self.meta.pieces):
+                            _mark_seeder()
                     elif msg_id == 5:  # bitfield
                         for byte_idx, byte_val in enumerate(body):
                             for bit in range(8):
                                 if byte_val & (1 << (7 - bit)):
                                     peer_bitfield.add(byte_idx * 8 + bit)
+                        if self.meta is not None and len(peer_bitfield) >= len(self.meta.pieces):
+                            _mark_seeder()
                     elif msg_id == 7 and len(body) >= 8:  # piece
+                        _mark_seeder()
                         p_idx, begin = struct.unpack("!II", body[:8])
                         block = body[8:]
                         if claimed_piece == p_idx and piece_buf is not None and begin in in_flight_offsets:
@@ -936,6 +1018,10 @@ class _TorrentDownloadJob:
             except Exception:
                 return
             finally:
+                if handshaken:
+                    self.connected_peers = max(0, self.connected_peers - 1)
+                if counted_seeder:
+                    self.connected_seeders = max(0, self.connected_seeders - 1)
                 if claimed_piece is not None:
                     self.in_flight_pieces.discard(claimed_piece)
                 if writer is not None:
@@ -1022,8 +1108,17 @@ class _TorrentDownloadJob:
         try:
             while self.status != "completed":
                 attempts += 1
-                peers = await discover_peers(magnet, self.peer_id)
+                if discover_peers is not _ORIGINAL_DISCOVER_PEERS:
+                    peers = await discover_peers(magnet, self.peer_id)
+                    tr_seeders, tr_leechers = 0, 0
+                else:
+                    peers, tr_seeders, tr_leechers = await discover_swarm(magnet, self.peer_id)
+
                 self.discovered_peers = len(peers)
+                if tr_seeders > 0 or tr_leechers > 0:
+                    self.tracker_seeders = tr_seeders
+                    self.tracker_leechers = tr_leechers
+
                 if not peers:
                     self.active_peers = 0
                     self.error_message = (
@@ -1040,6 +1135,10 @@ class _TorrentDownloadJob:
                 )
                 self._emit(force=True)
 
+                shuffled_peers = list(peers)
+                if len(shuffled_peers) > MAX_PEER_CONNECTIONS:
+                    random.shuffle(shuffled_peers)
+
                 async def _tracked_peer(addr: tuple[str, int]) -> None:
                     self.active_peers += 1
                     try:
@@ -1049,10 +1148,17 @@ class _TorrentDownloadJob:
 
                 peer_tasks = [
                     asyncio.create_task(_tracked_peer(addr))
-                    for addr in peers[:MAX_PEER_CONNECTIONS]
+                    for addr in shuffled_peers[:200]
                 ]
                 try:
-                    await asyncio.gather(*peer_tasks)
+                    for done_task in asyncio.as_completed(peer_tasks):
+                        await done_task
+                        if self.status == "completed":
+                            for pt in peer_tasks:
+                                if not pt.done():
+                                    pt.cancel()
+                            await asyncio.gather(*peer_tasks, return_exceptions=True)
+                            break
                 except asyncio.CancelledError:
                     for pt in peer_tasks:
                         pt.cancel()

@@ -373,3 +373,122 @@ async def test_resume_recovers_verified_pieces_from_disk_even_without_json_state
     finally:
         server.close()
         await server.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_discover_swarm_preserves_tracker_seeders_and_tries_beyond_24_peers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import socket
+
+    import httpx
+
+    from rendarr.services import torrent_engine
+
+    file_bytes = b"BEYOND-24-PEERS-SWARM-PAYLOAD---" * 512  # 16 KB -> 1 piece
+    piece_len = 16384
+    raw_info = bencode(
+        {
+            b"name": b"Swarm.Movie.mkv",
+            b"piece length": piece_len,
+            b"length": len(file_bytes),
+            b"pieces": hashlib.sha1(file_bytes).digest(),
+        }
+    )
+    info_hash = hashlib.sha1(raw_info).digest()
+    ext_id = info_hash.hex().upper()
+
+    # Verify HTTP tracker detail parses complete/incomplete counts
+    def handler(request: httpx.Request) -> httpx.Response:
+        compact = socket.inet_aton("127.0.0.1") + struct.pack("!H", 59999)
+        body = bencode({b"complete": 67, b"incomplete": 14, b"peers": compact})
+        return httpx.Response(200, content=body)
+
+    orig_client = httpx.AsyncClient
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda *args, **kwargs: orig_client(*args, **{**kwargs, "transport": transport}),
+    )
+
+    peers, seeders, leechers = await torrent_engine.announce_http_tracker_detail(
+        "https://tracker.example/announce",
+        info_hash,
+        b"-RN0100-012345678901",
+    )
+    assert peers == [("127.0.0.1", 59999)]
+    assert seeders == 67
+    assert leechers == 14
+
+    # Verify _TorrentDownloadJob keeps tracker seeders and reaches a working seeder past index 24
+    async def handle_peer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        try:
+            await reader.readexactly(68)
+            reserved = bytearray(8)
+            reserved[5] |= 0x10
+            writer.write(BT_PROTOCOL_HEADER + bytes(reserved) + info_hash + b"-SWARMPEER0000000000")
+            ext_hs = bencode({b"m": {b"ut_metadata": 2}, b"metadata_size": len(raw_info)})
+            writer.write(struct.pack("!IBB", len(ext_hs) + 2, 20, 0) + ext_hs)
+            writer.write(struct.pack("!IB", 1, 1))
+            writer.write(struct.pack("!IBB", 2, 5, 0x80))
+            await writer.drain()
+            while True:
+                raw_len = await reader.readexactly(4)
+                msg_len = struct.unpack("!I", raw_len)[0]
+                if msg_len == 0:
+                    continue
+                payload = await reader.readexactly(msg_len)
+                if payload[0] == 20 and payload[1] == 2:
+                    req, _ = bdecode_with_span(payload[2:], 0)
+                    p_num = int(req[b"piece"])
+                    reply = (
+                        bencode({b"msg_type": 1, b"piece": p_num, b"total_size": len(raw_info)})
+                        + raw_info
+                    )
+                    writer.write(struct.pack("!IBB", len(reply) + 2, 20, 1) + reply)
+                    await writer.drain()
+                elif payload[0] == 6 and len(payload) == 13:
+                    p_idx, begin, length = struct.unpack("!III", payload[1:])
+                    block = file_bytes[begin : begin + length]
+                    writer.write(struct.pack("!IBII", len(block) + 9, 7, p_idx, begin) + block)
+                    await writer.drain()
+        except Exception:
+            pass
+        finally:
+            writer.close()
+
+    server = await asyncio.start_server(handle_peer, "127.0.0.1", 0)
+    working_port = server.sockets[0].getsockname()[1]
+
+    # Bind and close an unused local socket to get guaranteed dead ports without waiting on public IPs
+    dead_ports: list[int] = []
+    for _ in range(30):
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.bind(("127.0.0.1", 0))
+        dead_ports.append(s.getsockname()[1])
+        s.close()
+
+    async def fake_discover_swarm(_magnet, _peer_id):
+        return [*[("127.0.0.1", p) for p in dead_ports], ("127.0.0.1", working_port)], 67, 14
+
+    monkeypatch.setattr(torrent_engine, "discover_swarm", fake_discover_swarm)
+    monkeypatch.setattr(torrent_engine.random, "shuffle", lambda seq: None)
+
+    updates: list[dict] = []
+    job = _TorrentDownloadJob(
+        external_id=ext_id,
+        url=f"magnet:?xt=urn:btih:{ext_id}&dn=Swarm.Movie",
+        category_dir=tmp_path,
+        on_update=lambda _eid, patch: updates.append(dict(patch)),
+    )
+    try:
+        await asyncio.wait_for(job.run(), timeout=8.0)
+    finally:
+        server.close()
+        await server.wait_closed()
+
+    assert job.status == "completed"
+    assert (tmp_path / "Swarm.Movie.mkv").read_bytes() == file_bytes
+    downloading_updates = [u for u in updates if u.get("status") == "downloading"]
+    assert any(u.get("seeders") == 67 and u.get("leechers") == 14 for u in downloading_updates)
