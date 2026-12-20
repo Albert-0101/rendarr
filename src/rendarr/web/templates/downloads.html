@@ -291,6 +291,10 @@
         if (bar) {
           bar.style.width = `${q.progress}%`;
           bar.classList.toggle("done", q.progress >= 100);
+          bar.classList.toggle("paused", q.status === "paused");
+          if (bar.parentElement) {
+            bar.parentElement.classList.toggle("is-indeterminate", (q.status === "queued" || q.status === "downloading") && Number(q.progress || 0) <= 0);
+          }
         }
         if (pct) pct.textContent = `${q.progress}%`;
         if (speed) speed.textContent = formatSpeed(q.download_speed);
@@ -324,7 +328,7 @@
               <td class="col-hide-mobile"><span class="badge badge-neutral">${esc(q.media_type)}</span></td>
               <td class="col-hide-mobile" data-q-status>${statusBadge(q.status)}</td>
               <td style="min-width:125px">
-                <div class="progress-track"><div class="progress-fill ${q.progress >= 100 ? 'done' : ''}" data-q-bar style="width:${q.progress}%"></div></div>
+                <div class="progress-track ${(q.status === 'queued' || q.status === 'downloading') && Number(q.progress || 0) <= 0 ? 'is-indeterminate' : ''}"><div class="progress-fill ${q.progress >= 100 ? 'done' : ''} ${q.status === 'paused' ? 'paused' : ''}" data-q-bar style="width:${q.progress}%"></div></div>
                 <span class="dim tabular" data-q-pct style="font-size:11.5px">${q.progress}%</span>
               </td>
               <td class="tabular muted col-hide-mobile" data-q-speed>${formatSpeed(q.download_speed)}</td>
@@ -584,6 +588,10 @@
     const bar = document.getElementById("qd-progress-bar");
     bar.style.width = `${pct}%`;
     bar.classList.toggle("done", pct >= 100);
+    bar.classList.toggle("paused", d.status === "paused");
+    if (bar.parentElement) {
+      bar.parentElement.classList.toggle("is-indeterminate", (d.status === "queued" || d.status === "downloading") && pct <= 0);
+    }
 
     document.getElementById("qd-seeders").textContent = d.seeders !== null && d.seeders !== undefined ? String(d.seeders) : "—";
     document.getElementById("qd-leechers").textContent = d.leechers !== null && d.leechers !== undefined ? String(d.leechers) : "—";

@@ -618,6 +618,9 @@ async def test_indexers_multiselect_switch_alignment_and_compact_footer(app_clie
     assert "td.btn-row > .ix-switch" in css_resp.text
     assert ':root[data-density="compact"] .sidebar-footer' in css_resp.text
     assert "font-size: 10.5px;" in css_resp.text
+    assert "@keyframes progress-shimmer" in css_resp.text
+    assert "@keyframes progress-indeterminate" in css_resp.text
+    assert ".progress-track.is-indeterminate::after" in css_resp.text
 
 
 

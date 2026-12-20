@@ -210,6 +210,10 @@
         if (bar) {
           bar.style.width = `${item.progress}%`;
           bar.classList.toggle("done", item.progress >= 100);
+          bar.classList.toggle("paused", item.status === "paused");
+          if (bar.parentElement) {
+            bar.parentElement.classList.toggle("is-indeterminate", (item.status === "queued" || item.status === "downloading") && Number(item.progress || 0) <= 0);
+          }
         }
         if (pct) pct.textContent = `${item.progress}%`;
         if (meta) meta.textContent = `${formatSpeed(item.download_speed)} · ${formatEta(item.eta_seconds)}`;
@@ -237,7 +241,7 @@
             <td><strong>${esc(item.title)}</strong></td>
             <td data-q-status>${statusBadge(item.status)}</td>
             <td class="tabular" style="min-width:110px">
-              <div class="progress-track"><div class="progress-fill ${item.progress >= 100 ? 'done' : ''}" data-q-bar style="width:${item.progress}%"></div></div>
+              <div class="progress-track ${(item.status === 'queued' || item.status === 'downloading') && Number(item.progress || 0) <= 0 ? 'is-indeterminate' : ''}"><div class="progress-fill ${item.progress >= 100 ? 'done' : ''} ${item.status === 'paused' ? 'paused' : ''}" data-q-bar style="width:${item.progress}%"></div></div>
               <span class="dim" data-q-pct style="font-size:11.5px">${item.progress}%</span>
             </td>
             <td class="tabular muted col-hide-mobile" data-q-speed>${formatSpeed(item.download_speed)} · ${formatEta(item.eta_seconds)}</td>
