@@ -121,7 +121,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, withBusyButton, confirm, esc, emptyState, refreshNavBadges, attachPlayerSubtitles, bindVideoErrorHandler, openPlayerModal } = window.Rentarr;
+  const { api, toast, withBusyButton, confirm, esc, posterFallbackHtml, emptyState, refreshNavBadges, attachPlayerSubtitles, bindVideoErrorHandler, openPlayerModal } = window.Rentarr;
   let allSeries = [];
   let viewMode = "grid";
   let seriesTab = new URLSearchParams(window.location.search).get("tab") === "watch" ? "watch" : "all";
@@ -303,7 +303,7 @@
                 ${triggerHtml}
                   ${s.poster_url
                     ? `<img src="${esc(s.poster_url)}" alt="${esc(s.title)}" loading="lazy">`
-                    : `<div class="poster-fallback">${esc(s.title)}</div>`
+                    : posterFallbackHtml()
                   }
                 ${triggerClose}
                 ${isWatchMode

@@ -72,7 +72,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, withBusyButton, esc, starIcon, emptyState, refreshNavBadges, openPlayerModal, getLiveStreamPreferences } = window.Rentarr;
+  const { api, toast, withBusyButton, esc, posterFallbackHtml, starIcon, emptyState, refreshNavBadges, openPlayerModal, getLiveStreamPreferences } = window.Rentarr;
   let currentItems = [];
   let requestSeq = 0;
   let searchDebounce = null;
@@ -347,7 +347,7 @@
           <div class="jf-hero-poster">
             ${item.poster_url
               ? `<img src="${esc(item.poster_url)}" alt="${esc(item.title)}">`
-              : `<div class="poster-fallback">${esc(item.title)}</div>`
+              : posterFallbackHtml()
             }
           </div>
           <div>
@@ -424,7 +424,7 @@
             <button type="button" class="poster-trigger" data-detail-idx="${idx}" aria-label="View metadata for ${esc(item.title)}">
               ${item.poster_url
                 ? `<img src="${esc(item.poster_url)}" alt="${esc(item.title)}" loading="lazy">`
-                : `<div class="poster-fallback">${esc(item.title)}</div>`
+                : posterFallbackHtml()
               }
             </button>
             ${st.badge}

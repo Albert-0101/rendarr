@@ -430,7 +430,7 @@ window.Rendarr = (() => {
       hideUnrelated: true,
       sortCol: "score",
       sortDir: "desc",
-      filtersOpen: true,
+      filtersOpen: false,
     };
 
     const sizeMatchesPreset = (bytes, range) => {
@@ -467,10 +467,10 @@ window.Rendarr = (() => {
           <div class="rel-count-meta">
             <span data-rel-count></span>
             <button type="button" class="rel-exe-pill" data-rel-show-unrelated hidden title="Unrelated non-video extensions are hidden automatically. Click to show them."></button>
-            <button type="button" class="btn btn-secondary btn-sm" data-rel-toggle-sidebar aria-expanded="true">Filters</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-rel-toggle-sidebar aria-expanded="false">Filters</button>
           </div>
         </div>
-        <div class="rel-body-layout" data-rel-layout>
+        <div class="rel-body-layout filters-collapsed" data-rel-layout>
           <aside class="rel-filters-sidebar" aria-label="Release filters">
             <div class="rel-sidebar-head">
               <span>Filters</span>
@@ -1823,41 +1823,41 @@ window.Rendarr = (() => {
           window.location.href = `/discover?q=${encodeURIComponent(q)}`;
         }
       });
-
-      document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && sidebar?.classList.contains("open")) {
-          setSidebarOpen(false, { restoreFocus: true });
-        }
-        if (
-          e.key === "/" &&
-          !e.ctrlKey &&
-          !e.metaKey &&
-          !e.altKey &&
-          !document.activeElement?.isContentEditable &&
-          !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
-        ) {
-          const openDialog = document.querySelector("dialog[open]");
-          const targetInput = openDialog
-            ? openDialog.querySelector('[data-rel-search], input[type="search"], input:not([type="hidden"]):not([type="checkbox"]):not([disabled])')
-            : topSearchInput;
-          if (!targetInput) return;
-          e.preventDefault();
-          requestAnimationFrame(() => {
-            targetInput.focus();
-            if (typeof targetInput.select === "function") targetInput.select();
-          });
-        }
-      });
     }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && sidebar?.classList.contains("open")) {
+        setSidebarOpen(false, { restoreFocus: true });
+      }
+      if (
+        e.key === "/" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !document.activeElement?.isContentEditable &&
+        !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
+      ) {
+        const openDialog = document.querySelector("dialog[open]");
+        const targetInput = openDialog
+          ? openDialog.querySelector('[data-rel-search], input[type="search"], input:not([type="hidden"]):not([type="checkbox"]):not([disabled])')
+          : (topSearchInput || document.querySelector('#discover-q, main input[type="search"], .content input[type="search"]'));
+        if (!targetInput) return;
+        e.preventDefault();
+        requestAnimationFrame(() => {
+          targetInput.focus();
+          if (typeof targetInput.select === "function") targetInput.select();
+        });
+      }
+    });
 
     document.addEventListener("error", (e) => {
       const img = e.target;
       if (!(img instanceof HTMLImageElement)) return;
       if (!img.closest(".poster-box, .jf-hero-poster")) return;
-      const fallback = document.createElement("div");
-      fallback.className = "poster-fallback";
-      fallback.textContent = img.getAttribute("alt") || "No Poster";
-      img.replaceWith(fallback);
+      const wrapper = document.createElement("div");
+      wrapper.innerHTML = posterFallbackHtml();
+      const fallback = wrapper.firstElementChild;
+      if (fallback) img.replaceWith(fallback);
     }, true);
 
     refreshNavBadges();
@@ -2393,16 +2393,11 @@ window.Rendarr = (() => {
     });
   }
 
-  document.addEventListener("DOMContentLoaded", initShell);
+  function posterFallbackHtml() {
+    return `<div class="poster-fallback" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg></div>`;
+  }
 
-  document.addEventListener("error", (e) => {
-    const img = e.target;
-    if (!(img instanceof HTMLImageElement) || !img.closest(".poster-box")) return;
-    const fallback = document.createElement("div");
-    fallback.className = "poster-fallback";
-    fallback.textContent = img.alt || "Poster unavailable";
-    img.replaceWith(fallback);
-  }, true);
+  document.addEventListener("DOMContentLoaded", initShell);
 
   function renderErrorBanner(container, message, { onRetry = null, retryLabel = "Retry" } = {}) {
     if (!container) return null;
@@ -2571,6 +2566,7 @@ window.Rendarr = (() => {
     formatEta,
     relativeTime,
     esc,
+    posterFallbackHtml,
     releaseTitleHtml,
     renderReleasesExplorer,
     statusBadge,

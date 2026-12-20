@@ -31,7 +31,7 @@
 <script>
 (() => {
   const SERIES_ID = {{ series_id }};
-  const { api, toast, withBusyButton, confirm, grabReleaseWithGuard, autoGrabWithGuard, formatBytes, esc, renderReleasesExplorer, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
+  const { api, toast, withBusyButton, confirm, grabReleaseWithGuard, autoGrabWithGuard, formatBytes, esc, posterFallbackHtml, renderReleasesExplorer, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
   let seriesData = null;
 
   function openEpisodePlayer(epId, label, hasFile) {
@@ -70,7 +70,7 @@
             <div class="jf-hero-poster">
               ${seriesData.poster_url
                 ? `<img src="${esc(seriesData.poster_url)}" alt="${esc(seriesData.title)}">`
-                : `<div class="poster-fallback">${esc(seriesData.title)}</div>`
+                : posterFallbackHtml()
               }
             </div>
             <div>

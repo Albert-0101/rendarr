@@ -28,7 +28,7 @@
       } catch {}
     })();
   </script>
-  <link rel="stylesheet" href="/static/css/app.css?v=27">
+  <link rel="stylesheet" href="/static/css/app.css?v=28">
 </head>
 <body>
   <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
@@ -150,6 +150,7 @@
           <h1 class="page-heading">{{ page_title }}</h1>
         </div>
         <div class="topbar-right">
+          {% if active_nav != 'discover' %}
           <form class="topbar-search" id="topbar-search-form">
             <div class="search-input-wrap">
               <span class="search-input-icon" aria-hidden="true">
@@ -160,6 +161,7 @@
             </div>
             <button type="submit" class="btn btn-secondary">Search</button>
           </form>
+          {% endif %}
           <button type="button" class="icon-btn" id="theme-toggle-btn" title="Switch color theme" aria-label="Switch color theme">
             <span id="theme-icon-sun" hidden aria-hidden="true" style="display:grid;place-items:center">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -471,7 +473,7 @@
     </form>
   </dialog>
 
-  <script src="/static/js/app.js?v=22"></script>
+  <script src="/static/js/app.js?v=23"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

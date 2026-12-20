@@ -204,7 +204,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, withBusyButton, confirm, grabReleaseWithGuard, autoGrabWithGuard, formatBytes, esc, renderReleasesExplorer, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
+  const { api, toast, withBusyButton, confirm, grabReleaseWithGuard, autoGrabWithGuard, formatBytes, esc, posterFallbackHtml, renderReleasesExplorer, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
   let allMovies = [];
   let allSeries = [];
   const libParams = new URLSearchParams(window.location.search);
@@ -281,11 +281,11 @@
             <button type="button" class="poster-trigger" ${cardAttr}>
               ${m.poster_url
                 ? `<img src="${esc(m.poster_url)}" alt="${esc(m.title)}" loading="lazy" referrerpolicy="no-referrer">`
-                : `<div class="poster-fallback">${esc(m.title)}</div>`
+                : posterFallbackHtml()
               }
             </button>
             <span class="badge jf-badge-tl ${badgeCls}">${badgeLabel}</span>
-            <span class="badge badge-neutral jf-badge-tr">${esc(m.quality || "Movie")}</span>
+            ${m.quality && String(m.quality).toLowerCase() !== "unknown" ? `<span class="badge badge-neutral jf-badge-tr">${esc(m.quality)}</span>` : ""}
             ${playable ? `
               <div class="jf-play-overlay" aria-hidden="true">
                 <span class="jf-play-btn" data-watch-lib-movie="${m.id}">
@@ -337,7 +337,7 @@
             ${triggerHtml}
               ${s.poster_url
                 ? `<img src="${esc(s.poster_url)}" alt="${esc(s.title)}" loading="lazy" referrerpolicy="no-referrer">`
-                : `<div class="poster-fallback">${esc(s.title)}</div>`
+                : posterFallbackHtml()
               }
             ${triggerClose}
             ${topLeftBadge}
@@ -573,7 +573,7 @@
           <div class="jf-hero-poster">
             ${m.poster_url
               ? `<img src="${esc(m.poster_url)}" alt="${esc(m.title)}">`
-              : `<div class="poster-fallback">${esc(m.title)}</div>`
+              : posterFallbackHtml()
             }
           </div>
           <div>
