@@ -729,7 +729,7 @@ class _TorrentDownloadJob:
         if not force and (now - self._last_emit) < 1.0:
             return
         elapsed = max(0.05, now - self._window_start)
-        if elapsed >= 1.5 or force:
+        if elapsed >= 1.0 or force:
             self.speed_bytes = int(self._window_bytes / elapsed)
             self._window_bytes = 0
             self._window_start = now
@@ -1214,7 +1214,7 @@ class _TorrentDownloadJob:
 
                 done, _ = await asyncio.wait(
                     active_tasks.values(),
-                    timeout=3.0,
+                    timeout=1.0,
                     return_when=asyncio.FIRST_COMPLETED,
                 )
                 for task in done:
@@ -1223,6 +1223,8 @@ class _TorrentDownloadJob:
                         active_tasks.pop(dead_addr, None)
                     if not task.cancelled():
                         task.exception()
+
+                self._emit()
 
                 if self.status == "completed":
                     break

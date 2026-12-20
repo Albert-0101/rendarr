@@ -571,5 +571,28 @@ async def test_indexers_page_uses_indexer_selector_for_adding(app_client):
         assert marker in html
 
 
+@pytest.mark.asyncio
+async def test_indexers_page_uses_off_on_switch_and_downloads_updates_1s(app_client):
+    _, client, _ = app_client
+
+    idx_resp = await client.get("/indexers")
+    assert idx_resp.status_code == 200
+    assert 'role="switch"' in idx_resp.text
+    assert 'class="ix-switch' in idx_resp.text
+    assert 'ix.enabled ? "On" : "Off"' in idx_resp.text
+    assert 'ix.enabled ? "Disable" : "Enable"' not in idx_resp.text
+
+    dl_resp = await client.get("/downloads")
+    assert dl_resp.status_code == 200
+    assert "Auto-syncs every 1s" in dl_resp.text
+    assert "setTimeout(refreshDetailModal, 1000)" in dl_resp.text
+    assert "4000" not in dl_resp.text
+    assert "setTimeout(refreshDetailModal, 2000)" not in dl_resp.text
+
+    dash_resp = await client.get("/")
+    assert dash_resp.status_code == 200
+    assert "setTimeout(pollQueueSpeed, 1000)" in dash_resp.text
+
+
 
 

@@ -5,7 +5,7 @@
 <div class="section-head" style="margin-top:0">
   <div>
     <h2 class="section-title">Download Queue</h2>
-    <p class="section-sub">Auto-syncs every 4s · playable items stream directly.</p>
+    <p class="section-sub">Auto-syncs every 1s · playable items stream directly.</p>
   </div>
   <div class="toolbar-actions">
     <button type="button" class="btn btn-secondary btn-sm" id="btn-clear-finished" hidden>Clear Finished</button>
@@ -213,7 +213,7 @@
           // ignore transient poll sync errors
         }
         loadAll();
-      }, 4000);
+      }, 1000);
     }
   }
 
@@ -647,7 +647,7 @@
       renderDetailModal(detail);
       const dlg = document.getElementById("queue-detail-dialog");
       if (dlg.open && (detail.status === "queued" || detail.status === "downloading")) {
-        detailTimer = setTimeout(refreshDetailModal, 2000);
+        detailTimer = setTimeout(refreshDetailModal, 1000);
       }
     } catch {
       // ignore transient refresh error

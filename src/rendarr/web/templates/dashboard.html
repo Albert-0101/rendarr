@@ -89,6 +89,7 @@
     statusBadge, emptyState, refreshNavBadges, openPlayerModal, isInteractionActive,
   } = window.Rentarr;
   let pollTimer = null;
+  let queueTick = 0;
   let lastPlayable = { movieMap: new Map(), episodeMap: new Map() };
   let lastQueue = [];
 
@@ -116,6 +117,27 @@
     return `<span class="badge badge-neutral">${esc(pretty)}</span>`;
   }
 
+  async function pollQueueSpeed() {
+    try {
+      await api("/api/queue/sync", { method: "POST" });
+    } catch {
+      // ignore transient poll sync errors
+    }
+    queueTick += 1;
+    if (queueTick % 5 === 0) {
+      loadDashboard();
+      return;
+    }
+    try {
+      const queue = await api("/api/queue");
+      lastQueue = queue;
+      renderQueuePanel(document.getElementById("dash-queue"), queue, lastPlayable);
+      schedulePoll(queue);
+    } catch {
+      schedulePoll(lastQueue);
+    }
+  }
+
   function schedulePoll(queue) {
     if (pollTimer) {
       clearTimeout(pollTimer);
@@ -123,7 +145,7 @@
     }
     const hasActive = queue.some(q => q.status === "queued" || q.status === "downloading");
     if (hasActive) {
-      pollTimer = setTimeout(loadDashboard, 5000);
+      pollTimer = setTimeout(pollQueueSpeed, 1000);
     }
   }
 

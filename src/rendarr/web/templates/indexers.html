@@ -259,7 +259,10 @@
               <td>${ix.last_error ? `<span class="badge badge-danger" title="${esc(ix.last_error)}">Error</span><span class="idx-err-text">${esc(ix.last_error)}</span>` : (ix.enabled ? '<span class="badge badge-ok">Enabled</span>' : '<span class="badge badge-neutral">Disabled</span>')}</td>
               <td class="btn-row">
                 <button type="button" class="btn btn-secondary btn-sm" data-edit-idx="${ix.id}">Edit</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-toggle-idx="${ix.id}">${ix.enabled ? "Disable" : "Enable"}</button>
+                <button type="button" class="ix-switch${ix.enabled ? " is-on" : ""}" role="switch" aria-checked="${ix.enabled ? "true" : "false"}" aria-label="${esc(ix.name)} ${ix.enabled ? "On" : "Off"}" data-toggle-idx="${ix.id}" title="Turn ${esc(ix.name)} ${ix.enabled ? "Off" : "On"}">
+                  <span class="ix-switch-track" aria-hidden="true"><span class="ix-switch-thumb"></span></span>
+                  <span class="ix-switch-state">${ix.enabled ? "On" : "Off"}</span>
+                </button>
                 <button type="button" class="btn btn-secondary btn-sm" data-test-idx="${ix.id}">${ix.last_error ? "Retest" : "Test"}</button>
                 <button type="button" class="btn btn-danger btn-sm" data-del-idx="${ix.id}" data-idx-name="${esc(ix.name)}">Delete</button>
               </td>
@@ -506,7 +509,12 @@
     if (toggleBtn) {
       const ix = allIndexers.find(i => i.id === Number(toggleBtn.dataset.toggleIdx));
       if (!ix) return;
+      const nextEnabled = !ix.enabled;
       toggleBtn.disabled = true;
+      toggleBtn.classList.toggle("is-on", nextEnabled);
+      toggleBtn.setAttribute("aria-checked", String(nextEnabled));
+      const stateEl = toggleBtn.querySelector(".ix-switch-state");
+      if (stateEl) stateEl.textContent = nextEnabled ? "On" : "Off";
       try {
         await api(`/api/indexers/${ix.id}`, {
           method: "PUT",
@@ -517,16 +525,19 @@
             api_key: ix.api_key || "",
             categories: ix.categories || [2000, 5000],
             priority: ix.priority ?? 25,
-            enabled: !ix.enabled,
+            enabled: nextEnabled,
             enable_rss: ix.enable_rss,
             enable_search: ix.enable_search,
             min_seeders: ix.min_seeders ?? 1,
           }),
         });
-        toast(`${ix.name} ${ix.enabled ? "disabled" : "enabled"}`);
+        toast(`${ix.name} turned ${nextEnabled ? "on" : "off"}`);
         loadIndexers();
       } catch (err) {
         toast(err.message, "error");
+        toggleBtn.classList.toggle("is-on", ix.enabled);
+        toggleBtn.setAttribute("aria-checked", String(Boolean(ix.enabled)));
+        if (stateEl) stateEl.textContent = ix.enabled ? "On" : "Off";
         toggleBtn.disabled = false;
       }
       return;

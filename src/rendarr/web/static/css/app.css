@@ -4141,3 +4141,93 @@ dialog.modal.settings-modal {
   border: 1px dashed var(--border);
   border-radius: var(--radius-md);
 }
+
+/* Indexer On/Off Switch */
+.ix-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 74px;
+  height: 30px;
+  padding: 0 9px 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.ix-switch:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.ix-switch:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.ix-switch:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ix-switch-track {
+  position: relative;
+  display: inline-block;
+  width: 30px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--bg-rail);
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.ix-switch-thumb {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--text-muted);
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.ix-switch.is-on {
+  color: var(--ok-text);
+  border-color: var(--ok-border);
+  background: var(--ok-soft);
+}
+
+.ix-switch.is-on .ix-switch-track {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+
+.ix-switch.is-on .ix-switch-thumb {
+  transform: translateX(14px);
+  background: #ffffff;
+}
+
+.ix-switch-state {
+  min-width: 20px;
+  text-align: left;
+  line-height: 1;
+}
+
+:root[data-theme="classic-windows"] .ix-switch {
+  border: 2px solid #404040;
+  box-shadow: inset 1.5px 1.5px 0 #ffffff, inset -1.5px -1.5px 0 #808080;
+}
+
+:root[data-theme="classic-windows"] .ix-switch-track,
+:root[data-theme="classic-windows"] .ix-switch-thumb {
+  border-radius: 0px;
+}
