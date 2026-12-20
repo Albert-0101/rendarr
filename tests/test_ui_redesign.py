@@ -463,8 +463,8 @@ async def test_ui_hardening_semantics_and_edge_cases(app_client):
         "data-rel-size-preset",
         "data-rel-size-min",
         "data-rel-size-max",
-        "data-rel-hide-exe",
-        "Hide .exe files",
+        "data-rel-hide-unrelated",
+        "Hide unrelated",
     ]:
         assert marker in js_resp.text
 

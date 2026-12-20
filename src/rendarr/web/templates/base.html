@@ -28,7 +28,7 @@
       } catch {}
     })();
   </script>
-  <link rel="stylesheet" href="/static/css/app.css?v=21">
+  <link rel="stylesheet" href="/static/css/app.css?v=22">
 </head>
 <body>
   <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
@@ -249,6 +249,7 @@
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-secondary" id="confirm-cancel-btn">Cancel</button>
+      <button type="button" class="btn btn-secondary" id="confirm-alt-btn" hidden>Grab Next Best</button>
       <button type="button" class="btn btn-danger" id="confirm-ok-btn">Confirm</button>
     </div>
   </dialog>
@@ -470,7 +471,7 @@
     </form>
   </dialog>
 
-  <script src="/static/js/app.js?v=19"></script>
+  <script src="/static/js/app.js?v=20"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

@@ -385,6 +385,35 @@ async def _ordered_quality_profiles(
     return profiles
 
 
+def _serialize_candidate(
+    candidate: Any,
+    *,
+    media_type: str,
+    movie_id: int | None,
+    episode_id: int | None,
+) -> dict[str, Any]:
+    return {
+        "indexer_id": candidate.indexer_id,
+        "title": candidate.title,
+        "download_url": candidate.download_url,
+        "media_type": media_type,
+        "movie_id": movie_id,
+        "episode_id": episode_id,
+        "info_hash": candidate.info_hash,
+        "size_bytes": candidate.size_bytes,
+    }
+
+
+def _candidate_dedupe_key(candidate: Any) -> str:
+    ih = (getattr(candidate, "info_hash", None) or "").strip().lower()
+    if ih:
+        return f"ih:{ih}"
+    url = (getattr(candidate, "download_url", None) or "").strip().lower()
+    if url:
+        return f"url:{url}"
+    return f"title:{(getattr(candidate, 'title', None) or '').strip().lower()}"
+
+
 async def _search_and_grab_with_fallback(
     session: AsyncSession,
     *,
@@ -405,7 +434,13 @@ async def _search_and_grab_with_fallback(
     """Search indexers for the preferred profile, optionally checking size guard before grabbing."""
     indexers = list((await session.execute(select(Indexer))).scalars().all())
     if not indexers:
-        return {"grabbed": False, "confirmation_required": False, "candidate": None, "reasons": []}
+        return {
+            "grabbed": False,
+            "confirmation_required": False,
+            "candidate": None,
+            "next_candidates": [],
+            "reasons": [],
+        }
 
     profiles = await _ordered_quality_profiles(session, preferred_profile_id)
     primary_qp = profiles[0] if profiles else None
@@ -420,7 +455,13 @@ async def _search_and_grab_with_fallback(
         quality_profile=primary_qp,
     )
     if not releases:
-        return {"grabbed": False, "confirmation_required": False, "candidate": None, "reasons": []}
+        return {
+            "grabbed": False,
+            "confirmation_required": False,
+            "candidate": None,
+            "next_candidates": [],
+            "reasons": [],
+        }
 
     effective = await get_effective_settings(session)
     global_min_seeders = int(effective.get("minimum_seeders", 1) or 0)
@@ -434,6 +475,7 @@ async def _search_and_grab_with_fallback(
         return payload_safety_cache[key]
 
     profiles_to_try: list[QualityProfile | None] = list(profiles) if profiles else [None]
+    ordered_per_profile: list[list[Any]] = []
     for idx_profile, qp in enumerate(profiles_to_try):
         current_releases = (
             releases
@@ -449,26 +491,52 @@ async def _search_and_grab_with_fallback(
             target_title=target_title,
             target_year=target_year,
         )
-        for candidate in ordered:
+        ordered_per_profile.append(ordered)
+
+    seen_keys: set[str] = set()
+    for p_idx, ordered in enumerate(ordered_per_profile):
+        for c_idx, candidate in enumerate(ordered):
+            ckey = _candidate_dedupe_key(candidate)
+            if ckey in seen_keys:
+                continue
+            seen_keys.add(ckey)
             if not await _is_safe(candidate.info_hash):
                 continue
             if check_size:
                 guard = await evaluate_download_size_guard(session, candidate.size_bytes, media_type)
                 if guard["needs_confirmation"]:
+                    next_candidates: list[dict[str, Any]] = []
+                    rem_keys = set(seen_keys)
+                    tail_lists = [ordered[c_idx + 1 :], *ordered_per_profile[p_idx + 1 :]]
+                    for tail in tail_lists:
+                        for alt in tail:
+                            akey = _candidate_dedupe_key(alt)
+                            if akey in rem_keys:
+                                continue
+                            rem_keys.add(akey)
+                            next_candidates.append(
+                                _serialize_candidate(
+                                    alt,
+                                    media_type=media_type,
+                                    movie_id=movie_id,
+                                    episode_id=episode_id,
+                                )
+                            )
+                            if len(next_candidates) >= 20:
+                                break
+                        if len(next_candidates) >= 20:
+                            break
                     return {
                         "grabbed": False,
                         "confirmation_required": True,
                         "reasons": guard["reasons"],
-                        "candidate": {
-                            "indexer_id": candidate.indexer_id,
-                            "title": candidate.title,
-                            "download_url": candidate.download_url,
-                            "media_type": media_type,
-                            "movie_id": movie_id,
-                            "episode_id": episode_id,
-                            "info_hash": candidate.info_hash,
-                            "size_bytes": candidate.size_bytes,
-                        },
+                        "candidate": _serialize_candidate(
+                            candidate,
+                            media_type=media_type,
+                            movie_id=movie_id,
+                            episode_id=episode_id,
+                        ),
+                        "next_candidates": next_candidates,
                     }
             q_item = await grab_release_to_client(
                 session,
@@ -482,8 +550,20 @@ async def _search_and_grab_with_fallback(
                 size_bytes=candidate.size_bytes,
             )
             if q_item.status != "failed":
-                return {"grabbed": True, "confirmation_required": False, "candidate": None, "reasons": []}
-    return {"grabbed": False, "confirmation_required": False, "candidate": None, "reasons": []}
+                return {
+                    "grabbed": True,
+                    "confirmation_required": False,
+                    "candidate": None,
+                    "next_candidates": [],
+                    "reasons": [],
+                }
+    return {
+        "grabbed": False,
+        "confirmation_required": False,
+        "candidate": None,
+        "next_candidates": [],
+        "reasons": [],
+    }
 
 
 async def auto_search_movie_with_guard(

@@ -118,3 +118,13 @@ def test_rejects_executable_and_ranks_hdts_above_cam():
     cam_movie = parse_release_title("Cam.2018.1080p.WEBRip.x264-GRP")
     assert cam_movie.clean_title == "Cam"
     assert cam_movie.source == "WEBRip"
+
+    for ext in (".exe", ".apk", ".bat", ".sh"):
+        bad_rel = parse_release_title(f"Avengers Doomsday 2026 1080p{ext}")
+        ok_bad, _, reasons_bad = score_release(bad_rel, allowed_qualities=["1080p"], seeders=50)
+        assert ok_bad is False
+        assert any("executable" in r.lower() for r in reasons_bad)
+
+    pl_rel = parse_release_title("Arrival.2016.PL.1080p.WEB-DL.x264-GRP")
+    ok_pl, _, _ = score_release(pl_rel, allowed_qualities=["1080p"], seeders=20)
+    assert ok_pl is True

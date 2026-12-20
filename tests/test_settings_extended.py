@@ -238,15 +238,41 @@ async def test_download_size_guard_and_misc_settings(app_client, monkeypatch):
                 title="Huge.Movie.2024.2160p.REMUX.mkv",
                 guid="huge-1",
                 download_url="magnet:?xt=urn:btih:huge1",
+                info_hash="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 size_bytes=6 * 1024 * 1024 * 1024,
                 seeders=25,
                 score=500,
                 accepted=True,
-            )
+            ),
+            ReleaseResult(
+                indexer_id=1,
+                indexer_name="GuardIdx",
+                protocol="torznab",
+                title="Huge.Movie.2024.720p.WEB-DL.x265.mkv",
+                guid="small-2",
+                download_url="magnet:?xt=urn:btih:small2",
+                info_hash="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                size_bytes=1 * 1024 * 1024 * 1024,
+                seeders=18,
+                score=400,
+                accepted=True,
+            ),
         ]
 
+    async def _always_safe(info_hash):
+        return True
+
+    monkeypatch.setattr("rendarr.services.requests_service._is_torrent_payload_safe", _always_safe)
     monkeypatch.setattr(IndexerService, "search_all", _mock_search_all)
     search_res = (await client.post(f"/api/movies/{movie['id']}/search?check_size=true")).json()
     assert search_res["grabbed"] is False
     assert search_res["confirmation_required"] is True
     assert search_res["candidate"]["title"] == "Huge.Movie.2024.2160p.REMUX.mkv"
+    assert [c["title"] for c in search_res["next_candidates"]] == [
+        "Huge.Movie.2024.720p.WEB-DL.x265.mkv"
+    ]
+
+    home_html = (await client.get("/")).text
+    assert 'id="confirm-alt-btn"' in home_html
+    app_js = (await client.get("/static/js/app.js")).text
+    assert "Grab Next Best" in app_js

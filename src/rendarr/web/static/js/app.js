@@ -143,6 +143,9 @@ window.Rendarr = (() => {
     confirmLabel = "Delete",
     danger = true,
     requireText = "",
+    altLabel = "",
+    altTitle = "",
+    altValue = "alt",
   } = {}) {
     return new Promise((resolve) => {
       const dlg = document.getElementById("confirm-dialog");
@@ -157,6 +160,7 @@ window.Rendarr = (() => {
       const titleEl = document.getElementById("confirm-title");
       const msgEl = document.getElementById("confirm-message");
       const okBtn = document.getElementById("confirm-ok-btn");
+      const altBtn = document.getElementById("confirm-alt-btn");
       const cancelBtn = document.getElementById("confirm-cancel-btn");
       const closeBtn = document.getElementById("confirm-close-btn");
       const typeWrap = document.getElementById("confirm-type-wrap");
@@ -167,6 +171,17 @@ window.Rendarr = (() => {
       msgEl.textContent = message;
       okBtn.textContent = confirmLabel;
       okBtn.className = `btn ${danger ? "btn-danger" : "btn-primary"}`;
+
+      if (altBtn) {
+        if (altLabel) {
+          altBtn.textContent = altLabel;
+          altBtn.title = altTitle || "";
+          altBtn.hidden = false;
+        } else {
+          altBtn.hidden = true;
+          altBtn.title = "";
+        }
+      }
 
       const syncConfirmGate = () => {
         if (!requireText) {
@@ -192,18 +207,24 @@ window.Rendarr = (() => {
 
       const cleanup = (result) => {
         okBtn.removeEventListener("click", onOk);
+        if (altBtn) altBtn.removeEventListener("click", onAlt);
         cancelBtn.removeEventListener("click", onCancel);
         closeBtn.removeEventListener("click", onCancel);
         dlg.removeEventListener("cancel", onDialogCancel);
         if (typeInput) typeInput.removeEventListener("input", syncConfirmGate);
         if (typeWrap) typeWrap.hidden = true;
         if (typeInput) typeInput.value = "";
+        if (altBtn) {
+          altBtn.hidden = true;
+          altBtn.title = "";
+        }
         okBtn.disabled = false;
         if (dlg.open) dlg.close();
         resolve(result);
       };
 
       const onOk = () => cleanup(true);
+      const onAlt = () => cleanup(altValue);
       const onCancel = () => cleanup(false);
       const onDialogCancel = (e) => {
         e.preventDefault();
@@ -211,6 +232,7 @@ window.Rendarr = (() => {
       };
 
       okBtn.addEventListener("click", onOk);
+      if (altBtn && altLabel) altBtn.addEventListener("click", onAlt);
       cancelBtn.addEventListener("click", onCancel);
       closeBtn.addEventListener("click", onCancel);
       dlg.addEventListener("cancel", onDialogCancel);
@@ -280,9 +302,10 @@ window.Rendarr = (() => {
     return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="inline-link" title="Open torrent page">${title} <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-1px"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>`;
   }
 
-  const REL_DANGEROUS_EXT_RE = /\.(?:exe|msi|bat|cmd|scr|vbs|ps1|lnk|apk|dmg|com|pif|hta|jar)\b/i;
+  const REL_DANGEROUS_EXT_RE = /\.(?:exe|msi|bat|cmd|scr|vbs|vbe|ps1|psm1|wsf|wsh|lnk|apk|xapk|aab|ipa|dmg|pkg|deb|rpm|appimage|pif|hta|jar|dll|elf|reg)\b/i;
+  const REL_UNRELATED_EXT_RE = /\.(exe|msi|msp|msu|bat|cmd|sh|bash|zsh|csh|ksh|fish|scr|vbs|vbe|ps1|psm1|psd1|lnk|apk|xapk|apks|aab|ipa|dmg|pkg|deb|rpm|appimage|run|bin|com|pif|hta|jar|war|ear|dll|sys|drv|ocx|cpl|reg|inf|py|pyc|pl|rb|php|js|jse|wsf|wsh|elf|so|dylib|app|gadget|cab|pdf|epub|mobi|azw|azw3|fb2|djvu|cbr|cbz|doc|docx|xls|xlsx|ppt|pptx|odt|ods|odp|rtf|txt|md|csv|html|htm|mhtml|chm|mp3|flac|wav|aiff|alac|aac|ogg|oga|m4a|opus|wma|mid|midi|jpg|jpeg|png|gif|bmp|webp|tiff|tif|psd|ai|eps|svg|ico|nsp|xci|nsz|xcz|vpk|cia|3ds|nds|gba|gbc|gb|nes|snes|smc|sfc|n64|z64|cso|pbp|wad|rom|img|vhd|vhdx|vmdk|ova|ovf|torrent|nzb)(?=$|[\s\]\)"'])/i;
   const REL_BIDI_RE = /[\u202a-\u202e\u2066-\u2069]/;
-  const REL_KNOWN_EXT_RE = /\.(mkv|mp4|avi|m4v|mov|wmv|ts|webm|mpg|mpeg|iso|zip|rar|7z|exe|msi|bat|cmd|scr|vbs|ps1|lnk|apk|dmg|com|pif|hta|jar)(?=$|[\s\]\)"'])/i;
+  const REL_KNOWN_EXT_RE = /\.(mkv|mp4|avi|m4v|mov|wmv|ts|webm|mpg|mpeg|flv|vob|iso|zip|rar|7z|srt|ass|ssa|vtt)(?=$|[\s\]\)"'])/i;
   const REL_QUALITY_ORDER = {
     "2160p": 400,
     "4k": 400,
@@ -306,17 +329,21 @@ window.Rendarr = (() => {
     "cam": -35,
   };
 
-  function isExecutableRelease(release) {
+  function isUnrelatedRelease(release) {
     const title = String(release?.title || "");
-    if (REL_DANGEROUS_EXT_RE.test(title) || REL_BIDI_RE.test(title)) return true;
+    if (REL_UNRELATED_EXT_RE.test(title) || REL_DANGEROUS_EXT_RE.test(title) || REL_BIDI_RE.test(title)) {
+      return true;
+    }
     const reasons = Array.isArray(release?.rejection_reasons) ? release.rejection_reasons : [];
     return reasons.some((reason) => /executable|malware/i.test(String(reason)));
   }
 
   function extractReleaseExtension(title) {
     const text = String(title || "").trim();
-    const endMatch = text.match(REL_KNOWN_EXT_RE);
-    if (endMatch) return `.${endMatch[1].toLowerCase()}`;
+    const mediaMatch = text.match(REL_KNOWN_EXT_RE);
+    if (mediaMatch) return `.${mediaMatch[1].toLowerCase()}`;
+    const unrelatedMatch = text.match(REL_UNRELATED_EXT_RE);
+    if (unrelatedMatch) return `.${unrelatedMatch[1].toLowerCase()}`;
     const dangerMatch = text.match(REL_DANGEROUS_EXT_RE);
     if (dangerMatch) return dangerMatch[0].toLowerCase();
     return "";
@@ -400,7 +427,7 @@ window.Rendarr = (() => {
       sizeCustomMin: "",
       sizeCustomMax: "",
       sizeCustomUnit: "GB",
-      hideExe: true,
+      hideUnrelated: true,
       sortCol: "score",
       sortDir: "desc",
       filtersOpen: true,
@@ -439,7 +466,7 @@ window.Rendarr = (() => {
           </div>
           <div class="rel-count-meta">
             <span data-rel-count></span>
-            <button type="button" class="rel-exe-pill" data-rel-show-exe hidden title="Executable files are hidden automatically. Click to show them."></button>
+            <button type="button" class="rel-exe-pill" data-rel-show-unrelated hidden title="Unrelated non-video extensions are hidden automatically. Click to show them."></button>
             <button type="button" class="btn btn-secondary btn-sm" data-rel-toggle-sidebar aria-expanded="true">Filters</button>
           </div>
         </div>
@@ -453,9 +480,9 @@ window.Rendarr = (() => {
             <details class="rel-filter-group" open>
               <summary>File Extension</summary>
               <div class="rel-check-list">
-                <label class="rel-check-item" title="Automatically hide .exe and executable releases unless unchecked">
-                  <input type="checkbox" data-rel-hide-exe checked>
-                  <span class="rel-check-label">Hide .exe files</span>
+                <label class="rel-check-item" title="Automatically hide unrelated extensions (.exe, .apk, .bat, .sh, scripts, docs, audio, images) unless unchecked">
+                  <input type="checkbox" data-rel-hide-unrelated checked>
+                  <span class="rel-check-label">Hide unrelated</span>
                 </label>
                 ${extEntries
                   .map(
@@ -567,8 +594,8 @@ window.Rendarr = (() => {
     const layoutEl = container.querySelector("[data-rel-layout]");
     const toggleSidebarBtn = container.querySelector("[data-rel-toggle-sidebar]");
     const searchEl = container.querySelector("[data-rel-search]");
-    const hideExeEl = container.querySelector("[data-rel-hide-exe]");
-    const showExePillEl = container.querySelector("[data-rel-show-exe]");
+    const hideUnrelatedEl = container.querySelector("[data-rel-hide-unrelated]");
+    const showUnrelatedPillEl = container.querySelector("[data-rel-show-unrelated]");
     const resetEl = container.querySelector("[data-rel-reset]");
     const countEl = container.querySelector("[data-rel-count]");
     const tbody = container.querySelector("[data-rel-tbody]");
@@ -622,7 +649,7 @@ window.Rendarr = (() => {
     const activeFilterCount = () => {
       let c = 0;
       if (state.query.trim()) c++;
-      if (!state.hideExe) c++;
+      if (!state.hideUnrelated) c++;
       c += state.exts.size;
       c += state.qualities.size;
       if (state.acceptedOnly) c++;
@@ -637,12 +664,12 @@ window.Rendarr = (() => {
       const qLower = state.query.trim().toLowerCase();
       const minSeeds = getMinSeeders();
       const hasSizeFilter = state.sizeRanges.size > 0 || state.sizeCustomEnabled;
-      let hiddenExeCount = 0;
+      let hiddenUnrelatedCount = 0;
 
       const filtered = releases.filter((r) => {
-        const isExe = isExecutableRelease(r);
-        if (state.hideExe && isExe) {
-          hiddenExeCount++;
+        const isUnrelated = isUnrelatedRelease(r);
+        if (state.hideUnrelated && isUnrelated) {
+          hiddenUnrelatedCount++;
           return false;
         }
         const ext = extractReleaseExtension(r.title) || "__none__";
@@ -719,11 +746,11 @@ window.Rendarr = (() => {
           ? `${releases.length} release(s)`
           : `${filtered.length} of ${releases.length} release(s)`;
 
-      if (state.hideExe && hiddenExeCount > 0) {
-        showExePillEl.hidden = false;
-        showExePillEl.textContent = `${hiddenExeCount} .exe hidden · Show`;
+      if (state.hideUnrelated && hiddenUnrelatedCount > 0) {
+        showUnrelatedPillEl.hidden = false;
+        showUnrelatedPillEl.textContent = `${hiddenUnrelatedCount} unrelated hidden · Show`;
       } else {
-        showExePillEl.hidden = true;
+        showUnrelatedPillEl.hidden = true;
       }
 
       const fCount = activeFilterCount();
@@ -742,23 +769,25 @@ window.Rendarr = (() => {
 
       if (!sorted.length) {
         tbody.innerHTML = `<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">No releases match the active filters.${
-          hiddenExeCount > 0 ? ` (${hiddenExeCount} executable release(s) hidden)` : ""
+          hiddenUnrelatedCount > 0 ? ` (${hiddenUnrelatedCount} unrelated release(s) hidden)` : ""
         }</td></tr>`;
         return;
       }
 
       tbody.innerHTML = sorted
         .map((r, idx) => {
-          const isExe = isExecutableRelease(r);
+          const isUnrelated = isUnrelatedRelease(r);
           const reasons = Array.isArray(r.rejection_reasons) ? r.rejection_reasons : [];
           const scoreTitle = reasons.length ? reasons.join("; ") : "Matches quality profile";
-          const scoreBadgeCls = isExe ? "badge-danger" : r.accepted ? "badge-ok" : "badge-neutral";
+          const scoreBadgeCls = isUnrelated ? "badge-danger" : r.accepted ? "badge-ok" : "badge-neutral";
           const grabbed = grabbedKeys.has(releaseKey(r));
-          const exeBadge = isExe ? '<span class="badge badge-danger rel-ext-tag">EXE</span>' : "";
+          const ext = extractReleaseExtension(r.title);
+          const extTag = ext ? ext.slice(1).toUpperCase() : "UNRELATED";
+          const unrelatedBadge = isUnrelated ? `<span class="badge badge-danger rel-ext-tag">${esc(extTag)}</span>` : "";
 
           return `
             <tr>
-              <td class="mono release-title-cell">${releaseTitleHtml(r)}${exeBadge}</td>
+              <td class="mono release-title-cell">${releaseTitleHtml(r)}${unrelatedBadge}</td>
               <td class="muted" data-label="Indexer">${esc(r.indexer_name)}</td>
               <td data-label="Quality"><span class="badge ${r.accepted ? "badge-ok" : "badge-warn"}">${esc(r.quality)}</span></td>
               <td class="tabular" data-label="Seeds">${Number(r.seeders || 0)}</td>
@@ -801,14 +830,14 @@ window.Rendarr = (() => {
       updateTable();
     });
 
-    hideExeEl.addEventListener("change", () => {
-      state.hideExe = hideExeEl.checked;
+    hideUnrelatedEl.addEventListener("change", () => {
+      state.hideUnrelated = hideUnrelatedEl.checked;
       updateTable();
     });
 
-    showExePillEl.addEventListener("click", () => {
-      state.hideExe = false;
-      hideExeEl.checked = false;
+    showUnrelatedPillEl.addEventListener("click", () => {
+      state.hideUnrelated = false;
+      hideUnrelatedEl.checked = false;
       updateTable();
     });
 
@@ -817,9 +846,12 @@ window.Rendarr = (() => {
         const val = cb.dataset.relExt;
         if (cb.checked) {
           state.exts.add(val);
-          if (val !== "__none__" && REL_DANGEROUS_EXT_RE.test(`file${val}`)) {
-            state.hideExe = false;
-            hideExeEl.checked = false;
+          if (
+            val !== "__none__"
+            && (REL_UNRELATED_EXT_RE.test(`file${val}`) || REL_DANGEROUS_EXT_RE.test(`file${val}`))
+          ) {
+            state.hideUnrelated = false;
+            hideUnrelatedEl.checked = false;
           }
         } else {
           state.exts.delete(val);
@@ -928,10 +960,10 @@ window.Rendarr = (() => {
       state.sizeCustomMin = "";
       state.sizeCustomMax = "";
       state.sizeCustomUnit = "GB";
-      state.hideExe = true;
+      state.hideUnrelated = true;
 
       searchEl.value = "";
-      hideExeEl.checked = true;
+      hideUnrelatedEl.checked = true;
       acceptedOnlyEl.checked = false;
       seedCustomChkEl.checked = false;
       seedCustomValEl.value = "";
@@ -2399,15 +2431,25 @@ window.Rendarr = (() => {
     return banner;
   }
 
-  async function confirmLargeDownload(title, sizeBytes, reasons = []) {
+  async function confirmLargeDownload(
+    title,
+    sizeBytes,
+    reasons = [],
+    { hasNext = false, nextCandidate = null } = {},
+  ) {
     const detailLines = (reasons || []).map(r => `• ${r}`).join("\n");
     const sizeText = sizeBytes ? ` (${formatBytes(sizeBytes)})` : "";
     const msg = `"${title}"${sizeText} exceeds your download size threshold:\n\n${detailLines}\n\nDo you still want to download this file?`;
+    const nextSize = nextCandidate?.size_bytes ? ` (${formatBytes(nextCandidate.size_bytes)})` : "";
+    const altTitle = nextCandidate?.title ? `Try next best: ${nextCandidate.title}${nextSize}` : "";
     return confirm({
       title: "Large Download Confirmation",
       message: msg,
       confirmLabel: "Download Anyway",
       danger: false,
+      altLabel: hasNext ? "Grab Next Best" : "",
+      altTitle,
+      altValue: "next",
     });
   }
 
@@ -2420,8 +2462,8 @@ window.Rendarr = (() => {
           signal ? { signal } : {},
         );
         if (guard?.needs_confirmation) {
-          const ok = await confirmLargeDownload(payload.title || "Release", sizeBytes, guard.reasons || []);
-          if (!ok) return { cancelled: true };
+          const decision = await confirmLargeDownload(payload.title || "Release", sizeBytes, guard.reasons || []);
+          if (decision !== true) return { cancelled: true };
         }
       } catch (err) {
         if (err.name === "AbortError") throw err;
@@ -2442,15 +2484,60 @@ window.Rendarr = (() => {
       ...(signal ? { signal } : {}),
     });
     if (res?.confirmation_required && res?.candidate) {
-      const cand = res.candidate;
-      const ok = await confirmLargeDownload(cand.title || "Release", cand.size_bytes || 0, res.reasons || []);
-      if (!ok) return { grabbed: false, cancelled: true };
-      await api("/api/indexers/grab", {
-        method: "POST",
-        body: JSON.stringify(cand),
-        ...(signal ? { signal } : {}),
-      });
-      return { grabbed: true, cancelled: false };
+      let queue = [res.candidate, ...(Array.isArray(res.next_candidates) ? res.next_candidates : [])];
+      let initialReasons = res.reasons || [];
+      let isFirst = true;
+
+      while (queue.length > 0) {
+        const cand = queue[0];
+        const rest = queue.slice(1);
+        let needsConfirm = isFirst;
+        let reasons = initialReasons;
+
+        if (!isFirst) {
+          const sizeBytes = Number(cand.size_bytes || 0);
+          if (sizeBytes > 0) {
+            try {
+              const guard = await api(
+                `/api/system/download-guard?size_bytes=${encodeURIComponent(sizeBytes)}&media_type=${encodeURIComponent(cand.media_type || "movie")}`,
+                signal ? { signal } : {},
+              );
+              needsConfirm = Boolean(guard?.needs_confirmation);
+              reasons = guard?.reasons || [];
+            } catch (err) {
+              if (err.name === "AbortError") throw err;
+              needsConfirm = false;
+            }
+          } else {
+            needsConfirm = false;
+          }
+        }
+        isFirst = false;
+
+        if (needsConfirm) {
+          const decision = await confirmLargeDownload(
+            cand.title || "Release",
+            cand.size_bytes || 0,
+            reasons,
+            { hasNext: rest.length > 0, nextCandidate: rest[0] || null },
+          );
+          if (decision === "next") {
+            queue = rest;
+            continue;
+          }
+          if (decision !== true) {
+            return { grabbed: false, cancelled: true };
+          }
+        }
+
+        await api("/api/indexers/grab", {
+          method: "POST",
+          body: JSON.stringify(cand),
+          ...(signal ? { signal } : {}),
+        });
+        return { grabbed: true, cancelled: false };
+      }
+      return { grabbed: false, cancelled: false };
     }
     return { grabbed: Boolean(res?.grabbed), cancelled: false };
   }
