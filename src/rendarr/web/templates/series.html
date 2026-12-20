@@ -2,7 +2,7 @@
 {% block content %}
 <div class="toolbar">
   <div class="toolbar-left">
-    <div class="jf-tabs" role="tablist" aria-label="TV Series section">
+    <div class="jf-tabs" role="tablist" aria-label="TV Series section" data-controls="series-container">
       <button type="button" class="jf-tab active" data-series-tab="all" id="tab-series-all">All Series</button>
       <button type="button" class="jf-tab" data-series-tab="watch" id="tab-series-watch">Live Watch</button>
     </div>
@@ -12,7 +12,7 @@
       <option value="year_desc">Sort: Newest Year</option>
       <option value="progress">Sort: Completion</option>
     </select>
-    <div class="jf-tabs" role="tablist" aria-label="View mode">
+    <div class="jf-tabs" role="tablist" aria-label="View mode" data-controls="series-container">
       <button type="button" class="jf-tab active" data-series-view="grid">Cards</button>
       <button type="button" class="jf-tab" data-series-view="table">Table</button>
     </div>
@@ -330,7 +330,7 @@
               </div>
             </div>
             <div class="tile-body">
-              <h3 class="tile-title"><a href="/series/${s.id}" tabindex="-1" class="tile-title-btn">${esc(s.title)}</a></h3>
+              <h2 class="tile-title"><a href="/series/${s.id}" tabindex="-1" class="tile-title-btn">${esc(s.title)}</a></h2>
               <div class="tile-meta">${metaLine}</div>
             </div>
           </article>

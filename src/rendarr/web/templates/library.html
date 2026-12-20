@@ -2,7 +2,7 @@
 {% block content %}
 <div class="toolbar">
   <div class="toolbar-left">
-    <div class="jf-tabs" role="tablist" aria-label="Library filter">
+    <div class="jf-tabs" role="tablist" aria-label="Library filter" data-controls="library-container">
       <button type="button" class="jf-tab active" data-lib-tab="all" id="tab-lib-all">All</button>
       <button type="button" class="jf-tab" data-lib-tab="movies" id="tab-lib-movies">Movies</button>
       <button type="button" class="jf-tab" data-lib-tab="series" id="tab-lib-series">TV Shows</button>
@@ -22,7 +22,7 @@
       <option value="size_desc">Sort: Largest File</option>
       <option value="progress">Sort: Completion</option>
     </select>
-    <div class="jf-tabs" role="tablist" aria-label="View mode">
+    <div class="jf-tabs" role="tablist" aria-label="View mode" data-controls="library-container">
       <button type="button" class="jf-tab active" data-lib-view="grid">Cards</button>
       <button type="button" class="jf-tab" data-lib-view="table">Table</button>
     </div>
@@ -304,7 +304,7 @@
           </div>
         </div>
         <div class="tile-body">
-          <h3 class="tile-title"><button type="button" class="tile-title-btn" tabindex="-1" ${cardAttr}>${esc(m.title)}</button></h3>
+          <h2 class="tile-title"><button type="button" class="tile-title-btn" tabindex="-1" ${cardAttr}>${esc(m.title)}</button></h2>
           <div class="tile-meta">${metaLine}</div>
         </div>
       </article>
@@ -362,7 +362,7 @@
           </div>
         </div>
         <div class="tile-body">
-          <h3 class="tile-title">${titleHtml}</h3>
+          <h2 class="tile-title">${titleHtml}</h2>
           <div class="tile-meta">${metaLine}</div>
         </div>
       </article>

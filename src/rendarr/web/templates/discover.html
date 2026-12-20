@@ -36,7 +36,7 @@
     <button class="btn btn-primary" type="submit">Search</button>
   </form>
   <div class="btn-row">
-    <div class="jf-tabs" id="discover-cat-tabs" role="tablist" aria-label="Discovery category">
+    <div class="jf-tabs" id="discover-cat-tabs" role="tablist" aria-label="Discovery category" data-controls="discover-grid">
       <button type="button" class="jf-tab active" data-discover-cat="trending">Trending</button>
       <button type="button" class="jf-tab" data-discover-cat="popular">Popular</button>
       <button type="button" class="jf-tab" data-discover-cat="new">New</button>
@@ -444,7 +444,7 @@
           <div class="discover-floating-actions">${actions}</div>
         </div>
         <div class="tile-body">
-          <h3 class="tile-title"><button type="button" class="tile-title-btn" tabindex="-1" data-detail-idx="${idx}">${esc(item.title)}</button></h3>
+          <h2 class="tile-title"><button type="button" class="tile-title-btn" tabindex="-1" data-detail-idx="${idx}">${esc(item.title)}</button></h2>
           <div class="tile-meta" title="${metaLine}">${metaLine}</div>
         </div>
       </article>

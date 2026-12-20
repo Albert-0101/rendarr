@@ -2147,10 +2147,16 @@ td.btn-row > :last-child {
   place-items: center;
 }
 
+.empty-state h2,
 .empty-state h3 {
   margin: 0 0 6px;
   font-size: 15.5px;
   color: var(--text);
+}
+
+.theme-icon-slot {
+  display: grid;
+  place-items: center;
 }
 
 .empty-state p {

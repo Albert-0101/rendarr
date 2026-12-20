@@ -1017,12 +1017,13 @@ window.Rendarr = (() => {
     return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
   }
 
-  function emptyState({ title, description, actionHtml = "", iconSvg = "" }) {
-    const icon = iconSvg || `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><line x1="9" y1="10" x2="15" y2="10"/><line x1="9" y1="14" x2="13" y2="14"/></svg>`;
+  function emptyState({ title, description, actionHtml = "", iconSvg = "", headingTag = "h2" }) {
+    const tag = headingTag === "h3" ? "h3" : "h2";
+    const icon = iconSvg || `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="9" y1="10" x2="15" y2="10"/><line x1="9" y1="14" x2="13" y2="14"/></svg>`;
     return `
       <div class="empty-state">
         <div class="empty-state-icon" aria-hidden="true">${icon}</div>
-        <h3>${esc(title)}</h3>
+        <${tag}>${esc(title)}</${tag}>
         <p>${description}</p>
         ${actionHtml}
       </div>
@@ -1117,13 +1118,13 @@ window.Rendarr = (() => {
       if (themeBtn) {
         applyTheme(themeBtn.dataset.setTheme);
       }
-      document.querySelectorAll("details.toolbar-more[open]").forEach((d) => {
+      document.querySelectorAll("details.toolbar-more[open], details.inline-actions-more[open]").forEach((d) => {
         if (!d.contains(e.target)) d.open = false;
       });
     });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        document.querySelectorAll("details.toolbar-more[open]").forEach((d) => {
+        document.querySelectorAll("details.toolbar-more[open], details.inline-actions-more[open]").forEach((d) => {
           d.open = false;
         });
       }
@@ -1140,8 +1141,13 @@ window.Rendarr = (() => {
     const syncItems = () => {
       const items = Array.from(groupEl.querySelectorAll("button"));
       const hasActive = items.some((b) => b.classList.contains("active"));
+      const groupControls = groupEl.dataset.controls || "";
       items.forEach((btn, idx) => {
         btn.setAttribute("role", itemRole);
+        const controls = btn.dataset.controls || groupControls;
+        if (controls && itemRole === "tab") {
+          btn.setAttribute("aria-controls", controls);
+        }
         const isActive = btn.classList.contains("active");
         btn.setAttribute(stateAttr, isActive ? "true" : "false");
         btn.setAttribute("tabindex", (isActive || (!hasActive && idx === 0)) ? "0" : "-1");
