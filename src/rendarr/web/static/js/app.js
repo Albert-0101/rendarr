@@ -1830,12 +1830,18 @@ window.Rendarr = (() => {
           !e.ctrlKey &&
           !e.metaKey &&
           !e.altKey &&
+          !document.activeElement?.isContentEditable &&
           !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
         ) {
+          const openDialog = document.querySelector("dialog[open]");
+          const targetInput = openDialog
+            ? openDialog.querySelector('[data-rel-search], input[type="search"], input:not([type="hidden"]):not([type="checkbox"]):not([disabled])')
+            : topSearchInput;
+          if (!targetInput) return;
           e.preventDefault();
           requestAnimationFrame(() => {
-            topSearchInput.focus();
-            topSearchInput.select();
+            targetInput.focus();
+            if (typeof targetInput.select === "function") targetInput.select();
           });
         }
       });

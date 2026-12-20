@@ -31,7 +31,7 @@
 <script>
 (() => {
   const SERIES_ID = {{ series_id }};
-  const { api, toast, confirm, grabReleaseWithGuard, autoGrabWithGuard, formatBytes, esc, renderReleasesExplorer, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
+  const { api, toast, withBusyButton, confirm, grabReleaseWithGuard, autoGrabWithGuard, formatBytes, esc, renderReleasesExplorer, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
   let seriesData = null;
 
   function openEpisodePlayer(epId, label, hasFile) {
@@ -80,6 +80,7 @@
                   <div class="muted" style="font-size:13px">${esc(seriesData.network || "TV Series")} · ${seriesData.episode_file_count} / ${seriesData.episode_count} episodes on disk${seriesData.playable_count ? ` · ${seriesData.playable_count} playable` : ""}${genres ? ` · ${esc(genres)}` : ""}${seriesData.imdb_id ? ` · <span class="mono">${esc(seriesData.imdb_id)}</span>` : ""}</div>
                 </div>
                 <div class="btn-row" style="align-self:flex-start">
+                  ${(!seriesData.episode_count || seriesData.episode_file_count < seriesData.episode_count) ? `<button type="button" class="btn btn-primary btn-sm" id="btn-search-series">Search Missing</button>` : ""}
                   <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-series-monitored">${seriesData.monitored ? "Pause Monitoring" : "Monitor Series"}</button>
                   <button type="button" class="btn btn-danger btn-sm" id="btn-delete-series">Delete Series</button>
                 </div>
@@ -90,6 +91,24 @@
           </div>
         </div>
       `;
+
+      document.getElementById("btn-search-series")?.addEventListener("click", (e) => {
+        withBusyButton(e.currentTarget, "Searching...", async ({ signal }) => {
+          try {
+            const res = await api(`/api/series/${SERIES_ID}/search`, { method: "POST", signal });
+            toast(
+              res.grabbed ? "Best matching episode release sent to download queue" : "No matching episode release found",
+              res.grabbed ? "ok" : "info",
+            );
+            if (res.grabbed) {
+              await loadDetail();
+              refreshNavBadges();
+            }
+          } catch (err) {
+            if (err.name !== "AbortError") toast(err.message, "error");
+          }
+        });
+      });
 
       document.getElementById("btn-toggle-series-monitored").addEventListener("click", async () => {
         try {

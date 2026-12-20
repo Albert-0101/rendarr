@@ -524,6 +524,13 @@ async def test_ui_hardening_semantics_and_edge_cases(app_client):
     assert "Watch Live" in dl_resp.text
     assert "openPlayerModal" in dl_resp.text
     assert "status-ledger" in dl_resp.text
+    assert "INITIAL_QUEUE" in dl_resp.text
+    assert "INITIAL_CLIENTS" in dl_resp.text
+    assert 'id="btn-clear-finished"' in dl_resp.text
+    dl_main = dl_resp.text.split('<main class="content">', 1)[1].split("</main>", 1)[0]
+    assert "skeleton-row" not in dl_main
+
+    assert "btn-search-series" in detail_resp.text
 
     assert "shared-player-dialog" in base.text
     assert "status-ledger" in base.text

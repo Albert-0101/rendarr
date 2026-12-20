@@ -89,6 +89,8 @@
     statusBadge, emptyState, refreshNavBadges, openPlayerModal, isInteractionActive,
   } = window.Rentarr;
   let pollTimer = null;
+  let lastPlayable = { movieMap: new Map(), episodeMap: new Map() };
+  let lastQueue = [];
 
   const EVENT_LABELS = {
     movie_added: { label: "Movie Added", cls: "badge-info" },
@@ -181,6 +183,7 @@
         const bar = row.querySelector("[data-q-bar]");
         const pct = row.querySelector("[data-q-pct]");
         const meta = row.querySelector("[data-q-speed]");
+        const actionCell = row.querySelector("[data-q-action]");
         if (stCell) stCell.innerHTML = statusBadge(item.status);
         if (bar) {
           bar.style.width = `${item.progress}%`;
@@ -188,6 +191,14 @@
         }
         if (pct) pct.textContent = `${item.progress}%`;
         if (meta) meta.textContent = `${formatSpeed(item.download_speed)} · ${formatEta(item.eta_seconds)}`;
+        if (actionCell && !isInteractionActive(actionCell)) {
+          const stream = item.movie_id
+            ? playable.movieMap.get(item.movie_id)
+            : (item.episode_id ? playable.episodeMap.get(item.episode_id) : null);
+          actionCell.innerHTML = stream
+            ? `<button type="button" class="btn btn-live btn-sm" data-dash-stream='${esc(JSON.stringify(stream))}'>Watch Live</button>`
+            : `<span class="dim tabular nowrap">${formatBytes(item.size_bytes)}</span>`;
+        }
       });
       return;
     }
@@ -208,7 +219,7 @@
               <span class="dim" data-q-pct style="font-size:11.5px">${item.progress}%</span>
             </td>
             <td class="tabular muted col-hide-mobile" data-q-speed>${formatSpeed(item.download_speed)} · ${formatEta(item.eta_seconds)}</td>
-            <td class="nowrap">
+            <td class="nowrap" data-q-action>
               ${stream ? `<button type="button" class="btn btn-live btn-sm" data-dash-stream='${esc(JSON.stringify(stream))}'>Watch Live</button>` : `<span class="dim tabular nowrap">${formatBytes(item.size_bytes)}</span>`}
             </td>
           </tr>
@@ -252,19 +263,85 @@
     `;
   }
 
+  function renderReadyShelf(watchRes) {
+    const playable = buildPlayableLookup(watchRes);
+    lastPlayable = playable;
+    renderQueuePanel(document.getElementById("dash-queue"), lastQueue, playable);
+
+    const readyMovies = (watchRes.movies || []).slice(0, 4).map(m => {
+      const g = Array.isArray(m.genres) && m.genres.length ? m.genres.slice(0, 2).join("/") : "";
+      return {
+        kind: "movie",
+        title: m.title,
+        meta: [m.year || "Movie", g, m.is_live_download ? "Live stream" : "Library"].filter(Boolean).join(" · "),
+        poster: m.poster_url,
+        stream: playable.movieMap.get(m.id),
+        badge: m.is_live_download
+          ? '<span class="badge badge-live jf-badge-tl"><span class="live-dot" aria-hidden="true"></span>Live</span>'
+          : '<span class="badge badge-ok jf-badge-tl">Ready</span>',
+      };
+    });
+    const readySeries = (watchRes.series || []).slice(0, 4).map(s => {
+      const g = Array.isArray(s.genres) && s.genres.length ? s.genres.slice(0, 2).join("/") : "";
+      return {
+        kind: "series",
+        title: s.title,
+        meta: [`${(s.playable_episodes || []).length} playable ep(s)`, g].filter(Boolean).join(" · "),
+        poster: s.poster_url,
+        href: `/series/${s.id}`,
+        badge: '<span class="badge badge-ok jf-badge-tl">Series</span>',
+      };
+    });
+    const readyItems = [...readyMovies, ...readySeries].slice(0, 6);
+    const readySec = document.getElementById("dash-ready-section");
+    const readyGrid = document.getElementById("dash-ready-grid");
+    if (readyItems.length && !isInteractionActive(readyGrid)) {
+      readySec.hidden = false;
+      readyGrid.innerHTML = readyItems.map(item => {
+        const trigger = item.kind === "movie"
+          ? `<button type="button" class="poster-trigger" data-dash-stream='${esc(JSON.stringify(item.stream))}' aria-label="Play ${esc(item.title)}">`
+          : `<a href="${esc(item.href)}" class="poster-trigger" aria-label="Open ${esc(item.title)}">`;
+        const closeTag = item.kind === "movie" ? `</button>` : `</a>`;
+        return `
+          <article class="media-tile jf-card">
+            <div class="poster-box">
+              ${trigger}
+                ${item.poster ? `<img src="${esc(item.poster)}" alt="${esc(item.title)}" loading="lazy" referrerpolicy="no-referrer">` : `<div class="poster-fallback">${esc(item.title)}</div>`}
+              ${closeTag}
+              ${item.badge}
+              ${item.kind === "movie" ? `
+                <div class="jf-play-overlay">
+                  <span class="jf-play-btn" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                  </span>
+                </div>
+              ` : ""}
+            </div>
+            <div class="tile-body">
+              <h3 class="tile-title">${esc(item.title)}</h3>
+              <div class="tile-meta" title="${esc(item.meta)}">${esc(item.meta)}</div>
+            </div>
+          </article>
+        `;
+      }).join("");
+    } else if (!readyItems.length) {
+      readySec.hidden = true;
+    }
+  }
+
   async function loadDashboard() {
     try {
-      const [status, queue, reqs, history, watchRes] = await Promise.all([
+      const watchPromise = api("/api/watch").catch(() => ({ movies: [], series: [] }));
+      const [status, queue, reqs, history] = await Promise.all([
         api("/api/system/status"),
         api("/api/queue"),
         api("/api/requests"),
         api("/api/system/history?limit=8"),
-        api("/api/watch").catch(() => ({ movies: [], series: [] })),
       ]);
 
+      lastQueue = queue;
       schedulePoll(queue);
       refreshNavBadges();
-      const playable = buildPlayableLookup(watchRes);
       const c = status.counts;
 
       const statusLine = document.getElementById("dash-status-line");
@@ -312,68 +389,9 @@
       `;
       }
 
-      const readyMovies = (watchRes.movies || []).slice(0, 4).map(m => {
-        const g = Array.isArray(m.genres) && m.genres.length ? m.genres.slice(0, 2).join("/") : "";
-        return {
-          kind: "movie",
-          title: m.title,
-          meta: [m.year || "Movie", g, m.is_live_download ? "Live stream" : "Library"].filter(Boolean).join(" · "),
-          poster: m.poster_url,
-          stream: playable.movieMap.get(m.id),
-          badge: m.is_live_download
-            ? '<span class="badge badge-live jf-badge-tl"><span class="live-dot" aria-hidden="true"></span>Live</span>'
-            : '<span class="badge badge-ok jf-badge-tl">Ready</span>',
-        };
-      });
-      const readySeries = (watchRes.series || []).slice(0, 4).map(s => {
-        const g = Array.isArray(s.genres) && s.genres.length ? s.genres.slice(0, 2).join("/") : "";
-        return {
-          kind: "series",
-          title: s.title,
-          meta: [`${(s.playable_episodes || []).length} playable ep(s)`, g].filter(Boolean).join(" · "),
-          poster: s.poster_url,
-          href: `/series/${s.id}`,
-          badge: '<span class="badge badge-ok jf-badge-tl">Series</span>',
-        };
-      });
-      const readyItems = [...readyMovies, ...readySeries].slice(0, 6);
-      const readySec = document.getElementById("dash-ready-section");
-      const readyGrid = document.getElementById("dash-ready-grid");
-      if (readyItems.length && !isInteractionActive(readyGrid)) {
-        readySec.hidden = false;
-        readyGrid.innerHTML = readyItems.map(item => {
-          const trigger = item.kind === "movie"
-            ? `<button type="button" class="poster-trigger" data-dash-stream='${esc(JSON.stringify(item.stream))}' aria-label="Play ${esc(item.title)}">`
-            : `<a href="${esc(item.href)}" class="poster-trigger" aria-label="Open ${esc(item.title)}">`;
-          const closeTag = item.kind === "movie" ? `</button>` : `</a>`;
-          return `
-            <article class="media-tile jf-card">
-              <div class="poster-box">
-                ${trigger}
-                  ${item.poster ? `<img src="${esc(item.poster)}" alt="${esc(item.title)}" loading="lazy" referrerpolicy="no-referrer">` : `<div class="poster-fallback">${esc(item.title)}</div>`}
-                ${closeTag}
-                ${item.badge}
-                ${item.kind === "movie" ? `
-                  <div class="jf-play-overlay">
-                    <span class="jf-play-btn" aria-hidden="true">
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
-                    </span>
-                  </div>
-                ` : ""}
-              </div>
-              <div class="tile-body">
-                <h3 class="tile-title">${esc(item.title)}</h3>
-                <div class="tile-meta" title="${esc(item.meta)}">${esc(item.meta)}</div>
-              </div>
-            </article>
-          `;
-        }).join("");
-      } else if (!readyItems.length) {
-        readySec.hidden = true;
-      }
-
-      renderQueuePanel(document.getElementById("dash-queue"), queue, playable);
+      renderQueuePanel(document.getElementById("dash-queue"), queue, lastPlayable);
       renderStoragePanel(document.getElementById("dash-storage"), status);
+      watchPromise.then(renderReadyShelf);
 
       const rWrap = document.getElementById("dash-requests-wrap");
       const rEl = document.getElementById("dash-requests");

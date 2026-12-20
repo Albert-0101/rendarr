@@ -1,11 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="status-ledger" id="dl-metrics" aria-label="Download summary" style="margin-bottom:20px">
-  <div class="ledger-cell"><div class="skeleton-row"></div></div>
-  <div class="ledger-cell"><div class="skeleton-row"></div></div>
-  <div class="ledger-cell"><div class="skeleton-row"></div></div>
-  <div class="ledger-cell"><div class="skeleton-row"></div></div>
-</section>
+<section class="status-ledger" id="dl-metrics" aria-label="Download summary" style="margin-bottom:20px"></section>
 
 <div class="section-head" style="margin-top:0">
   <div>
@@ -13,13 +8,12 @@
     <p class="section-sub">Auto-syncs every 4s · playable items stream directly.</p>
   </div>
   <div class="toolbar-actions">
+    <button type="button" class="btn btn-secondary btn-sm" id="btn-clear-finished" hidden>Clear Finished</button>
     <button type="button" class="btn btn-danger btn-sm" id="btn-cancel-all" disabled>Cancel All</button>
     <button type="button" class="btn btn-secondary btn-sm" id="btn-sync-now">Sync Clients Now</button>
   </div>
 </div>
-<div class="panel" id="queue-container" style="margin-bottom:24px">
-  <div class="panel-pad"><div class="skeleton-row"></div></div>
-</div>
+<div class="panel" id="queue-container" style="margin-bottom:24px"></div>
 
 <div class="section-head">
   <div>
@@ -28,9 +22,7 @@
   </div>
   <button type="button" class="btn btn-primary btn-sm" id="btn-open-add-dc">+ Add Client</button>
 </div>
-<div class="panel" id="clients-container">
-  <div class="panel-pad"><div class="skeleton-row"></div></div>
-</div>
+<div class="panel" id="clients-container"></div>
 
 <dialog class="modal modal-wide" id="queue-detail-dialog" aria-labelledby="qd-title">
   <div class="modal-header">
@@ -196,11 +188,16 @@
     statusBadge, emptyState, refreshNavBadges, openPlayerModal, isInteractionActive,
   } = window.Rentarr;
 
+  const INITIAL_QUEUE = {{ (initial_queue | default([])) | tojson }};
+  const INITIAL_CLIENTS = {{ (initial_clients | default([])) | tojson }};
+
   let pollTimer = null;
   let detailTimer = null;
   let activeDetailId = null;
+  let watchFetchInFlight = false;
   let lastPlayable = { movieMap: new Map(), episodeMap: new Map() };
-  let lastQueue = [];
+  let lastQueue = INITIAL_QUEUE;
+  let lastClients = INITIAL_CLIENTS;
 
   function schedulePoll(queue) {
     if (pollTimer) {
@@ -279,12 +276,18 @@
         const row = qEl.querySelector(`tr[data-queue-id="${q.id}"]`);
         if (!row) return;
         const stCell = row.querySelector("[data-q-status]");
+        const msgEl = row.querySelector("[data-q-msg]");
         const bar = row.querySelector("[data-q-bar]");
         const pct = row.querySelector("[data-q-pct]");
         const speed = row.querySelector("[data-q-speed]");
         const eta = row.querySelector("[data-q-eta]");
+        const sizeCell = row.querySelector("[data-q-size]");
         const actionsCell = row.querySelector("[data-q-actions]");
         if (stCell) stCell.innerHTML = statusBadge(q.status);
+        if (msgEl) {
+          msgEl.textContent = q.error_message || "";
+          msgEl.hidden = !q.error_message;
+        }
         if (bar) {
           bar.style.width = `${q.progress}%`;
           bar.classList.toggle("done", q.progress >= 100);
@@ -292,6 +295,7 @@
         if (pct) pct.textContent = `${q.progress}%`;
         if (speed) speed.textContent = formatSpeed(q.download_speed);
         if (eta) eta.textContent = formatEta(q.eta_seconds);
+        if (sizeCell) sizeCell.textContent = formatBytes(q.size_bytes);
         if (actionsCell && !isInteractionActive(actionsCell)) {
           const stream = q.movie_id
             ? playable.movieMap.get(q.movie_id)
@@ -315,7 +319,7 @@
             <tr data-queue-id="${q.id}" style="cursor:pointer" title="Click to view download details">
               <td>
                 <div><button type="button" class="tile-title-btn" data-open-q-detail="${q.id}" style="text-align:left"><strong>${esc(q.title)}</strong></button></div>
-                ${q.error_message ? `<div class="idx-err-text">${esc(q.error_message)}</div>` : ""}
+                <div class="idx-err-text" data-q-msg ${q.error_message ? "" : "hidden"}>${esc(q.error_message || "")}</div>
               </td>
               <td class="col-hide-mobile"><span class="badge badge-neutral">${esc(q.media_type)}</span></td>
               <td class="col-hide-mobile" data-q-status>${statusBadge(q.status)}</td>
@@ -325,7 +329,7 @@
               </td>
               <td class="tabular muted col-hide-mobile" data-q-speed>${formatSpeed(q.download_speed)}</td>
               <td class="tabular muted col-hide-mobile" data-q-eta>${formatEta(q.eta_seconds)}</td>
-              <td class="tabular muted col-hide-mobile">${formatBytes(q.size_bytes)}</td>
+              <td class="tabular muted col-hide-mobile" data-q-size>${formatBytes(q.size_bytes)}</td>
               <td class="btn-row" data-q-actions>
                 ${buildQueueActionsHtml(q, stream)}
               </td>
@@ -336,84 +340,108 @@
     </table></div>`;
   }
 
+  function renderAll(queue, clients, playable) {
+    lastQueue = queue;
+    lastClients = clients;
+    const cancelAllBtn = document.getElementById("btn-cancel-all");
+    if (cancelAllBtn) cancelAllBtn.disabled = queue.length === 0;
+    const clearFinishedBtn = document.getElementById("btn-clear-finished");
+    if (clearFinishedBtn) {
+      const finishedCount = queue.filter(q => q.status === "completed" || q.status === "imported" || q.status === "failed").length;
+      clearFinishedBtn.hidden = finishedCount === 0;
+      clearFinishedBtn.textContent = `Clear Finished (${finishedCount})`;
+    }
+
+    const active = queue.filter(q => q.status === "queued" || q.status === "downloading" || q.status === "paused");
+    const completed = queue.filter(q => q.status === "completed" || q.status === "imported");
+    const totalSpeed = active.reduce((sum, q) => sum + (q.download_speed || 0), 0);
+
+    document.getElementById("dl-metrics").innerHTML = `
+      <div class="ledger-cell">
+        <div class="ledger-top">
+          <span class="ledger-label">Active Queue</span>
+          ${active.length > 0 ? `<span class="live-dot" aria-hidden="true"></span>` : ""}
+        </div>
+        <div class="ledger-value tabular">${active.length}</div>
+        <div class="ledger-sub">Queued or downloading</div>
+      </div>
+      <div class="ledger-cell">
+        <div class="ledger-label">Total Speed</div>
+        <div class="ledger-value tabular">${formatSpeed(totalSpeed)}</div>
+        <div class="ledger-sub">Combined throughput</div>
+      </div>
+      <div class="ledger-cell">
+        <div class="ledger-label">Completed / Imported</div>
+        <div class="ledger-value tabular">${completed.length}</div>
+        <div class="ledger-sub">Out of ${queue.length} item(s)</div>
+      </div>
+      <div class="ledger-cell">
+        <div class="ledger-label">Download Clients</div>
+        <div class="ledger-value tabular">${clients.filter(c => c.enabled).length}</div>
+        <div class="ledger-sub">${clients.length} configured</div>
+      </div>
+    `;
+
+    renderQueue(document.getElementById("queue-container"), queue, playable);
+
+    const cEl = document.getElementById("clients-container");
+    if (!isInteractionActive(cEl)) {
+      if (!clients.length) {
+        cEl.innerHTML = emptyState({
+          title: "No download clients configured",
+          description: "Use the Built-in Torrent Downloader or connect qBittorrent / Transmission.",
+          actionHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('btn-open-add-dc').click()">+ Add Client</button>`,
+        });
+      } else {
+        cEl.innerHTML = `<div class="table-wrap"><table>
+          <thead><tr><th>Name</th><th class="col-hide-mobile">Type</th><th>Endpoint</th><th class="col-hide-mobile">Categories</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${clients.map(c => `
+              <tr>
+                <td>
+                  <strong>${esc(c.name)}</strong>
+                  <div class="dim" style="font-size:11.5px">${esc(c.client_type)}</div>
+                </td>
+                <td class="col-hide-mobile"><span class="badge badge-neutral">${esc(c.client_type)}</span></td>
+                <td class="mono muted">${c.client_type === "builtin" ? "Built-in (local)" : `${c.use_ssl ? "https" : "http"}://${esc(c.host)}:${c.port}`}</td>
+                <td class="muted col-hide-mobile">${esc(c.category_movies)} / ${esc(c.category_tv)}</td>
+                <td class="btn-row">
+                  <button type="button" class="btn btn-secondary btn-sm" data-test-dc="${c.id}">Test</button>
+                  <button type="button" class="btn btn-danger btn-sm" data-del-dc="${c.id}" data-dc-name="${esc(c.name)}">Delete</button>
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table></div>`;
+      }
+    }
+  }
+
+  function refreshPlayableInBackground(queue) {
+    if (watchFetchInFlight) return;
+    if (!queue.some(q => q.movie_id || q.episode_id)) return;
+    watchFetchInFlight = true;
+    api("/api/watch")
+      .then((watchRes) => {
+        lastPlayable = buildPlayableMap(watchRes);
+        renderQueue(document.getElementById("queue-container"), lastQueue, lastPlayable);
+      })
+      .catch(() => {})
+      .finally(() => {
+        watchFetchInFlight = false;
+      });
+  }
+
   async function loadAll() {
     try {
-      const [queue, clients, watchRes] = await Promise.all([
+      const [queue, clients] = await Promise.all([
         api("/api/queue"),
         api("/api/download-clients"),
-        api("/api/watch").catch(() => ({ movies: [], series: [] })),
       ]);
       schedulePoll(queue);
       refreshNavBadges();
-      const playable = buildPlayableMap(watchRes);
-      lastPlayable = playable;
-      lastQueue = queue;
-      const cancelAllBtn = document.getElementById("btn-cancel-all");
-      if (cancelAllBtn) cancelAllBtn.disabled = queue.length === 0;
-
-      const active = queue.filter(q => q.status === "queued" || q.status === "downloading" || q.status === "paused");
-      const completed = queue.filter(q => q.status === "completed" || q.status === "imported");
-      const totalSpeed = active.reduce((sum, q) => sum + (q.download_speed || 0), 0);
-
-      document.getElementById("dl-metrics").innerHTML = `
-        <div class="ledger-cell">
-          <div class="ledger-top">
-            <span class="ledger-label">Active Queue</span>
-            ${active.length > 0 ? `<span class="live-dot" aria-hidden="true"></span>` : ""}
-          </div>
-          <div class="ledger-value tabular">${active.length}</div>
-          <div class="ledger-sub">Queued or downloading</div>
-        </div>
-        <div class="ledger-cell">
-          <div class="ledger-label">Total Speed</div>
-          <div class="ledger-value tabular">${formatSpeed(totalSpeed)}</div>
-          <div class="ledger-sub">Combined throughput</div>
-        </div>
-        <div class="ledger-cell">
-          <div class="ledger-label">Completed / Imported</div>
-          <div class="ledger-value tabular">${completed.length}</div>
-          <div class="ledger-sub">Out of ${queue.length} item(s)</div>
-        </div>
-        <div class="ledger-cell">
-          <div class="ledger-label">Download Clients</div>
-          <div class="ledger-value tabular">${clients.filter(c => c.enabled).length}</div>
-          <div class="ledger-sub">${clients.length} configured</div>
-        </div>
-      `;
-
-      renderQueue(document.getElementById("queue-container"), queue, playable);
-
-      const cEl = document.getElementById("clients-container");
-      if (!isInteractionActive(cEl)) {
-        if (!clients.length) {
-          cEl.innerHTML = emptyState({
-            title: "No download clients configured",
-            description: "Use the Built-in Torrent Downloader or connect qBittorrent / Transmission.",
-            actionHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('btn-open-add-dc').click()">+ Add Client</button>`,
-          });
-        } else {
-          cEl.innerHTML = `<div class="table-wrap"><table>
-            <thead><tr><th>Name</th><th class="col-hide-mobile">Type</th><th>Endpoint</th><th class="col-hide-mobile">Categories</th><th>Actions</th></tr></thead>
-            <tbody>
-              ${clients.map(c => `
-                <tr>
-                  <td>
-                    <strong>${esc(c.name)}</strong>
-                    <div class="dim" style="font-size:11.5px">${esc(c.client_type)}</div>
-                  </td>
-                  <td class="col-hide-mobile"><span class="badge badge-neutral">${esc(c.client_type)}</span></td>
-                  <td class="mono muted">${c.client_type === "builtin" ? "Built-in (local)" : `${c.use_ssl ? "https" : "http"}://${esc(c.host)}:${c.port}`}</td>
-                  <td class="muted col-hide-mobile">${esc(c.category_movies)} / ${esc(c.category_tv)}</td>
-                  <td class="btn-row">
-                    <button type="button" class="btn btn-secondary btn-sm" data-test-dc="${c.id}">Test</button>
-                    <button type="button" class="btn btn-danger btn-sm" data-del-dc="${c.id}" data-dc-name="${esc(c.name)}">Delete</button>
-                  </td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table></div>`;
-        }
-      }
+      renderAll(queue, clients, lastPlayable);
+      refreshPlayableInBackground(queue);
     } catch (err) {
       toast(err.message, "error");
     }
@@ -457,6 +485,21 @@
     document.getElementById("add-dc-form").reset();
     syncDcFields();
     document.getElementById("add-dc-dialog").showModal();
+  });
+
+  document.getElementById("btn-clear-finished")?.addEventListener("click", async (e) => {
+    const targets = lastQueue.filter(q => q.status === "completed" || q.status === "imported" || q.status === "failed");
+    if (!targets.length) return;
+    const btn = e.currentTarget;
+    await withBusyButton(btn, "Clearing...", async ({ signal }) => {
+      try {
+        await Promise.all(targets.map(q => api(`/api/queue/${q.id}`, { method: "DELETE", signal })));
+        toast(`Cleared ${targets.length} finished item(s)`);
+        await loadAll();
+      } catch (err) {
+        if (err.name !== "AbortError") toast(err.message, "error");
+      }
+    });
   });
 
   document.getElementById("btn-cancel-all").addEventListener("click", async (e) => {
@@ -735,7 +778,14 @@
     }
   });
 
-  document.addEventListener("DOMContentLoaded", loadAll);
+  renderAll(INITIAL_QUEUE, INITIAL_CLIENTS, lastPlayable);
+  schedulePoll(INITIAL_QUEUE);
+  refreshPlayableInBackground(INITIAL_QUEUE);
+  document.addEventListener("DOMContentLoaded", () => {
+    if (INITIAL_QUEUE.some(q => q.status === "queued" || q.status === "downloading")) {
+      loadAll();
+    }
+  });
 })();
 </script>
 {% endblock %}

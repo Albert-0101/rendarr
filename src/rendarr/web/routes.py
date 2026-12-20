@@ -11,7 +11,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rendarr.api.deps import get_db
-from rendarr.models import Series
+from rendarr.models import DownloadClient, DownloadQueueItem, Series
+from rendarr.schemas import DownloadClientOut, DownloadQueueOut
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
@@ -83,8 +84,31 @@ async def page_indexers(request: Request) -> HTMLResponse:
 
 
 @router.get("/downloads", response_class=HTMLResponse)
-async def page_downloads(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse(request, "downloads.html", _ctx("downloads", "Downloads"))
+async def page_downloads(request: Request, session: AsyncSession = Depends(get_db)) -> HTMLResponse:
+    queue_rows = (
+        await session.execute(select(DownloadQueueItem).order_by(DownloadQueueItem.created_at.desc()))
+    ).scalars().all()
+    client_rows = (
+        await session.execute(
+            select(DownloadClient).order_by(DownloadClient.priority.asc(), DownloadClient.name.asc())
+        )
+    ).scalars().all()
+    initial_queue = [
+        DownloadQueueOut.model_validate(item).model_dump(mode="json") for item in queue_rows
+    ]
+    initial_clients = [
+        DownloadClientOut.model_validate(cfg).model_dump(mode="json") for cfg in client_rows
+    ]
+    return templates.TemplateResponse(
+        request,
+        "downloads.html",
+        _ctx(
+            "downloads",
+            "Downloads",
+            initial_queue=initial_queue,
+            initial_clients=initial_clients,
+        ),
+    )
 
 
 @router.get("/subtitles", response_class=HTMLResponse)
