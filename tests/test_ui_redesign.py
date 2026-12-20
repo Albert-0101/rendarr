@@ -623,6 +623,12 @@ async def test_indexers_multiselect_switch_alignment_and_compact_footer(app_clie
     assert ".progress-track.is-indeterminate::after" in css_resp.text
     assert "#indexers-container.is-selecting .idx-select-cell" in css_resp.text
     assert ".idx-bulk-wrap" in css_resp.text
+    ix_switch_block = (
+        css_resp.text.split("/* Indexer On/Off Switch */", 1)[1]
+        .split("/* Indexers Multi-Select Mode */", 1)[0]
+    )
+    assert "border: none;" in ix_switch_block
+    assert "background: transparent;" in ix_switch_block
 
 
 
