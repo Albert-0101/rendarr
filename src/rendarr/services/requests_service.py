@@ -27,6 +27,7 @@ from rendarr.models import (
     SubtitleProfile,
 )
 from rendarr.services.download_client import get_download_client
+from rendarr.services.importer import match_existing_series_files_on_disk
 from rendarr.services.indexer import DEFAULT_HTTP_HEADERS, IndexerService, rescore_releases
 from rendarr.services.metadata import MetadataService
 from rendarr.services.release_parser import (
@@ -798,6 +799,7 @@ async def approve_request(session: AsyncSession, req: MediaRequest, notes: str |
             )
         )
         await session.commit()
+        await match_existing_series_files_on_disk(session, existing_series)
 
         if requested_eps:
             ep_rows = list(

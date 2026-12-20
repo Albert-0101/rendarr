@@ -398,3 +398,116 @@ async def test_stale_root_folder_relinks_file_backfills_poster_and_create_movie_
     assert created_data["has_file"] is True
     assert created_data["playable"] is True
     assert created_data["poster_url"] == "https://img.example/odyssey.jpg"
+
+
+@pytest.mark.asyncio
+async def test_tv_series_separated_by_folder_in_library_folder(app_client, monkeypatch):
+    app, client, _ = app_client
+
+    async def _no_net_search(*args, **kwargs):
+        return []
+
+    monkeypatch.setattr(MetadataService, "search", _no_net_search)
+
+    async with app.state.db.session_factory() as session:
+        rfs = list((await session.execute(select(RootFolder))).scalars().all())
+        series_root = next(Path(rf.path) for rf in rfs if rf.media_type == "series")
+
+        # 1. Loose files + sidecar subtitle directly in TV library root
+        loose_silo = series_root / "Silo.S01E01.1080p.WEB-DL.mkv"
+        loose_silo.write_bytes(b"silo-ep1" * 20)
+        loose_silo_sub = series_root / "Silo.S01E01.1080p.WEB-DL.en.srt"
+        loose_silo_sub.write_text("1\n00:00:01,000 --> 00:00:02,000\nWool\n", encoding="utf-8")
+
+        # 2. Season folder directly in TV root (missing series folder)
+        season_only_dir = series_root / "Season 02"
+        season_only_dir.mkdir(parents=True, exist_ok=True)
+        season_only_file = season_only_dir / "Dark.Matter.2024.S02E01.720p.WEB-DL.mkv"
+        season_only_file.write_bytes(b"dm-ep1" * 20)
+
+        # 3. Per-episode release subfolder directly in TV root
+        rel_dir = series_root / "Lanterns.S01E01.720p.WEB-DL-NTb"
+        rel_dir.mkdir(parents=True, exist_ok=True)
+        rel_file = rel_dir / "Lanterns.S01E01.720p.WEB-DL-NTb.mkv"
+        rel_file.write_bytes(b"lanterns-ep1" * 20)
+        subs_dir = rel_dir / "Subs"
+        subs_dir.mkdir(parents=True, exist_ok=True)
+        (subs_dir / "English.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nRing\n", encoding="utf-8")
+
+        # 4. Already-tracked multi-episode file sitting loose in TV root
+        tracked_series = Series(title="Tracked Show", year=2023, season_folder=False)
+        session.add(tracked_series)
+        await session.flush()
+        tracked_loose = series_root / "Tracked.Show.S01E01-E02.1080p.mkv"
+        tracked_loose.write_bytes(b"tracked-multi" * 20)
+        ep1 = Episode(
+            series_id=tracked_series.id,
+            season_number=1,
+            episode_number=1,
+            title="Ep 1",
+            has_file=True,
+            file_path=str(tracked_loose),
+        )
+        ep2 = Episode(
+            series_id=tracked_series.id,
+            season_number=1,
+            episode_number=2,
+            title="Ep 2",
+            has_file=True,
+            file_path=str(tracked_loose),
+        )
+        session.add_all([ep1, ep2])
+        await session.commit()
+
+        res = await scan_library(session)
+        assert res["series_added"] == 3
+        assert res["episodes_updated"] == 5
+
+        expected_silo = series_root / "Silo" / "Season 01" / loose_silo.name
+        expected_silo_sub = series_root / "Silo" / "Season 01" / loose_silo_sub.name
+        expected_dm = series_root / "Dark Matter" / "Season 02" / season_only_file.name
+        expected_lanterns = series_root / "Lanterns" / "Season 01" / rel_file.name
+        expected_lanterns_sub = (
+            series_root / "Lanterns" / "Season 01" / f"{rel_file.stem}.en.srt"
+        )
+        expected_tracked = series_root / "Tracked Show" / tracked_loose.name
+
+        assert expected_silo.is_file()
+        assert expected_silo_sub.is_file()
+        assert expected_dm.is_file()
+        assert expected_lanterns.is_file()
+        assert expected_lanterns_sub.is_file()
+        assert expected_tracked.is_file()
+
+        assert not loose_silo.exists()
+        assert not loose_silo_sub.exists()
+        assert not season_only_dir.exists()
+        assert not rel_dir.exists()
+        assert not tracked_loose.exists()
+
+        await session.refresh(ep1)
+        await session.refresh(ep2)
+        assert ep1.file_path == str(expected_tracked)
+        assert ep2.file_path == str(expected_tracked)
+
+        # Re-scan is idempotent
+        res_again = await scan_library(session)
+        assert res_again["series_added"] == 0
+        assert res_again["episodes_updated"] == 0
+
+    # 5. Creating a new TV series creates its folder in library root immediately & moves any loose files
+    async with app.state.db.session_factory() as session:
+        rfs = list((await session.execute(select(RootFolder))).scalars().all())
+        series_root = next(Path(rf.path) for rf in rfs if rf.media_type == "series")
+        loose_andor = series_root / "Andor.S01E01.1080p.mkv"
+        loose_andor.write_bytes(b"andor-ep1" * 20)
+
+    created_series = await client.post("/api/series", json={"title": "Andor", "year": 2022})
+    assert created_series.status_code == 201, created_series.text
+    assert (series_root / "Andor").is_dir()
+    assert (series_root / "Andor" / "Season 01" / "Andor.S01E01.1080p.mkv").is_file()
+    assert not (series_root / "Andor.S01E01.1080p.mkv").exists()
+
+    empty_series = await client.post("/api/series", json={"title": "Foundation", "year": 2021})
+    assert empty_series.status_code == 201, empty_series.text
+    assert (series_root / "Foundation").is_dir()

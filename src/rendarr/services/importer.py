@@ -556,6 +556,174 @@ def find_largest_video(source: Path) -> Path | None:
     return max(candidates, key=lambda p: p.stat().st_size)
 
 
+def build_series_folder(root_path: Path, series: Series) -> Path:
+    """Return the dedicated folder path for a TV series inside its library root folder."""
+    return root_path / sanitize_filename(series.title)
+
+
+def _resolve_series_folder(root_path: Path, series: Series) -> Path:
+    """Return an existing matching series folder in root_path or the canonical series folder."""
+    preferred = build_series_folder(root_path, series)
+    if preferred.is_dir() or not root_path.is_dir():
+        return preferred
+
+    target_norm = _normalize(series.title)
+    if not target_norm:
+        return preferred
+
+    for child in sorted(root_path.iterdir()):
+        if not child.is_dir() or SEASON_FOLDER_RE.match(child.name):
+            continue
+        parsed = parse_release_title(child.name)
+        if parsed.season is not None or parsed.episodes:
+            continue
+        if _normalize(parsed.clean_title) != target_norm:
+            continue
+        if series.year is not None and parsed.year is not None and parsed.year != series.year:
+            continue
+        return child
+    return preferred
+
+
+async def ensure_series_folder(
+    session: AsyncSession,
+    series: Series,
+    *,
+    root_folder: RootFolder | None = None,
+) -> Path | None:
+    """Create the per-series folder inside its TV library root folder if needed."""
+    if root_folder is None:
+        root_folder = await _resolve_root_folder(session, "series", series.root_folder_id)
+    if root_folder is None:
+        return None
+    series_dir = _resolve_series_folder(Path(root_folder.path), series)
+    series_dir.mkdir(parents=True, exist_ok=True)
+    if series.root_folder_id is None:
+        series.root_folder_id = root_folder.id
+    return series_dir
+
+
+def _is_in_series_folder(file_path: Path, root: Path, series: Series) -> bool:
+    """Return True when file_path already resides inside a dedicated folder for series under root."""
+    try:
+        rel_parts = file_path.resolve().relative_to(root.resolve()).parts
+    except (OSError, ValueError):
+        return False
+    if len(rel_parts) < 2:
+        return False
+    top = rel_parts[0]
+    if SEASON_FOLDER_RE.match(top):
+        return False
+    if top == sanitize_filename(series.title):
+        return True
+    top_parsed = parse_release_title(top)
+    if top_parsed.season is not None or top_parsed.episodes:
+        return False
+    if _normalize(top_parsed.clean_title) != _normalize(series.title):
+        return False
+    if series.year is not None and top_parsed.year is not None and top_parsed.year != series.year:
+        return False
+    return True
+
+
+def _cleanup_empty_dirs(start_dir: Path, root: Path) -> None:
+    """Remove empty directories from start_dir up to (but excluding) root."""
+    try:
+        root_resolved = root.resolve()
+        cur = start_dir.resolve()
+    except OSError:
+        return
+    while cur != root_resolved and root_resolved in cur.parents:
+        try:
+            if any(cur.iterdir()):
+                break
+            cur.rmdir()
+        except OSError:
+            break
+        cur = cur.parent
+
+
+def _organize_episode_into_series_folder(
+    file_path: Path, root: Path, series: Series, season_num: int
+) -> Path:
+    """Move an unorganized TV episode file (and matching sidecar subtitles) into its series folder."""
+    if _is_in_series_folder(file_path, root, series):
+        return file_path
+
+    series_dir = _resolve_series_folder(root, series)
+    target_dir = series_dir / f"Season {season_num:02d}" if series.season_folder else series_dir
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / file_path.name
+
+    if target.exists():
+        if _canonical_path(target) == _canonical_path(file_path):
+            return target
+        return file_path
+
+    old_parent = file_path.parent
+    sub_moves: list[tuple[Path, Path]] = []
+    seen_subs: set[Path] = set()
+    used_sub_names: set[str] = set()
+
+    if old_parent.is_dir():
+        series_norm = _normalize(series.title)
+        for sibling in sorted(old_parent.iterdir()):
+            if not sibling.is_file() or sibling.suffix.lower() not in SUBTITLE_EXTENSIONS:
+                continue
+            if SAMPLE_FILE_RE.search(sibling.stem):
+                continue
+            sub_clean = _normalize(parse_release_title(sibling.stem).clean_title)
+            same_series_ep = (
+                _episode_tag_matches(file_path, sibling, root) is True
+                and (not sub_clean or sub_clean == series_norm)
+            )
+            if sibling.stem.startswith(file_path.stem) or same_series_ep:
+                dst_sub = target.with_name(sibling.name)
+                if not dst_sub.exists() and sibling.name not in used_sub_names:
+                    sub_moves.append((sibling, dst_sub))
+                    seen_subs.add(sibling.resolve())
+                    used_sub_names.add(sibling.name)
+
+        if old_parent != root:
+            other_videos = sum(
+                1
+                for f in old_parent.rglob("*")
+                if f.is_file()
+                and f.suffix.lower() in VIDEO_EXTENSIONS
+                and not SAMPLE_FILE_RE.search(f.stem)
+                and _canonical_path(f) != _canonical_path(file_path)
+            )
+            if other_videos == 0:
+                for sub_cand in _collect_subtitle_candidates(file_path, search_root=old_parent):
+                    resolved_sub = sub_cand.resolve()
+                    if resolved_sub in seen_subs:
+                        continue
+                    if sub_cand.stem.startswith(file_path.stem):
+                        candidate_name = sub_cand.name
+                    else:
+                        lang = _extract_subtitle_language(file_path.stem, sub_cand, root=old_parent) or "und"
+                        ext = sub_cand.suffix.lower()
+                        candidate_name = f"{target.stem}.{lang}{ext}"
+                        idx = 1
+                        while candidate_name in used_sub_names or target.with_name(candidate_name).exists():
+                            candidate_name = f"{target.stem}.{lang}.{idx}{ext}"
+                            idx += 1
+                    dst_sub = target.with_name(candidate_name)
+                    if not dst_sub.exists():
+                        sub_moves.append((sub_cand, dst_sub))
+                        seen_subs.add(resolved_sub)
+                        used_sub_names.add(candidate_name)
+
+    shutil.move(str(file_path), str(target))
+    for sub_src, sub_dst in sub_moves:
+        if sub_src.exists() and not sub_dst.exists():
+            sub_parent = sub_src.parent
+            shutil.move(str(sub_src), str(sub_dst))
+            _cleanup_empty_dirs(sub_parent, root)
+    _cleanup_empty_dirs(old_parent, root)
+    return target
+
+
 def build_movie_target(root_path: Path, movie: Movie, ext: str) -> Path:
     title = sanitize_filename(movie.title)
     folder = f"{title} ({movie.year})" if movie.year else title
@@ -563,10 +731,11 @@ def build_movie_target(root_path: Path, movie: Movie, ext: str) -> Path:
 
 
 def build_episode_target(root_path: Path, series: Series, episode: Episode, ext: str) -> Path:
+    series_dir = _resolve_series_folder(root_path, series)
     series_name = sanitize_filename(series.title)
     ep_title = sanitize_filename(episode.title)
     season_part = f"Season {episode.season_number:02d}"
-    base = root_path / series_name / season_part if series.season_folder else root_path / series_name
+    base = series_dir / season_part if series.season_folder else series_dir
     filename = f"{series_name} - S{episode.season_number:02d}E{episode.episode_number:02d} - {ep_title}{ext}"
     return base / filename
 
@@ -980,7 +1149,8 @@ async def match_existing_movie_file_on_disk(session: AsyncSession, movie: Movie)
 
 
 async def match_existing_series_files_on_disk(session: AsyncSession, series: Series) -> int:
-    """Check series root folders for matching episode files already on disk and attach them."""
+    """Ensure the series folder exists and attach/organize matching episode files already on disk."""
+    await ensure_series_folder(session, series)
     target_norm = _normalize(series.title)
     if not target_norm:
         return 0
@@ -1011,6 +1181,8 @@ async def match_existing_series_files_on_disk(session: AsyncSession, series: Ser
                 continue
             if series.root_folder_id is None:
                 series.root_folder_id = rf.id
+            if not _is_in_series_folder(file_path, root, series):
+                file_path = _organize_episode_into_series_folder(file_path, root, series, season_num)
             for ep_num in ep_numbers:
                 ep = ep_lookup.get((season_num, ep_num))
                 if ep is None:
@@ -1083,10 +1255,44 @@ async def scan_library(session: AsyncSession) -> dict[str, int]:
                 movie.has_file = False
                 movie.subtitles_found = []
 
+    series_by_id: dict[int, Series] = {s.id: s for s in series_list}
+    series_roots = [
+        Path(rf.path)
+        for rf in root_folders
+        if rf.media_type == "series" and Path(rf.path).exists()
+    ]
+    moved_episode_files: dict[str, Path] = {}
+
     for ep in episodes:
         if ep.file_path:
+            old_canon = _canonical_path(ep.file_path)
+            if old_canon in moved_episode_files:
+                p = moved_episode_files[old_canon]
+                ep.file_path = str(p)
+                ep.has_file = True
+                ep.file_size_bytes = p.stat().st_size
+                ep.subtitles_found = scan_sidecar_subtitles(p)
+                updated_episodes += 1
+                continue
             p = Path(ep.file_path)
             if p.exists():
+                ep_series = series_by_id.get(ep.series_id)
+                if ep_series is not None:
+                    for s_root in series_roots:
+                        try:
+                            p.resolve().relative_to(s_root.resolve())
+                        except (OSError, ValueError):
+                            continue
+                        if not _is_in_series_folder(p, s_root, ep_series):
+                            new_p = _organize_episode_into_series_folder(
+                                p, s_root, ep_series, ep.season_number
+                            )
+                            if _canonical_path(new_p) != old_canon:
+                                moved_episode_files[old_canon] = new_p
+                                p = new_p
+                                ep.file_path = str(p)
+                                updated_episodes += 1
+                        break
                 ep.has_file = True
                 ep.file_size_bytes = p.stat().st_size
                 ep.subtitles_found = scan_sidecar_subtitles(p)
@@ -1095,6 +1301,9 @@ async def scan_library(session: AsyncSession) -> dict[str, int]:
                     updated_episodes += 1
                 ep.has_file = False
                 ep.subtitles_found = []
+
+    for series in series_list:
+        await ensure_series_folder(session, series)
 
     # Match untracked files in root folders and auto-add missing movies/series from disk
     series_by_norm: dict[str, Series] = {_normalize(s.title): s for s in series_list}
@@ -1325,6 +1534,13 @@ async def scan_library(session: AsyncSession) -> dict[str, int]:
                 if not matched_series.poster_url:
                     await _backfill_series_metadata(matched_series, meta, series_by_tmdb)
 
+                await ensure_series_folder(session, matched_series, root_folder=rf)
+                if not _is_in_series_folder(file_path, root, matched_series):
+                    file_path = _organize_episode_into_series_folder(
+                        file_path, root, matched_series, season_num
+                    )
+                    canon = _canonical_path(file_path)
+
                 for ep_num in ep_numbers:
                     ep = ep_lookup.get((matched_series.id, season_num, ep_num))
                     if ep is None:
@@ -1368,7 +1584,7 @@ async def _resolve_root_folder(
 ) -> RootFolder | None:
     if folder_id:
         rf = await session.get(RootFolder, folder_id)
-        if rf:
+        if rf and rf.media_type == media_type:
             return rf
     stmt = (
         select(RootFolder)
