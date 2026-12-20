@@ -312,8 +312,8 @@
 
     if (isInteractionActive(qEl)) return;
 
-    qEl.innerHTML = `<div class="table-wrap"><table>
-      <thead><tr><th>Release</th><th class="col-hide-mobile">Type</th><th class="col-hide-mobile">Status</th><th>Progress</th><th class="col-hide-mobile">Speed</th><th class="col-hide-mobile">ETA</th><th class="col-hide-mobile">Size</th><th>Actions</th></tr></thead>
+    qEl.innerHTML = `<div class="table-wrap table-wrap-cards"><table class="queue-table">
+      <thead><tr><th>Release</th><th class="queue-col-type">Type</th><th>Status</th><th>Progress</th><th>Speed</th><th>ETA</th><th>Size</th><th>Actions</th></tr></thead>
       <tbody>
         ${queue.map(q => {
           const stream = q.movie_id
@@ -321,20 +321,21 @@
             : (q.episode_id ? playable.episodeMap.get(q.episode_id) : null);
           return `
             <tr data-queue-id="${q.id}" style="cursor:pointer" title="Click to view download details">
-              <td>
-                <div><button type="button" class="tile-title-btn" data-open-q-detail="${q.id}" style="text-align:left"><strong>${esc(q.title)}</strong></button></div>
+              <td class="queue-title-cell">
+                <div><button type="button" class="tile-title-btn queue-title-btn" data-open-q-detail="${q.id}"><strong>${esc(q.title)}</strong></button></div>
+                <div class="queue-inline-meta"><span class="badge badge-neutral">${esc(q.media_type)}</span></div>
                 <div class="idx-err-text" data-q-msg ${q.error_message ? "" : "hidden"}>${esc(q.error_message || "")}</div>
               </td>
-              <td class="col-hide-mobile"><span class="badge badge-neutral">${esc(q.media_type)}</span></td>
-              <td class="col-hide-mobile" data-q-status>${statusBadge(q.status)}</td>
-              <td style="min-width:125px">
+              <td class="queue-col-type" data-label="Type"><span class="badge badge-neutral">${esc(q.media_type)}</span></td>
+              <td class="queue-status-cell" data-label="Status" data-q-status>${statusBadge(q.status)}</td>
+              <td class="queue-progress-cell" data-label="Progress">
                 <div class="progress-track ${(q.status === 'queued' || q.status === 'downloading') && Number(q.progress || 0) <= 0 ? 'is-indeterminate' : ''}"><div class="progress-fill ${q.progress >= 100 ? 'done' : ''} ${q.status === 'paused' ? 'paused' : ''}" data-q-bar style="width:${q.progress}%"></div></div>
                 <span class="dim tabular" data-q-pct style="font-size:11.5px">${q.progress}%</span>
               </td>
-              <td class="tabular muted col-hide-mobile" data-q-speed>${formatSpeed(q.download_speed)}</td>
-              <td class="tabular muted col-hide-mobile" data-q-eta>${formatEta(q.eta_seconds)}</td>
-              <td class="tabular muted col-hide-mobile" data-q-size>${formatBytes(q.size_bytes)}</td>
-              <td class="btn-row" data-q-actions>
+              <td class="tabular muted queue-meta-cell" data-label="Speed" data-q-speed>${formatSpeed(q.download_speed)}</td>
+              <td class="tabular muted queue-meta-cell" data-label="ETA" data-q-eta>${formatEta(q.eta_seconds)}</td>
+              <td class="tabular muted queue-meta-cell" data-label="Size" data-q-size>${formatBytes(q.size_bytes)}</td>
+              <td class="btn-row queue-actions-cell" data-q-actions>
                 ${buildQueueActionsHtml(q, stream)}
               </td>
             </tr>
@@ -397,19 +398,19 @@
           actionHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('btn-open-add-dc').click()">+ Add Client</button>`,
         });
       } else {
-        cEl.innerHTML = `<div class="table-wrap"><table>
+        cEl.innerHTML = `<div class="table-wrap table-wrap-cards"><table class="clients-table">
           <thead><tr><th>Name</th><th class="col-hide-mobile">Type</th><th>Endpoint</th><th class="col-hide-mobile">Categories</th><th>Actions</th></tr></thead>
           <tbody>
             ${clients.map(c => `
               <tr>
-                <td>
+                <td class="client-name-cell">
                   <strong>${esc(c.name)}</strong>
                   <div class="dim" style="font-size:11.5px">${esc(c.client_type)}</div>
                 </td>
-                <td class="col-hide-mobile"><span class="badge badge-neutral">${esc(c.client_type)}</span></td>
-                <td class="mono muted">${c.client_type === "builtin" ? "Built-in (local)" : `${c.use_ssl ? "https" : "http"}://${esc(c.host)}:${c.port}`}</td>
-                <td class="muted col-hide-mobile">${esc(c.category_movies)} / ${esc(c.category_tv)}</td>
-                <td class="btn-row">
+                <td class="col-hide-mobile" data-label="Type"><span class="badge badge-neutral">${esc(c.client_type)}</span></td>
+                <td class="mono muted client-endpoint-cell" data-label="Endpoint">${c.client_type === "builtin" ? "Built-in (local)" : `${c.use_ssl ? "https" : "http"}://${esc(c.host)}:${c.port}`}</td>
+                <td class="muted col-hide-mobile" data-label="Categories">${esc(c.category_movies)} / ${esc(c.category_tv)}</td>
+                <td class="btn-row client-actions-cell">
                   <button type="button" class="btn btn-secondary btn-sm" data-test-dc="${c.id}">Test</button>
                   <button type="button" class="btn btn-danger btn-sm" data-del-dc="${c.id}" data-dc-name="${esc(c.name)}">Delete</button>
                 </td>

@@ -392,8 +392,8 @@ textarea {
 /* App Shell */
 .app-shell {
   display: grid;
-  grid-template-columns: 256px 1fr;
-  min-height: 100vh;
+  grid-template-columns: 256px minmax(0, 1fr);
+  min-height: 100dvh;
 }
 
 .sidebar {
@@ -401,10 +401,10 @@ textarea {
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  padding: 16px 12px;
+  padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
   position: sticky;
   top: 0;
-  height: 100vh;
+  height: 100dvh;
   overflow-y: auto;
   z-index: 45;
 }
@@ -3070,7 +3070,7 @@ dialog.modal::backdrop {
 
 @media (max-width: 920px) {
   .app-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .sidebar {
@@ -3165,7 +3165,18 @@ dialog.modal::backdrop {
   }
 
   .topbar {
-    padding: 0 14px;
+    padding: 0 max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+  }
+
+  .brand,
+  .sidebar-footer-links a,
+  .sidebar-footer-links button,
+  :root[data-sidebar-accordion="true"] .nav-group-label,
+  .android-install-actions .btn,
+  .queue-table .queue-title-btn {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
   }
 
   .modal-header > .btn-ghost.btn-sm,
@@ -3182,7 +3193,14 @@ dialog.modal::backdrop {
   }
 
   .content {
-    padding: 16px;
+    padding: 16px max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+}
+
+@media (pointer: coarse), (max-width: 920px) {
+  .ix-switch {
+    min-height: 40px;
+    padding: 0 6px;
   }
 }
 
@@ -3728,6 +3746,7 @@ dialog.modal::backdrop {
   font-size: 13px;
 }
 
+:root[data-density="compact"] .media-grid,
 :root[data-density="compact"] .poster-grid {
   grid-template-columns: repeat(auto-fill, minmax(122px, 1fr));
   gap: 9px;
@@ -4075,7 +4094,7 @@ dialog.modal.settings-modal {
 @media (max-width: 720px) {
   dialog.modal.settings-modal {
     width: calc(100vw - 16px);
-    height: calc(100vh - 20px);
+    height: calc(100dvh - 20px);
   }
 
   .settings-modal-layout {
@@ -4085,17 +4104,20 @@ dialog.modal.settings-modal {
   .settings-modal-sidebar {
     width: 100%;
     flex-direction: row;
+    flex-wrap: wrap;
     border-right: none;
     border-bottom: 1px solid var(--border);
-    padding: 8px 10px;
-    overflow-x: auto;
-    overflow-y: hidden;
+    padding: 10px 12px;
+    gap: 6px;
+    overflow-x: visible;
+    overflow-y: visible;
   }
 
   .settings-side-tab {
     width: auto;
+    min-height: 40px;
     white-space: nowrap;
-    padding: 7px 12px;
+    padding: 8px 12px;
   }
 
   .settings-side-tab.active {
@@ -4104,6 +4126,29 @@ dialog.modal.settings-modal {
 
   .settings-modal-content {
     padding: 16px;
+  }
+
+  .sp-custom-row {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .sp-custom-row .input {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .settings-modal-content .input-with-action .input {
+    padding: 8px 10px;
+    font-size: 15px;
+  }
+
+  .settings-modal-content .input-with-action .btn {
+    padding: 0 10px;
+    min-height: 42px;
+    flex-shrink: 0;
   }
 }
 
@@ -4407,4 +4452,173 @@ tr[data-idx-id].is-selected {
 :root[data-theme="classic-windows"] .ix-switch-track,
 :root[data-theme="classic-windows"] .ix-switch-thumb {
   border-radius: 0px;
+}
+
+/* Queue & Client Tables: Desktop Fit + Mobile Card Adaptation */
+.queue-title-cell {
+  min-width: 170px;
+}
+
+.queue-release-name,
+.queue-title-btn {
+  text-align: left;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.dash-queue-table th,
+.dash-queue-table td {
+  padding: 11px 10px;
+}
+
+.dash-queue-table .queue-title-cell {
+  min-width: 0;
+  max-width: 260px;
+}
+
+.dash-queue-table .queue-progress-cell {
+  min-width: 96px;
+}
+
+.queue-inline-meta {
+  display: none;
+  margin-top: 4px;
+}
+
+.queue-progress-cell {
+  min-width: 112px;
+}
+
+@media (max-width: 1480px) {
+  .queue-table th,
+  .queue-table td {
+    padding: 11px 10px;
+  }
+
+  .queue-progress-cell {
+    min-width: 100px;
+  }
+}
+
+@media (max-width: 1320px) {
+  .queue-table .queue-col-type {
+    display: none;
+  }
+
+  .queue-table .queue-inline-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 720px) {
+  .table-wrap-cards {
+    overflow-x: visible;
+  }
+
+  .queue-table,
+  .queue-table tbody,
+  .clients-table,
+  .clients-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .queue-table thead,
+  .clients-table thead {
+    display: none;
+  }
+
+  .queue-table tr,
+  .clients-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 14px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .queue-table tr:last-child,
+  .clients-table tr:last-child {
+    border-bottom: none;
+  }
+
+  .queue-table td,
+  .clients-table td {
+    border-bottom: none;
+    padding: 0;
+    width: auto;
+    min-width: 0;
+  }
+
+  .queue-table .queue-col-type {
+    display: none;
+  }
+
+  .queue-table .queue-inline-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .queue-table td.queue-title-cell,
+  .clients-table td.client-name-cell,
+  .clients-table td.client-endpoint-cell {
+    flex: 1 1 100%;
+    width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .queue-table td.queue-progress-cell {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .queue-table td.queue-progress-cell .progress-track {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .queue-table td[data-label]::before,
+  .clients-table td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--text-dim);
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+
+  .queue-table td.queue-status-cell[data-label]::before,
+  .queue-table td.queue-progress-cell[data-label]::before {
+    display: none;
+  }
+
+  .clients-table td.col-hide-mobile {
+    display: block;
+    flex: 1 1 100%;
+  }
+
+  .queue-table td.queue-actions-cell,
+  .clients-table td.client-actions-cell {
+    flex: 1 1 100%;
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-top: 4px;
+  }
+
+  .queue-table td.queue-actions-cell > .btn,
+  .clients-table td.client-actions-cell > .btn {
+    margin: 0;
+    min-height: 40px;
+  }
 }

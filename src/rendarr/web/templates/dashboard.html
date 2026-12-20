@@ -231,21 +231,23 @@
 
     if (isInteractionActive(qEl)) return;
 
-    qEl.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Release</th><th>Status</th><th>Progress</th><th class="col-hide-mobile">Speed / ETA</th><th></th></tr></thead><tbody>${
+    qEl.innerHTML = `<div class="table-wrap table-wrap-cards"><table class="queue-table dash-queue-table"><thead><tr><th>Release</th><th>Status</th><th>Progress</th><th>Actions</th></tr></thead><tbody>${
       slice.map(item => {
         const stream = item.movie_id
           ? playable.movieMap.get(item.movie_id)
           : (item.episode_id ? playable.episodeMap.get(item.episode_id) : null);
         return `
           <tr data-queue-id="${item.id}">
-            <td><strong>${esc(item.title)}</strong></td>
-            <td data-q-status>${statusBadge(item.status)}</td>
-            <td class="tabular" style="min-width:110px">
+            <td class="queue-title-cell">
+              <strong class="queue-release-name">${esc(item.title)}</strong>
+              <div class="dim tabular" data-q-speed style="font-size:11.5px;margin-top:2px">${formatSpeed(item.download_speed)} · ${formatEta(item.eta_seconds)}</div>
+            </td>
+            <td class="queue-status-cell" data-label="Status" data-q-status>${statusBadge(item.status)}</td>
+            <td class="tabular queue-progress-cell" data-label="Progress">
               <div class="progress-track ${(item.status === 'queued' || item.status === 'downloading') && Number(item.progress || 0) <= 0 ? 'is-indeterminate' : ''}"><div class="progress-fill ${item.progress >= 100 ? 'done' : ''} ${item.status === 'paused' ? 'paused' : ''}" data-q-bar style="width:${item.progress}%"></div></div>
               <span class="dim" data-q-pct style="font-size:11.5px">${item.progress}%</span>
             </td>
-            <td class="tabular muted col-hide-mobile" data-q-speed>${formatSpeed(item.download_speed)} · ${formatEta(item.eta_seconds)}</td>
-            <td class="nowrap" data-q-action>
+            <td class="nowrap queue-actions-cell" data-q-action>
               ${stream ? `<button type="button" class="btn btn-live btn-sm" data-dash-stream='${esc(JSON.stringify(stream))}'>Watch Live</button>` : `<span class="dim tabular nowrap">${formatBytes(item.size_bytes)}</span>`}
             </td>
           </tr>

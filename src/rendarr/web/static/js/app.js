@@ -1628,6 +1628,9 @@ window.Rendarr = (() => {
     } else {
       delete document.documentElement.dataset.sidebarAccordion;
     }
+    document.querySelectorAll(".sidebar .nav-group[data-nav-group] > .nav-group-label").forEach((btn) => {
+      btn.tabIndex = on ? 0 : -1;
+    });
     try {
       if (on) {
         localStorage.setItem("rentarr-sidebar-accordion", "true");
@@ -1917,6 +1920,7 @@ window.Rendarr = (() => {
   function syncMobileInstallUi() {
     const standalone = isStandalonePwa();
     const android = isAndroidBrowser();
+    const mobileViewport = Boolean(window.matchMedia && window.matchMedia("(max-width: 920px)").matches);
     let dismissed = false;
     try {
       dismissed = localStorage.getItem("rendarr-install-dismissed") === "1";
@@ -1929,10 +1933,14 @@ window.Rendarr = (() => {
     }
 
     const banner = document.getElementById("android-install-banner");
+    const title = document.getElementById("android-install-title");
     const cta = document.getElementById("android-install-cta");
     const sub = document.getElementById("android-install-sub");
     if (banner) {
-      banner.hidden = standalone || dismissed || (!android && !deferredInstallPrompt);
+      banner.hidden = standalone || dismissed || !(android || (mobileViewport && Boolean(deferredInstallPrompt)));
+    }
+    if (title) {
+      title.textContent = android ? "Install Rendarr on Android" : "Install Rendarr App";
     }
     if (cta && sub) {
       if (deferredInstallPrompt) {
