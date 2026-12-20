@@ -23,8 +23,8 @@ import httpx
 from rendarr.services.release_parser import is_suspicious_release_title
 
 BLOCK_SIZE = 16_384
-MAX_PIPELINED_BLOCKS = 8
-MAX_PEER_CONNECTIONS = 24
+MAX_PIPELINED_BLOCKS = 32
+MAX_PEER_CONNECTIONS = 64
 METADATA_PIECE_SIZE = 16_384
 BT_PROTOCOL_HEADER = b"\x13BitTorrent protocol"
 
@@ -254,7 +254,7 @@ async def announce_http_tracker_detail(
         f"{tracker_url}{sep}"
         f"info_hash={quote_from_bytes(info_hash)}"
         f"&peer_id={quote_from_bytes(peer_id)}"
-        f"&port={port}&uploaded=0&downloaded=0&left={max(0, left)}&compact=1&numwant=50"
+        f"&port={port}&uploaded=0&downloaded=0&left={max(0, left)}&compact=1&numwant=200"
     )
     try:
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
@@ -349,7 +349,7 @@ async def announce_udp_tracker_detail(
             2,
             0,
             key,
-            80,
+            200,
             port,
         )
         transport.sendto(announce_req)
@@ -480,7 +480,7 @@ async def discover_swarm(
             tracker_tasks.append(announce_udp_tracker_detail(tr, magnet.info_hash, peer_id))
         elif tr.startswith(("http://", "https://")):
             tracker_tasks.append(announce_http_tracker_detail(tr, magnet.info_hash, peer_id))
-    dht_task = discover_dht_peers(magnet.info_hash, max_peers=80)
+    dht_task = discover_dht_peers(magnet.info_hash, max_peers=120)
 
     results = await asyncio.gather(*tracker_tasks, dht_task, return_exceptions=True)
     peers: list[tuple[str, int]] = []
@@ -628,6 +628,7 @@ class _TorrentDownloadJob:
         self._window_bytes = 0
         self._window_start = time.monotonic()
         self._last_emit = 0.0
+        self._last_resume_save = 0.0
         self._initial_progress = float(initial_progress or 0.0)
         self._initial_size_bytes = int(initial_size_bytes or 0)
         self.save_path: str | None = initial_save_path
@@ -638,6 +639,7 @@ class _TorrentDownloadJob:
         self.connected_seeders = 0
         self.tracker_seeders = 0
         self.tracker_leechers = 0
+        self.good_peers: list[tuple[str, int]] = []
         self.status = "queued"
         self.error_message: str | None = None
 
@@ -781,7 +783,8 @@ class _TorrentDownloadJob:
         if self.save_path:
             patch["save_path"] = self.save_path
         self.on_update(self.external_id, patch)
-        if self.meta is not None:
+        if self.meta is not None and (force or (now - self._last_resume_save) >= 10.0):
+            self._last_resume_save = now
             self._save_resume_state()
 
     def _piece_length(self, piece_idx: int) -> int:
@@ -821,153 +824,188 @@ class _TorrentDownloadJob:
         self._emit(force=True)
         return True
 
-    async def _run_peer(self, addr: tuple[str, int], info_hash: bytes, sem: asyncio.Semaphore) -> None:
-        async with sem:
-            if self.status == "completed":
+    async def _run_peer(
+        self, addr: tuple[str, int], info_hash: bytes, sem: asyncio.Semaphore | None = None
+    ) -> None:
+        if sem is not None:
+            async with sem:
+                await self._run_peer_inner(addr, info_hash)
+            return
+        await self._run_peer_inner(addr, info_hash)
+
+    async def _run_peer_inner(self, addr: tuple[str, int], info_hash: bytes) -> None:
+        if self.status == "completed":
+            return
+        writer: asyncio.StreamWriter | None = None
+        claimed_piece: int | None = None
+        handshaken = False
+        counted_seeder = False
+
+        def _mark_seeder() -> None:
+            nonlocal counted_seeder
+            if not counted_seeder:
+                counted_seeder = True
+                self.connected_seeders += 1
+                if addr not in self.good_peers:
+                    self.good_peers.append(addr)
+                    if len(self.good_peers) > 100:
+                        self.good_peers.pop(0)
+
+        try:
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(addr[0], addr[1]),
+                timeout=3.5,
+            )
+            reserved = bytearray(8)
+            reserved[5] |= 0x10  # BEP 10 Extension Protocol
+            handshake = BT_PROTOCOL_HEADER + bytes(reserved) + info_hash + self.peer_id
+            writer.write(handshake)
+            await writer.drain()
+
+            resp_hs = await asyncio.wait_for(reader.readexactly(68), timeout=5.0)
+            if resp_hs[:20] != BT_PROTOCOL_HEADER or resp_hs[28:48] != info_hash:
                 return
-            writer: asyncio.StreamWriter | None = None
-            claimed_piece: int | None = None
-            handshaken = False
-            counted_seeder = False
+            handshaken = True
+            self.connected_peers += 1
+            peer_supports_ext = bool(resp_hs[25] & 0x10)
 
-            def _mark_seeder() -> None:
-                nonlocal counted_seeder
-                if not counted_seeder:
-                    counted_seeder = True
-                    self.connected_seeders += 1
-
-            try:
-                reader, writer = await asyncio.wait_for(
-                    asyncio.open_connection(addr[0], addr[1]),
-                    timeout=4.0,
-                )
-                reserved = bytearray(8)
-                reserved[5] |= 0x10  # BEP 10 Extension Protocol
-                handshake = BT_PROTOCOL_HEADER + bytes(reserved) + info_hash + self.peer_id
-                writer.write(handshake)
+            if peer_supports_ext:
+                ext_hs = bencode({b"m": {b"ut_metadata": 1}, b"v": b"Rendarr 0.1"})
+                writer.write(struct.pack("!IBB", len(ext_hs) + 2, 20, 0) + ext_hs)
                 await writer.drain()
 
-                resp_hs = await asyncio.wait_for(reader.readexactly(68), timeout=6.0)
-                if resp_hs[:20] != BT_PROTOCOL_HEADER or resp_hs[28:48] != info_hash:
+            writer.write(struct.pack("!IB", 1, 2))  # interested
+            await writer.drain()
+
+            peer_choking = True
+            peer_bitfield: set[int] = set()
+            peer_ut_metadata: int | None = None
+            meta_requested: set[int] = set()
+            piece_buf: bytearray | None = None
+            piece_received = 0
+            in_flight_offsets: set[int] = set()
+            next_offset = 0
+            last_useful_at = time.monotonic()
+
+            async def _send_meta_requests() -> None:
+                if self.meta is not None or peer_ut_metadata is None:
                     return
-                handshaken = True
-                self.connected_peers += 1
-                peer_supports_ext = bool(resp_hs[25] & 0x10)
-
-                if peer_supports_ext:
-                    ext_hs = bencode({b"m": {b"ut_metadata": 1}, b"v": b"Rendarr 0.1"})
-                    writer.write(struct.pack("!IBB", len(ext_hs) + 2, 20, 0) + ext_hs)
-                    await writer.drain()
-
-                writer.write(struct.pack("!IB", 1, 2))  # interested
+                total_pieces = (
+                    ((self.metadata_total_size or 0) + METADATA_PIECE_SIZE - 1) // METADATA_PIECE_SIZE
+                ) or 1
+                for mp in range(min(total_pieces, 16)):
+                    if mp in self.metadata_pieces or mp in meta_requested:
+                        continue
+                    meta_requested.add(mp)
+                    req = bencode({b"msg_type": 0, b"piece": mp})
+                    writer.write(struct.pack("!IBB", len(req) + 2, 20, peer_ut_metadata) + req)
                 await writer.drain()
 
-                peer_choking = True
-                peer_bitfield: set[int] = set()
-                peer_ut_metadata: int | None = None
-                meta_requested: set[int] = set()
-                piece_buf: bytearray | None = None
-                piece_received = 0
-                in_flight_offsets: set[int] = set()
-                next_offset = 0
-
-                async def _send_meta_requests() -> None:
-                    if self.meta is not None or peer_ut_metadata is None:
-                        return
-                    total_pieces = (
-                        ((self.metadata_total_size or 0) + METADATA_PIECE_SIZE - 1) // METADATA_PIECE_SIZE
-                    ) or 1
-                    for mp in range(min(total_pieces, 16)):
-                        if mp in self.metadata_pieces or mp in meta_requested:
-                            continue
-                        meta_requested.add(mp)
-                        req = bencode({b"msg_type": 0, b"piece": mp})
-                        writer.write(struct.pack("!IBB", len(req) + 2, 20, peer_ut_metadata) + req)
-                    await writer.drain()
-
-                async def _pump_blocks() -> None:
-                    nonlocal claimed_piece, piece_buf, piece_received, next_offset
-                    if peer_choking or self.meta is None:
-                        return
-                    if claimed_piece is None:
-                        total_count = len(self.meta.pieces)
+            async def _pump_blocks() -> None:
+                nonlocal claimed_piece, piece_buf, piece_received, next_offset
+                if peer_choking or self.meta is None:
+                    return
+                if claimed_piece is None:
+                    total_count = len(self.meta.pieces)
+                    for idx in range(total_count):
+                        if (
+                            idx not in self.completed_pieces
+                            and idx not in self.in_flight_pieces
+                            and (not peer_bitfield or idx in peer_bitfield)
+                        ):
+                            claimed_piece = idx
+                            self.in_flight_pieces.add(idx)
+                            piece_buf = bytearray(self._piece_length(idx))
+                            piece_received = 0
+                            next_offset = 0
+                            in_flight_offsets.clear()
+                            break
+                    if claimed_piece is None and (total_count - len(self.completed_pieces)) <= 4:
                         for idx in range(total_count):
-                            if (
-                                idx not in self.completed_pieces
-                                and idx not in self.in_flight_pieces
-                                and (not peer_bitfield or idx in peer_bitfield)
+                            if idx not in self.completed_pieces and (
+                                not peer_bitfield or idx in peer_bitfield
                             ):
                                 claimed_piece = idx
-                                self.in_flight_pieces.add(idx)
                                 piece_buf = bytearray(self._piece_length(idx))
                                 piece_received = 0
                                 next_offset = 0
                                 in_flight_offsets.clear()
                                 break
-                    if claimed_piece is None or piece_buf is None:
+                if claimed_piece is None or piece_buf is None:
+                    return
+                plen = len(piece_buf)
+                while len(in_flight_offsets) < MAX_PIPELINED_BLOCKS and next_offset < plen:
+                    blk_len = min(BLOCK_SIZE, plen - next_offset)
+                    writer.write(
+                        struct.pack("!IBIII", 13, 6, claimed_piece, next_offset, blk_len)
+                    )
+                    in_flight_offsets.add(next_offset)
+                    next_offset += blk_len
+                await writer.drain()
+
+            while self.status != "completed":
+                if self.meta is not None and len(self.completed_pieces) >= len(self.meta.pieces):
+                    self.status = "completed"
+                    self._emit(force=True)
+                    return
+
+                if self.meta is None:
+                    await _send_meta_requests()
+                else:
+                    await _pump_blocks()
+
+                if self.meta is not None:
+                    idle_elapsed = time.monotonic() - last_useful_at
+                    if peer_choking and idle_elapsed > 10.0:
                         return
-                    plen = len(piece_buf)
-                    while len(in_flight_offsets) < MAX_PIPELINED_BLOCKS and next_offset < plen:
-                        blk_len = min(BLOCK_SIZE, plen - next_offset)
-                        writer.write(
-                            struct.pack("!IBIII", 13, 6, claimed_piece, next_offset, blk_len)
-                        )
-                        in_flight_offsets.add(next_offset)
-                        next_offset += blk_len
-                    await writer.drain()
-
-                while self.status != "completed":
-                    if self.meta is not None and len(self.completed_pieces) >= len(self.meta.pieces):
-                        self.status = "completed"
-                        self._emit(force=True)
+                    if not peer_choking and claimed_piece is not None and idle_elapsed > 15.0:
                         return
 
-                    if self.meta is None:
-                        await _send_meta_requests()
-                    else:
-                        await _pump_blocks()
+                read_timeout = 10.0 if (self.meta is not None and peer_choking) else 15.0
+                length_raw = await asyncio.wait_for(reader.readexactly(4), timeout=read_timeout)
+                msg_len = struct.unpack("!I", length_raw)[0]
+                if msg_len == 0:
+                    continue
+                if msg_len > 2_000_000:
+                    return
+                payload = await asyncio.wait_for(reader.readexactly(msg_len), timeout=15.0)
+                msg_id = payload[0]
+                body = payload[1:]
 
-                    length_raw = await asyncio.wait_for(reader.readexactly(4), timeout=30.0)
-                    msg_len = struct.unpack("!I", length_raw)[0]
-                    if msg_len == 0:
-                        continue
-                    if msg_len > 2_000_000:
-                        return
-                    payload = await asyncio.wait_for(reader.readexactly(msg_len), timeout=30.0)
-                    msg_id = payload[0]
-                    body = payload[1:]
-
-                    if msg_id == 0:  # choke
-                        peer_choking = True
-                    elif msg_id == 1:  # unchoke
-                        peer_choking = False
+                if msg_id == 0:  # choke
+                    peer_choking = True
+                elif msg_id == 1:  # unchoke
+                    peer_choking = False
+                    last_useful_at = time.monotonic()
+                    _mark_seeder()
+                    await _pump_blocks()
+                elif msg_id == 4 and len(body) == 4:  # have
+                    idx = struct.unpack("!I", body)[0]
+                    peer_bitfield.add(idx)
+                    if self.meta is not None and len(peer_bitfield) >= len(self.meta.pieces):
                         _mark_seeder()
-                        await _pump_blocks()
-                    elif msg_id == 4 and len(body) == 4:  # have
-                        idx = struct.unpack("!I", body)[0]
-                        peer_bitfield.add(idx)
-                        if self.meta is not None and len(peer_bitfield) >= len(self.meta.pieces):
-                            _mark_seeder()
-                    elif msg_id == 5:  # bitfield
-                        for byte_idx, byte_val in enumerate(body):
-                            for bit in range(8):
-                                if byte_val & (1 << (7 - bit)):
-                                    peer_bitfield.add(byte_idx * 8 + bit)
-                        if self.meta is not None and len(peer_bitfield) >= len(self.meta.pieces):
-                            _mark_seeder()
-                    elif msg_id == 7 and len(body) >= 8:  # piece
+                elif msg_id == 5:  # bitfield
+                    for byte_idx, byte_val in enumerate(body):
+                        for bit in range(8):
+                            if byte_val & (1 << (7 - bit)):
+                                peer_bitfield.add(byte_idx * 8 + bit)
+                    if self.meta is not None and len(peer_bitfield) >= len(self.meta.pieces):
                         _mark_seeder()
-                        p_idx, begin = struct.unpack("!II", body[:8])
-                        block = body[8:]
-                        if claimed_piece == p_idx and piece_buf is not None and begin in in_flight_offsets:
-                            in_flight_offsets.discard(begin)
-                            end_pos = min(begin + len(block), len(piece_buf))
-                            piece_buf[begin:end_pos] = block[: end_pos - begin]
-                            piece_received += end_pos - begin
-                            self._window_bytes += end_pos - begin
-                            if piece_received >= len(piece_buf):
-                                assert self.meta is not None
-                                if hashlib.sha1(bytes(piece_buf)).digest() == self.meta.pieces[p_idx]:
+                elif msg_id == 7 and len(body) >= 8:  # piece
+                    last_useful_at = time.monotonic()
+                    _mark_seeder()
+                    p_idx, begin = struct.unpack("!II", body[:8])
+                    block = body[8:]
+                    if claimed_piece == p_idx and piece_buf is not None and begin in in_flight_offsets:
+                        in_flight_offsets.discard(begin)
+                        end_pos = min(begin + len(block), len(piece_buf))
+                        piece_buf[begin:end_pos] = block[: end_pos - begin]
+                        piece_received += end_pos - begin
+                        self._window_bytes += end_pos - begin
+                        if piece_received >= len(piece_buf):
+                            assert self.meta is not None
+                            if hashlib.sha1(bytes(piece_buf)).digest() == self.meta.pieces[p_idx]:
+                                if p_idx not in self.completed_pieces:
                                     self.save_path = str(
                                         _write_piece_to_disk(
                                             self.category_dir, self.meta, p_idx, bytes(piece_buf)
@@ -975,57 +1013,58 @@ class _TorrentDownloadJob:
                                     )
                                     self.completed_pieces.add(p_idx)
                                     self.downloaded_bytes += len(piece_buf)
-                                    self.error_message = None
-                                    self.in_flight_pieces.discard(p_idx)
-                                    claimed_piece = None
-                                    piece_buf = None
-                                    if len(self.completed_pieces) >= len(self.meta.pieces):
-                                        self.status = "completed"
-                                        self._emit(force=True)
-                                        return
-                                    self._emit(force=len(self.completed_pieces) == 1)
-                                else:
-                                    self.in_flight_pieces.discard(p_idx)
-                                    claimed_piece = None
-                                    piece_buf = None
+                                self.error_message = None
+                                self.in_flight_pieces.discard(p_idx)
+                                claimed_piece = None
+                                piece_buf = None
+                                if len(self.completed_pieces) >= len(self.meta.pieces):
+                                    self.status = "completed"
+                                    self._emit(force=True)
+                                    return
+                                self._emit(force=len(self.completed_pieces) == 1)
                             else:
-                                self._emit()
-                    elif msg_id == 20 and body:  # extended
-                        ext_id = body[0]
-                        ext_payload = body[1:]
-                        if ext_id == 0:
-                            hs_dict = bdecode(ext_payload)
-                            if isinstance(hs_dict, dict):
-                                m_map = hs_dict.get(b"m") or {}
-                                if isinstance(m_map, dict) and b"ut_metadata" in m_map:
-                                    peer_ut_metadata = int(m_map[b"ut_metadata"])
-                                if b"metadata_size" in hs_dict and not self.metadata_total_size:
-                                    self.metadata_total_size = int(hs_dict[b"metadata_size"])
+                                self.in_flight_pieces.discard(p_idx)
+                                claimed_piece = None
+                                piece_buf = None
+                        else:
+                            self._emit()
+                elif msg_id == 20 and body:  # extended
+                    ext_id = body[0]
+                    ext_payload = body[1:]
+                    if ext_id == 0:
+                        hs_dict = bdecode(ext_payload)
+                        if isinstance(hs_dict, dict):
+                            m_map = hs_dict.get(b"m") or {}
+                            if isinstance(m_map, dict) and b"ut_metadata" in m_map:
+                                peer_ut_metadata = int(m_map[b"ut_metadata"])
+                            if b"metadata_size" in hs_dict and not self.metadata_total_size:
+                                self.metadata_total_size = int(hs_dict[b"metadata_size"])
+                            await _send_meta_requests()
+                    elif ext_id == 1:  # peer reply to our ut_metadata id=1
+                        last_useful_at = time.monotonic()
+                        dict_val, next_idx = bdecode_with_span(ext_payload, 0)
+                        if isinstance(dict_val, dict) and dict_val.get(b"msg_type") == 1:
+                            p_num = int(dict_val[b"piece"])
+                            if b"total_size" in dict_val and not self.metadata_total_size:
+                                self.metadata_total_size = int(dict_val[b"total_size"])
+                            self.metadata_pieces[p_num] = ext_payload[next_idx:]
+                            if self._try_assemble_metadata(info_hash):
+                                await _pump_blocks()
+                            else:
                                 await _send_meta_requests()
-                        elif ext_id == 1:  # peer reply to our ut_metadata id=1
-                            dict_val, next_idx = bdecode_with_span(ext_payload, 0)
-                            if isinstance(dict_val, dict) and dict_val.get(b"msg_type") == 1:
-                                p_num = int(dict_val[b"piece"])
-                                if b"total_size" in dict_val and not self.metadata_total_size:
-                                    self.metadata_total_size = int(dict_val[b"total_size"])
-                                self.metadata_pieces[p_num] = ext_payload[next_idx:]
-                                if self._try_assemble_metadata(info_hash):
-                                    await _pump_blocks()
-                                else:
-                                    await _send_meta_requests()
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                return
-            finally:
-                if handshaken:
-                    self.connected_peers = max(0, self.connected_peers - 1)
-                if counted_seeder:
-                    self.connected_seeders = max(0, self.connected_seeders - 1)
-                if claimed_piece is not None:
-                    self.in_flight_pieces.discard(claimed_piece)
-                if writer is not None:
-                    writer.close()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            return
+        finally:
+            if handshaken:
+                self.connected_peers = max(0, self.connected_peers - 1)
+            if counted_seeder:
+                self.connected_seeders = max(0, self.connected_seeders - 1)
+            if claimed_piece is not None:
+                self.in_flight_pieces.discard(claimed_piece)
+            if writer is not None:
+                writer.close()
 
     async def _load_http_torrent(self) -> MagnetInfo | None:
         if not self.url.startswith(("http://", "https://")):
@@ -1103,75 +1142,119 @@ class _TorrentDownloadJob:
             self.error_message = "Searching trackers & DHT for peers..."
         self._emit(force=True)
 
-        sem = asyncio.Semaphore(MAX_PEER_CONNECTIONS)
         attempts = 0
+        active_tasks: dict[tuple[str, int], asyncio.Task[None]] = {}
+        peer_queue: list[tuple[str, int]] = []
+        queued_set: set[tuple[str, int]] = set()
+        last_discover = 0.0
+
+        async def _discover() -> list[tuple[str, int]]:
+            nonlocal attempts, last_discover
+            attempts += 1
+            last_discover = time.monotonic()
+            if discover_peers is not _ORIGINAL_DISCOVER_PEERS:
+                peers = await discover_peers(magnet, self.peer_id)
+                tr_seeders, tr_leechers = 0, 0
+            else:
+                peers, tr_seeders, tr_leechers = await discover_swarm(magnet, self.peer_id)
+
+            self.discovered_peers = max(self.discovered_peers, len(peers))
+            if tr_seeders > 0 or tr_leechers > 0:
+                self.tracker_seeders = tr_seeders
+                self.tracker_leechers = tr_leechers
+            return peers
+
+        def _enqueue_peers(peers: list[tuple[str, int]]) -> None:
+            fresh = [p for p in peers if p not in active_tasks and p not in queued_set]
+            if len(fresh) > 1:
+                random.shuffle(fresh)
+            prioritized = [p for p in self.good_peers if p not in active_tasks and p not in queued_set]
+            for p in [*prioritized, *fresh]:
+                if p not in queued_set:
+                    queued_set.add(p)
+                    peer_queue.append(p)
+
+        async def _tracked_peer(addr: tuple[str, int]) -> None:
+            self.active_peers += 1
+            try:
+                await self._run_peer(addr, magnet.info_hash)
+            finally:
+                self.active_peers = max(0, self.active_peers - 1)
+
         try:
             while self.status != "completed":
-                attempts += 1
-                if discover_peers is not _ORIGINAL_DISCOVER_PEERS:
-                    peers = await discover_peers(magnet, self.peer_id)
-                    tr_seeders, tr_leechers = 0, 0
-                else:
-                    peers, tr_seeders, tr_leechers = await discover_swarm(magnet, self.peer_id)
-
-                self.discovered_peers = len(peers)
-                if tr_seeders > 0 or tr_leechers > 0:
-                    self.tracker_seeders = tr_seeders
-                    self.tracker_leechers = tr_leechers
-
-                if not peers:
-                    self.active_peers = 0
+                if not peer_queue and not active_tasks:
+                    peers = await _discover()
+                    if not peers:
+                        self.active_peers = 0
+                        self.error_message = (
+                            "No active peers found from trackers or DHT yet; retrying..."
+                            if attempts < 3
+                            else "No peers found from public trackers or DHT"
+                        )
+                        self._emit(force=True)
+                        await asyncio.sleep(5.0)
+                        continue
+                    _enqueue_peers(peers)
                     self.error_message = (
-                        "No active peers found from trackers or DHT yet; retrying..."
-                        if attempts < 3
-                        else "No peers found from public trackers or DHT"
+                        None if self.meta else f"Connecting to {len(peers)} peer(s) for metadata..."
                     )
                     self._emit(force=True)
-                    await asyncio.sleep(10.0)
+
+                while len(active_tasks) < MAX_PEER_CONNECTIONS and peer_queue:
+                    addr = peer_queue.pop(0)
+                    queued_set.discard(addr)
+                    if addr in active_tasks:
+                        continue
+                    active_tasks[addr] = asyncio.create_task(_tracked_peer(addr))
+
+                if not active_tasks:
+                    await asyncio.sleep(1.0)
                     continue
 
-                self.error_message = (
-                    None if self.meta else f"Connecting to {len(peers)} peer(s) for metadata..."
+                done, _ = await asyncio.wait(
+                    active_tasks.values(),
+                    timeout=3.0,
+                    return_when=asyncio.FIRST_COMPLETED,
                 )
-                self._emit(force=True)
+                for task in done:
+                    dead_addr = next((a for a, t in active_tasks.items() if t is task), None)
+                    if dead_addr is not None:
+                        active_tasks.pop(dead_addr, None)
+                    if not task.cancelled():
+                        task.exception()
 
-                shuffled_peers = list(peers)
-                if len(shuffled_peers) > MAX_PEER_CONNECTIONS:
-                    random.shuffle(shuffled_peers)
+                if self.status == "completed":
+                    break
 
-                async def _tracked_peer(addr: tuple[str, int]) -> None:
-                    self.active_peers += 1
-                    try:
-                        await self._run_peer(addr, magnet.info_hash, sem)
-                    finally:
-                        self.active_peers = max(0, self.active_peers - 1)
-
-                peer_tasks = [
-                    asyncio.create_task(_tracked_peer(addr))
-                    for addr in shuffled_peers[:200]
-                ]
-                try:
-                    for done_task in asyncio.as_completed(peer_tasks):
-                        await done_task
-                        if self.status == "completed":
-                            for pt in peer_tasks:
-                                if not pt.done():
-                                    pt.cancel()
-                            await asyncio.gather(*peer_tasks, return_exceptions=True)
-                            break
-                except asyncio.CancelledError:
-                    for pt in peer_tasks:
-                        pt.cancel()
-                    raise
-
-                if self.status != "completed":
-                    await asyncio.sleep(5.0)
+                now = time.monotonic()
+                need_more = (
+                    (
+                        not peer_queue
+                        and len(active_tasks) < (MAX_PEER_CONNECTIONS // 2)
+                        and (now - last_discover) >= 10.0
+                    )
+                    or (
+                        (now - last_discover) >= 25.0
+                        and (self.connected_seeders < 16 or self.speed_bytes < 2_000_000)
+                    )
+                )
+                if need_more:
+                    more_peers = await _discover()
+                    if more_peers:
+                        _enqueue_peers(more_peers)
         except asyncio.CancelledError:
             self._save_resume_state()
             self._window_bytes = 0
             self.speed_bytes = 0
             self._emit(force=True)
             raise
+        finally:
+            for pt in active_tasks.values():
+                if not pt.done():
+                    pt.cancel()
+            if active_tasks:
+                await asyncio.gather(*active_tasks.values(), return_exceptions=True)
 
 
 class BuiltinTorrentManager:
