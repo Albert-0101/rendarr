@@ -162,7 +162,7 @@
           <details class="season-block" ${openByDefault ? "open" : ""}>
             <summary class="season-summary">
               <div style="display:flex;align-items:center;gap:10px">
-                <svg class="season-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                <svg class="season-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
                 <strong>Season ${String(sNum).padStart(2, "0")}</strong>
                 <span class="badge ${onDisk === eps.length && eps.length > 0 ? 'badge-ok' : 'badge-neutral'} tabular">${onDisk} / ${eps.length} files</span>
               </div>

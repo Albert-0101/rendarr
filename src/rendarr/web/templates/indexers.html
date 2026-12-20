@@ -279,8 +279,7 @@
     if (countEl) {
       countEl.textContent = count > 0 ? `${count} selected` : "Select indexers";
     }
-    const selectAllEl = document.getElementById("idx-select-all");
-    if (selectAllEl) {
+    for (const selectAllEl of document.querySelectorAll("#idx-select-all, #idx-select-all-bar")) {
       selectAllEl.checked = allIndexers.length > 0 && count === allIndexers.length;
       selectAllEl.indeterminate = count > 0 && count < allIndexers.length;
     }
@@ -321,7 +320,10 @@
       <div class="idx-bulk-wrap" id="idx-bulk-wrap" aria-hidden="${String(!selectionMode)}">
         <div class="idx-bulk-inner">
           <div class="idx-bulk-bar" id="idx-bulk-bar">
-            <span class="idx-bulk-count" id="idx-bulk-count">Select indexers</span>
+            <div class="btn-row">
+              <label class="checkbox-row idx-bulk-select-all"><input type="checkbox" id="idx-select-all-bar"> Select All</label>
+              <span class="idx-bulk-count" id="idx-bulk-count">Select indexers</span>
+            </div>
             <div class="btn-row">
               <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-test-idx" disabled>Test</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-enable-idx" disabled>Enable</button>
@@ -332,18 +334,18 @@
           </div>
         </div>
       </div>
-      <div class="table-wrap"><table>
+      <div class="table-wrap table-wrap-cards"><table class="indexers-table">
       <thead><tr><th class="idx-select-col"><div class="idx-select-cell"><input type="checkbox" id="idx-select-all" aria-label="Select all indexers" tabindex="${selectionMode ? 0 : -1}"></div></th><th>Name</th><th>Protocol</th><th>Endpoint</th><th>Min Seeds</th><th>Health</th><th>Actions</th></tr></thead>
       <tbody>
         ${allIndexers.map(ix => `
           <tr data-idx-id="${ix.id}" class="${selectionMode && selectedIndexerIds.has(ix.id) ? "is-selected" : ""}">
             <td class="idx-select-col"><div class="idx-select-cell"><input type="checkbox" data-select-idx="${ix.id}" aria-label="Select ${esc(ix.name)}" tabindex="${selectionMode ? 0 : -1}" ${selectedIndexerIds.has(ix.id) ? "checked" : ""}></div></td>
-            <td><strong>${esc(ix.name)}</strong></td>
-            <td><span class="badge badge-neutral">${esc(ix.protocol)}</span></td>
-            <td class="mono muted">${esc(ix.base_url)}</td>
-            <td class="tabular">${ix.min_seeders}</td>
-            <td>${ix.last_error ? `<span class="badge badge-danger" title="${esc(ix.last_error)}">Error</span><span class="idx-err-text">${esc(ix.last_error)}</span>` : (ix.enabled ? '<span class="badge badge-ok">Enabled</span>' : '<span class="badge badge-neutral">Disabled</span>')}</td>
-            <td class="btn-row">
+            <td class="idx-name-cell"><strong>${esc(ix.name)}</strong></td>
+            <td class="idx-proto-cell" data-label="Protocol"><span class="badge badge-neutral">${esc(ix.protocol)}</span></td>
+            <td class="mono muted idx-endpoint-cell" data-label="Endpoint">${esc(ix.base_url)}</td>
+            <td class="tabular idx-seeds-cell" data-label="Min Seeds">${ix.min_seeders}</td>
+            <td class="idx-health-cell" data-label="Health">${ix.last_error ? `<span class="badge badge-danger" title="${esc(ix.last_error)}">Error</span><span class="idx-err-text">${esc(ix.last_error)}</span>` : (ix.enabled ? '<span class="badge badge-ok">Enabled</span>' : '<span class="badge badge-neutral">Disabled</span>')}</td>
+            <td class="btn-row idx-actions-cell">
               <button type="button" class="btn btn-secondary btn-sm" data-edit-idx="${ix.id}">Edit</button>
               <button type="button" class="ix-switch${ix.enabled ? " is-on" : ""}" role="switch" aria-checked="${ix.enabled ? "true" : "false"}" aria-label="${esc(ix.name)} ${ix.enabled ? "On" : "Off"}" data-toggle-idx="${ix.id}" title="Turn ${esc(ix.name)} ${ix.enabled ? "Off" : "On"}">
                 <span class="ix-switch-track" aria-hidden="true"><span class="ix-switch-thumb"></span></span>
@@ -586,7 +588,7 @@
   });
 
   document.addEventListener("change", (e) => {
-    if (e.target && e.target.id === "idx-select-all") {
+    if (e.target && (e.target.id === "idx-select-all" || e.target.id === "idx-select-all-bar")) {
       if (e.target.checked) {
         allIndexers.forEach(ix => selectedIndexerIds.add(ix.id));
       } else {

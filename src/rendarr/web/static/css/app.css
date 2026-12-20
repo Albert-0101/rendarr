@@ -1877,14 +1877,22 @@ td.btn-row > :last-child {
     opacity: 1;
     transform: none;
     pointer-events: auto;
+    flex-wrap: wrap;
+    gap: 6px;
     padding: 0 12px 12px;
+  }
+
+  .poster-card .jf-play-overlay {
+    display: none;
   }
 
   .poster-floating-actions .btn,
   .discover-floating-actions .btn {
+    flex: 1 1 auto;
     min-height: 40px;
     height: auto;
     padding: 6px 10px;
+    white-space: nowrap;
   }
 }
 
@@ -3223,6 +3231,16 @@ dialog.modal::backdrop {
     min-width: 40px;
     min-height: 40px;
   }
+
+  .qp-row-actions .btn-sm {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  #indexers-container.is-selecting .idx-select-cell {
+    min-width: 40px;
+    min-height: 40px;
+  }
 }
 
 @media (max-width: 720px) {
@@ -3234,11 +3252,21 @@ dialog.modal::backdrop {
   }
 
   .topbar-left {
-    flex: 1 1 100%;
+    flex: 1 1 auto;
     min-width: 0;
   }
 
   .topbar-right {
+    flex: 0 0 auto;
+    justify-content: flex-end;
+  }
+
+  .topbar:has(.topbar-search) .topbar-left {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .topbar:has(.topbar-search) .topbar-right {
     flex: 1 1 100%;
     justify-content: space-between;
   }
@@ -4548,18 +4576,22 @@ tr[data-idx-id].is-selected {
   .queue-table,
   .queue-table tbody,
   .clients-table,
-  .clients-table tbody {
+  .clients-table tbody,
+  .indexers-table,
+  .indexers-table tbody {
     display: block;
     width: 100%;
   }
 
   .queue-table thead,
-  .clients-table thead {
+  .clients-table thead,
+  .indexers-table thead {
     display: none;
   }
 
   .queue-table tr,
-  .clients-table tr {
+  .clients-table tr,
+  .indexers-table tr {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -4569,12 +4601,14 @@ tr[data-idx-id].is-selected {
   }
 
   .queue-table tr:last-child,
-  .clients-table tr:last-child {
+  .clients-table tr:last-child,
+  .indexers-table tr:last-child {
     border-bottom: none;
   }
 
   .queue-table td,
-  .clients-table td {
+  .clients-table td,
+  .indexers-table td {
     border-bottom: none;
     padding: 0;
     width: auto;
@@ -4614,7 +4648,8 @@ tr[data-idx-id].is-selected {
   }
 
   .queue-table td[data-label]::before,
-  .clients-table td[data-label]::before {
+  .clients-table td[data-label]::before,
+  .indexers-table td[data-label]::before {
     content: attr(data-label) ": ";
     color: var(--text-dim);
     font-size: 11.5px;
@@ -4622,8 +4657,28 @@ tr[data-idx-id].is-selected {
   }
 
   .queue-table td.queue-status-cell[data-label]::before,
-  .queue-table td.queue-progress-cell[data-label]::before {
+  .queue-table td.queue-progress-cell[data-label]::before,
+  .indexers-table td.idx-proto-cell[data-label]::before,
+  .indexers-table td.idx-health-cell[data-label]::before {
     display: none;
+  }
+
+  .indexers-table td.idx-endpoint-cell {
+    flex: 1 1 100%;
+    width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .indexers-table td.idx-health-cell {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .indexers-table .idx-err-text {
+    max-width: none;
+    margin-top: 0;
   }
 
   .clients-table td.col-hide-mobile {
@@ -4632,7 +4687,8 @@ tr[data-idx-id].is-selected {
   }
 
   .queue-table td.queue-actions-cell,
-  .clients-table td.client-actions-cell {
+  .clients-table td.client-actions-cell,
+  .indexers-table td.idx-actions-cell {
     flex: 1 1 100%;
     width: 100%;
     display: flex;
@@ -4643,8 +4699,13 @@ tr[data-idx-id].is-selected {
   }
 
   .queue-table td.queue-actions-cell > .btn,
-  .clients-table td.client-actions-cell > .btn {
+  .clients-table td.client-actions-cell > .btn,
+  .indexers-table td.idx-actions-cell > .btn {
     margin: 0;
     min-height: 40px;
+  }
+
+  #indexers-container.is-selecting td.idx-select-col {
+    padding: 0;
   }
 }
