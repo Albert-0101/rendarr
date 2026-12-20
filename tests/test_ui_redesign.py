@@ -621,6 +621,8 @@ async def test_indexers_multiselect_switch_alignment_and_compact_footer(app_clie
     assert "@keyframes progress-shimmer" in css_resp.text
     assert "@keyframes progress-indeterminate" in css_resp.text
     assert ".progress-track.is-indeterminate::after" in css_resp.text
+    assert "#indexers-container.is-selecting .idx-select-cell" in css_resp.text
+    assert ".idx-bulk-wrap" in css_resp.text
 
 
 

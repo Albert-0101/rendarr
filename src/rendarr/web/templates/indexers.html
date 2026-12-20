@@ -251,6 +251,20 @@
     };
   }
 
+  function setSelectionMode(active) {
+    selectionMode = Boolean(active);
+    const el = document.getElementById("indexers-container");
+    if (el) el.classList.toggle("is-selecting", selectionMode);
+    const bulkWrap = document.getElementById("idx-bulk-wrap");
+    if (bulkWrap) bulkWrap.setAttribute("aria-hidden", String(!selectionMode));
+    const selectAllEl = document.getElementById("idx-select-all");
+    if (selectAllEl) selectAllEl.tabIndex = selectionMode ? 0 : -1;
+    for (const cb of document.querySelectorAll("#indexers-container [data-select-idx]")) {
+      cb.tabIndex = selectionMode ? 0 : -1;
+    }
+    updateSelectionUi();
+  }
+
   function updateSelectionUi() {
     const count = selectedIndexerIds.size;
     const countEl = document.getElementById("idx-bulk-count");
@@ -265,13 +279,13 @@
     for (const row of document.querySelectorAll("#indexers-container tr[data-idx-id]")) {
       const id = Number(row.dataset.idxId);
       const checked = selectedIndexerIds.has(id);
-      row.classList.toggle("is-selected", checked);
+      row.classList.toggle("is-selected", selectionMode && checked);
       const cb = row.querySelector("[data-select-idx]");
       if (cb) cb.checked = checked;
     }
     for (const btnId of ["btn-bulk-test-idx", "btn-bulk-enable-idx", "btn-bulk-disable-idx", "btn-bulk-delete-idx"]) {
       const btn = document.getElementById(btnId);
-      if (btn) btn.disabled = count === 0;
+      if (btn) btn.disabled = !selectionMode || count === 0;
     }
   }
 
@@ -280,6 +294,7 @@
     if (!allIndexers.length) {
       selectionMode = false;
       selectedIndexerIds.clear();
+      el.classList.remove("is-selecting");
       el.innerHTML = emptyState({
         title: "No indexers configured",
         description: "Add a Torznab/Newznab endpoint or choose a built-in public preset to start searching releases.",
@@ -288,25 +303,27 @@
       return;
     }
 
-    const bulkBarHtml = selectionMode ? `
-      <div class="idx-bulk-bar" id="idx-bulk-bar">
-        <span class="idx-bulk-count" id="idx-bulk-count">Select indexers</span>
-        <div class="btn-row">
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-test-idx" disabled>Test</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-enable-idx" disabled>Enable</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-disable-idx" disabled>Disable</button>
-          <button type="button" class="btn btn-danger btn-sm" id="btn-bulk-delete-idx" disabled>Delete</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-bulk-cancel-idx">Done</button>
+    el.innerHTML = `
+      <div class="idx-bulk-wrap" id="idx-bulk-wrap" aria-hidden="${String(!selectionMode)}">
+        <div class="idx-bulk-inner">
+          <div class="idx-bulk-bar" id="idx-bulk-bar">
+            <span class="idx-bulk-count" id="idx-bulk-count">Select indexers</span>
+            <div class="btn-row">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-test-idx" disabled>Test</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-enable-idx" disabled>Enable</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-disable-idx" disabled>Disable</button>
+              <button type="button" class="btn btn-danger btn-sm" id="btn-bulk-delete-idx" disabled>Delete</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-bulk-cancel-idx">Done</button>
+            </div>
+          </div>
         </div>
       </div>
-    ` : "";
-
-    el.innerHTML = `${bulkBarHtml}<div class="table-wrap"><table>
-      <thead><tr>${selectionMode ? `<th class="idx-select-col"><input type="checkbox" id="idx-select-all" aria-label="Select all indexers"></th>` : ""}<th>Name</th><th>Protocol</th><th>Endpoint</th><th>Min Seeds</th><th>Health</th><th>Actions</th></tr></thead>
+      <div class="table-wrap"><table>
+      <thead><tr><th class="idx-select-col"><div class="idx-select-cell"><input type="checkbox" id="idx-select-all" aria-label="Select all indexers" tabindex="${selectionMode ? 0 : -1}"></div></th><th>Name</th><th>Protocol</th><th>Endpoint</th><th>Min Seeds</th><th>Health</th><th>Actions</th></tr></thead>
       <tbody>
         ${allIndexers.map(ix => `
           <tr data-idx-id="${ix.id}" class="${selectionMode && selectedIndexerIds.has(ix.id) ? "is-selected" : ""}">
-            ${selectionMode ? `<td class="idx-select-col"><input type="checkbox" data-select-idx="${ix.id}" aria-label="Select ${esc(ix.name)}" ${selectedIndexerIds.has(ix.id) ? "checked" : ""}></td>` : ""}
+            <td class="idx-select-col"><div class="idx-select-cell"><input type="checkbox" data-select-idx="${ix.id}" aria-label="Select ${esc(ix.name)}" tabindex="${selectionMode ? 0 : -1}" ${selectedIndexerIds.has(ix.id) ? "checked" : ""}></div></td>
             <td><strong>${esc(ix.name)}</strong></td>
             <td><span class="badge badge-neutral">${esc(ix.protocol)}</span></td>
             <td class="mono muted">${esc(ix.base_url)}</td>
@@ -326,9 +343,8 @@
       </tbody>
     </table></div>`;
 
-    if (selectionMode) {
-      updateSelectionUi();
-    }
+    el.classList.toggle("is-selecting", selectionMode);
+    updateSelectionUi();
   }
 
   async function loadIndexers() {
@@ -576,17 +592,15 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && selectionMode) {
-      selectionMode = false;
       selectedIndexerIds.clear();
-      renderIndexersTable();
+      setSelectionMode(false);
     }
   });
 
   document.addEventListener("click", async (e) => {
     if (e.target.closest("#btn-bulk-cancel-idx")) {
-      selectionMode = false;
       selectedIndexerIds.clear();
-      renderIndexersTable();
+      setSelectionMode(false);
       return;
     }
 
@@ -739,20 +753,17 @@
       if (row) {
         const id = Number(row.dataset.idxId);
         if (!selectionMode) {
-          selectionMode = true;
           selectedIndexerIds.add(id);
-          renderIndexersTable();
+          setSelectionMode(true);
         } else {
           if (selectedIndexerIds.has(id)) selectedIndexerIds.delete(id);
           else selectedIndexerIds.add(id);
           updateSelectionUi();
         }
       } else if (!selectionMode) {
-        selectionMode = true;
-        renderIndexersTable();
+        setSelectionMode(true);
       } else if (selectedIndexerIds.size === 0) {
-        selectionMode = false;
-        renderIndexersTable();
+        setSelectionMode(false);
       }
     }
   });
