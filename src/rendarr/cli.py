@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import socket
 import sys
 
 import uvicorn
@@ -43,10 +44,33 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _is_port_in_use(host: str, port: int) -> bool:
+    """Return True if a local server is already listening on this port."""
+    probes = ["127.0.0.1"]
+    if host not in ("0.0.0.0", "::", "", "127.0.0.1", "localhost"):
+        probes.insert(0, host)
+    for target in probes:
+        try:
+            with socket.create_connection((target, port), timeout=0.4):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def main(argv: list[str] | None = None) -> None:
     _ensure_stdio()
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if _is_port_in_use(args.host, args.port):
+        print(
+            f"Rendarr (or another service) is already listening on port {args.port}. "
+            "Stop the existing server before starting another instance.",
+            file=sys.stderr,
+            flush=True,
+        )
+        raise SystemExit(1)
 
     if args.host in ("0.0.0.0", "::"):
         lan_ips = get_lan_ipv4_addresses()

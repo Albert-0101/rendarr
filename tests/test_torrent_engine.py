@@ -492,3 +492,48 @@ async def test_discover_swarm_preserves_tracker_seeders_and_tries_beyond_24_peer
     assert (tmp_path / "Swarm.Movie.mkv").read_bytes() == file_bytes
     downloading_updates = [u for u in updates if u.get("status") == "downloading"]
     assert any(u.get("seeders") == 67 and u.get("leechers") == 14 for u in downloading_updates)
+
+
+@pytest.mark.asyncio
+async def test_builtin_manager_worker_lock_prevents_duplicate_jobs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from rendarr.services.torrent_engine import BuiltinTorrentManager
+
+    data_dir = tmp_path / "data"
+    mgr1 = BuiltinTorrentManager(data_dir)
+    mgr2 = BuiltinTorrentManager(data_dir)
+
+    started: list[int] = []
+
+    async def fake_run(self) -> None:
+        started.append(1)
+        await asyncio.sleep(5.0)
+
+    monkeypatch.setattr("rendarr.services.torrent_engine._TorrentDownloadJob.run", fake_run)
+
+    entry = {
+        "external_id": "ABCDEF1234567890ABCDEF1234567890ABCDEF12",
+        "title": "Test.Movie",
+        "url": "magnet:?xt=urn:btih:ABCDEF1234567890ABCDEF1234567890ABCDEF12",
+        "category": "rendarr-movies",
+        "status": "downloading",
+        "progress": 10.0,
+        "size_bytes": 1000,
+    }
+    mgr1.save_entries([entry])
+    try:
+        mgr1.ensure_all_started()
+        assert len(mgr1._tasks) == 1
+
+        # Second manager sharing the same data_dir must not spawn a competing download job
+        mgr2.ensure_all_started()
+        assert len(mgr2._tasks) == 0
+
+        await mgr1.shutdown_all()
+        # Once first manager releases its lock, second manager can take over cleanly
+        mgr2.ensure_all_started()
+        assert len(mgr2._tasks) == 1
+    finally:
+        await mgr1.shutdown_all()
+        await mgr2.shutdown_all()

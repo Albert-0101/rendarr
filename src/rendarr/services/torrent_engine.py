@@ -11,6 +11,7 @@ import random
 import re
 import socket
 import struct
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -1267,7 +1268,58 @@ class BuiltinTorrentManager:
         self.downloads_dir = self.data_dir / "downloads"
         self.resume_dir = self.data_dir / "resume"
         self.state_path = self.data_dir / "builtin_torrents.json"
+        self.lock_path = self.data_dir / ".torrent_manager.lock"
+        self._lock_fh: Any | None = None
         self._tasks: dict[str, asyncio.Task[None]] = {}
+
+    def _acquire_worker_lock(self) -> bool:
+        """Ensure only one server process runs torrent jobs for this data_dir."""
+        if self._lock_fh is not None:
+            return True
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        fh = open(self.lock_path, "a+b")
+        try:
+            fh.seek(0, os.SEEK_END)
+            if fh.tell() == 0:
+                fh.write(b"1")
+                fh.flush()
+            fh.seek(0)
+            if sys.platform == "win32":
+                import msvcrt
+
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self._lock_fh = fh
+            return True
+        except OSError:
+            fh.close()
+            return False
+
+    def _release_worker_lock(self) -> None:
+        fh = self._lock_fh
+        if fh is None:
+            return
+        self._lock_fh = None
+        try:
+            fh.seek(0)
+            if sys.platform == "win32":
+                import msvcrt
+
+                msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        finally:
+            try:
+                fh.close()
+            except OSError:
+                pass
 
     def load_entries(self) -> list[dict[str, Any]]:
         if not self.state_path.exists():
@@ -1311,6 +1363,8 @@ class BuiltinTorrentManager:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             return
+        if not self._acquire_worker_lock():
+            return
 
         category = str(entry.get("category") or "default")
         cat_dir = self.downloads_dir / category
@@ -1346,6 +1400,7 @@ class BuiltinTorrentManager:
                 t.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
+        self._release_worker_lock()
 
 
 _MANAGERS: dict[Path, BuiltinTorrentManager] = {}
