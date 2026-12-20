@@ -594,5 +594,31 @@ async def test_indexers_page_uses_off_on_switch_and_downloads_updates_1s(app_cli
     assert "setTimeout(pollQueueSpeed, 1000)" in dash_resp.text
 
 
+@pytest.mark.asyncio
+async def test_indexers_multiselect_switch_alignment_and_compact_footer(app_client):
+    _, client, _ = app_client
+
+    idx_resp = await client.get("/indexers")
+    assert idx_resp.status_code == 200
+    for marker in [
+        'id="idx-configured-head"',
+        'id="idx-bulk-bar"',
+        'id="idx-select-all"',
+        "data-select-idx=",
+        'id="btn-bulk-test-idx"',
+        'id="btn-bulk-enable-idx"',
+        'id="btn-bulk-disable-idx"',
+        'id="btn-bulk-delete-idx"',
+        "renderIndexersTable",
+    ]:
+        assert marker in idx_resp.text
+
+    css_resp = await client.get("/static/css/app.css")
+    assert css_resp.status_code == 200
+    assert "td.btn-row > .ix-switch" in css_resp.text
+    assert ':root[data-density="compact"] .sidebar-footer' in css_resp.text
+    assert "font-size: 10.5px;" in css_resp.text
+
+
 
 

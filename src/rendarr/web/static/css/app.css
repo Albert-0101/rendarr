@@ -1443,7 +1443,8 @@ td.btn-row {
 }
 
 td.btn-row > .btn,
-td.btn-row > a {
+td.btn-row > a,
+td.btn-row > .ix-switch {
   margin: 2px 6px 2px 0;
   vertical-align: middle;
 }
@@ -3525,6 +3526,24 @@ dialog.modal::backdrop {
   padding: 12px 10px;
 }
 
+:root[data-density="compact"] .sidebar-footer {
+  padding: 8px 4px 0;
+  gap: 6px;
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+
+:root[data-density="compact"] .sidebar-footer-links {
+  gap: 7px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+:root[data-density="compact"] .sidebar-footer .inline-link,
+:root[data-density="compact"] .sidebar-install-btn {
+  font-size: 10.5px;
+}
+
 :root[data-density="compact"] .brand-row {
   margin-bottom: 10px;
 }
@@ -3632,6 +3651,11 @@ dialog.modal::backdrop {
 :root[data-density="compact"] .btn-sm {
   height: 27px;
   padding: 0 8px;
+  font-size: 12px;
+}
+
+:root[data-density="compact"] .ix-switch {
+  height: 27px;
   font-size: 12px;
 }
 
@@ -4157,6 +4181,7 @@ dialog.modal.settings-modal {
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
   transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
 }
@@ -4179,7 +4204,8 @@ dialog.modal.settings-modal {
 
 .ix-switch-track {
   position: relative;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   width: 30px;
   height: 16px;
   border-radius: 999px;
@@ -4191,12 +4217,13 @@ dialog.modal.settings-modal {
 
 .ix-switch-thumb {
   position: absolute;
-  top: 1px;
-  left: 1px;
-  width: 12px;
-  height: 12px;
+  top: 50%;
+  left: 2px;
+  width: 10px;
+  height: 10px;
   border-radius: 999px;
   background: var(--text-muted);
+  transform: translateY(-50%);
   transition: transform 0.16s ease, background 0.16s ease;
 }
 
@@ -4212,14 +4239,55 @@ dialog.modal.settings-modal {
 }
 
 .ix-switch.is-on .ix-switch-thumb {
-  transform: translateX(14px);
+  transform: translate(14px, -50%);
   background: #ffffff;
 }
 
 .ix-switch-state {
+  display: inline-flex;
+  align-items: center;
   min-width: 20px;
   text-align: left;
   line-height: 1;
+}
+
+/* Indexers Multi-Select Mode */
+.idx-bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-rail);
+}
+
+.idx-bulk-count {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.idx-select-col {
+  width: 38px;
+  text-align: center;
+}
+
+.idx-select-col input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+tr[data-idx-id] {
+  cursor: pointer;
+}
+
+tr[data-idx-id].is-selected {
+  background: var(--accent-soft);
 }
 
 :root[data-theme="classic-windows"] .ix-switch {

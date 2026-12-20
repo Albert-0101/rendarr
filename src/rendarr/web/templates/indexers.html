@@ -7,7 +7,7 @@
   <div class="ledger-cell"><div class="skeleton-row"></div></div>
 </section>
 
-<div class="section-head" style="margin-top:0">
+<div class="section-head" id="idx-configured-head" style="margin-top:0">
   <h2 class="section-title">Configured Indexers</h2>
   <button type="button" class="btn btn-primary" id="btn-open-add-idx">+ Add Indexer</button>
 </div>
@@ -106,6 +106,8 @@
   let lastReleases = [];
   let lastSearchType = "search";
   let editingIndexerId = null;
+  let selectionMode = false;
+  const selectedIndexerIds = new Set();
 
   let selectedCatalogId = "yts";
   let activeCatalogFilter = "all";
@@ -233,43 +235,111 @@
     `;
   }
 
+  function buildIndexerUpdatePayload(ix, overrides = {}) {
+    return {
+      name: ix.name,
+      protocol: ix.protocol,
+      base_url: ix.base_url,
+      api_key: ix.api_key || "",
+      categories: ix.categories || [2000, 5000],
+      priority: ix.priority ?? 25,
+      enabled: ix.enabled,
+      enable_rss: ix.enable_rss,
+      enable_search: ix.enable_search,
+      min_seeders: ix.min_seeders ?? 1,
+      ...overrides,
+    };
+  }
+
+  function updateSelectionUi() {
+    const count = selectedIndexerIds.size;
+    const countEl = document.getElementById("idx-bulk-count");
+    if (countEl) {
+      countEl.textContent = count > 0 ? `${count} selected` : "Select indexers";
+    }
+    const selectAllEl = document.getElementById("idx-select-all");
+    if (selectAllEl) {
+      selectAllEl.checked = allIndexers.length > 0 && count === allIndexers.length;
+      selectAllEl.indeterminate = count > 0 && count < allIndexers.length;
+    }
+    for (const row of document.querySelectorAll("#indexers-container tr[data-idx-id]")) {
+      const id = Number(row.dataset.idxId);
+      const checked = selectedIndexerIds.has(id);
+      row.classList.toggle("is-selected", checked);
+      const cb = row.querySelector("[data-select-idx]");
+      if (cb) cb.checked = checked;
+    }
+    for (const btnId of ["btn-bulk-test-idx", "btn-bulk-enable-idx", "btn-bulk-disable-idx", "btn-bulk-delete-idx"]) {
+      const btn = document.getElementById(btnId);
+      if (btn) btn.disabled = count === 0;
+    }
+  }
+
+  function renderIndexersTable() {
+    const el = document.getElementById("indexers-container");
+    if (!allIndexers.length) {
+      selectionMode = false;
+      selectedIndexerIds.clear();
+      el.innerHTML = emptyState({
+        title: "No indexers configured",
+        description: "Add a Torznab/Newznab endpoint or choose a built-in public preset to start searching releases.",
+        actionHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('btn-open-add-idx').click()">+ Add Indexer</button>`,
+      });
+      return;
+    }
+
+    const bulkBarHtml = selectionMode ? `
+      <div class="idx-bulk-bar" id="idx-bulk-bar">
+        <span class="idx-bulk-count" id="idx-bulk-count">Select indexers</span>
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-test-idx" disabled>Test</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-enable-idx" disabled>Enable</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-disable-idx" disabled>Disable</button>
+          <button type="button" class="btn btn-danger btn-sm" id="btn-bulk-delete-idx" disabled>Delete</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-bulk-cancel-idx">Done</button>
+        </div>
+      </div>
+    ` : "";
+
+    el.innerHTML = `${bulkBarHtml}<div class="table-wrap"><table>
+      <thead><tr>${selectionMode ? `<th class="idx-select-col"><input type="checkbox" id="idx-select-all" aria-label="Select all indexers"></th>` : ""}<th>Name</th><th>Protocol</th><th>Endpoint</th><th>Min Seeds</th><th>Health</th><th>Actions</th></tr></thead>
+      <tbody>
+        ${allIndexers.map(ix => `
+          <tr data-idx-id="${ix.id}" class="${selectionMode && selectedIndexerIds.has(ix.id) ? "is-selected" : ""}">
+            ${selectionMode ? `<td class="idx-select-col"><input type="checkbox" data-select-idx="${ix.id}" aria-label="Select ${esc(ix.name)}" ${selectedIndexerIds.has(ix.id) ? "checked" : ""}></td>` : ""}
+            <td><strong>${esc(ix.name)}</strong></td>
+            <td><span class="badge badge-neutral">${esc(ix.protocol)}</span></td>
+            <td class="mono muted">${esc(ix.base_url)}</td>
+            <td class="tabular">${ix.min_seeders}</td>
+            <td>${ix.last_error ? `<span class="badge badge-danger" title="${esc(ix.last_error)}">Error</span><span class="idx-err-text">${esc(ix.last_error)}</span>` : (ix.enabled ? '<span class="badge badge-ok">Enabled</span>' : '<span class="badge badge-neutral">Disabled</span>')}</td>
+            <td class="btn-row">
+              <button type="button" class="btn btn-secondary btn-sm" data-edit-idx="${ix.id}">Edit</button>
+              <button type="button" class="ix-switch${ix.enabled ? " is-on" : ""}" role="switch" aria-checked="${ix.enabled ? "true" : "false"}" aria-label="${esc(ix.name)} ${ix.enabled ? "On" : "Off"}" data-toggle-idx="${ix.id}" title="Turn ${esc(ix.name)} ${ix.enabled ? "Off" : "On"}">
+                <span class="ix-switch-track" aria-hidden="true"><span class="ix-switch-thumb"></span></span>
+                <span class="ix-switch-state">${ix.enabled ? "On" : "Off"}</span>
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" data-test-idx="${ix.id}">${ix.last_error ? "Retest" : "Test"}</button>
+              <button type="button" class="btn btn-danger btn-sm" data-del-idx="${ix.id}" data-idx-name="${esc(ix.name)}">Delete</button>
+            </td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table></div>`;
+
+    if (selectionMode) {
+      updateSelectionUi();
+    }
+  }
+
   async function loadIndexers() {
     try {
       allIndexers = await api("/api/indexers");
-      renderMetrics();
-      const el = document.getElementById("indexers-container");
-      if (!allIndexers.length) {
-        el.innerHTML = emptyState({
-          title: "No indexers configured",
-          description: "Add a Torznab/Newznab endpoint or choose a built-in public preset to start searching releases.",
-          actionHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('btn-open-add-idx').click()">+ Add Indexer</button>`,
-        });
-        return;
+      const validIds = new Set(allIndexers.map(i => i.id));
+      for (const id of Array.from(selectedIndexerIds)) {
+        if (!validIds.has(id)) selectedIndexerIds.delete(id);
       }
-
-      el.innerHTML = `<div class="table-wrap"><table>
-        <thead><tr><th>Name</th><th>Protocol</th><th>Endpoint</th><th>Min Seeds</th><th>Health</th><th>Actions</th></tr></thead>
-        <tbody>
-          ${allIndexers.map(ix => `
-            <tr>
-              <td><strong>${esc(ix.name)}</strong></td>
-              <td><span class="badge badge-neutral">${esc(ix.protocol)}</span></td>
-              <td class="mono muted">${esc(ix.base_url)}</td>
-              <td class="tabular">${ix.min_seeders}</td>
-              <td>${ix.last_error ? `<span class="badge badge-danger" title="${esc(ix.last_error)}">Error</span><span class="idx-err-text">${esc(ix.last_error)}</span>` : (ix.enabled ? '<span class="badge badge-ok">Enabled</span>' : '<span class="badge badge-neutral">Disabled</span>')}</td>
-              <td class="btn-row">
-                <button type="button" class="btn btn-secondary btn-sm" data-edit-idx="${ix.id}">Edit</button>
-                <button type="button" class="ix-switch${ix.enabled ? " is-on" : ""}" role="switch" aria-checked="${ix.enabled ? "true" : "false"}" aria-label="${esc(ix.name)} ${ix.enabled ? "On" : "Off"}" data-toggle-idx="${ix.id}" title="Turn ${esc(ix.name)} ${ix.enabled ? "Off" : "On"}">
-                  <span class="ix-switch-track" aria-hidden="true"><span class="ix-switch-thumb"></span></span>
-                  <span class="ix-switch-state">${ix.enabled ? "On" : "Off"}</span>
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" data-test-idx="${ix.id}">${ix.last_error ? "Retest" : "Test"}</button>
-                <button type="button" class="btn btn-danger btn-sm" data-del-idx="${ix.id}" data-idx-name="${esc(ix.name)}">Delete</button>
-              </td>
-            </tr>
-          `).join("")}
-        </tbody>
-      </table></div>`;
+      renderMetrics();
+      renderIndexersTable();
     } catch (err) {
       toast(err.message, "error");
     }
@@ -485,7 +555,105 @@
     runIdxSearch();
   });
 
+  document.addEventListener("change", (e) => {
+    if (e.target && e.target.id === "idx-select-all") {
+      if (e.target.checked) {
+        allIndexers.forEach(ix => selectedIndexerIds.add(ix.id));
+      } else {
+        selectedIndexerIds.clear();
+      }
+      updateSelectionUi();
+      return;
+    }
+    const rowCb = e.target.closest("[data-select-idx]");
+    if (rowCb) {
+      const id = Number(rowCb.dataset.selectIdx);
+      if (rowCb.checked) selectedIndexerIds.add(id);
+      else selectedIndexerIds.delete(id);
+      updateSelectionUi();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && selectionMode) {
+      selectionMode = false;
+      selectedIndexerIds.clear();
+      renderIndexersTable();
+    }
+  });
+
   document.addEventListener("click", async (e) => {
+    if (e.target.closest("#btn-bulk-cancel-idx")) {
+      selectionMode = false;
+      selectedIndexerIds.clear();
+      renderIndexersTable();
+      return;
+    }
+
+    const bulkTestBtn = e.target.closest("#btn-bulk-test-idx");
+    if (bulkTestBtn && selectedIndexerIds.size > 0) {
+      const targets = allIndexers.filter(i => selectedIndexerIds.has(i.id));
+      withBusyButton(bulkTestBtn, "Testing...", async () => {
+        let passed = 0;
+        let failed = 0;
+        await Promise.all(targets.map(async (ix) => {
+          try {
+            await api(`/api/indexers/${ix.id}/test`, { method: "POST" });
+            passed += 1;
+          } catch {
+            failed += 1;
+          }
+        }));
+        toast(failed ? `Tested ${targets.length} indexer(s): ${passed} passed, ${failed} failed` : `All ${passed} indexer(s) connected`, failed && !passed ? "error" : "ok");
+        await loadIndexers();
+      });
+      return;
+    }
+
+    const bulkEnableBtn = e.target.closest("#btn-bulk-enable-idx");
+    const bulkDisableBtn = e.target.closest("#btn-bulk-disable-idx");
+    if ((bulkEnableBtn || bulkDisableBtn) && selectedIndexerIds.size > 0) {
+      const nextEnabled = Boolean(bulkEnableBtn);
+      const btn = bulkEnableBtn || bulkDisableBtn;
+      const targets = allIndexers.filter(i => selectedIndexerIds.has(i.id));
+      withBusyButton(btn, nextEnabled ? "Enabling..." : "Disabling...", async () => {
+        try {
+          await Promise.all(targets.map(ix => api(`/api/indexers/${ix.id}`, {
+            method: "PUT",
+            body: JSON.stringify(buildIndexerUpdatePayload(ix, { enabled: nextEnabled })),
+          })));
+          toast(`${targets.length} indexer(s) ${nextEnabled ? "enabled" : "disabled"}`);
+          await loadIndexers();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
+      return;
+    }
+
+    const bulkDeleteBtn = e.target.closest("#btn-bulk-delete-idx");
+    if (bulkDeleteBtn && selectedIndexerIds.size > 0) {
+      const targets = allIndexers.filter(i => selectedIndexerIds.has(i.id));
+      const ok = await confirm({
+        title: "Delete Selected Indexers",
+        message: `Remove ${targets.length} selected indexer(s)?`,
+        confirmLabel: "Delete Selected",
+      });
+      if (!ok) return;
+      withBusyButton(bulkDeleteBtn, "Deleting...", async () => {
+        try {
+          await Promise.all(targets.map(ix => api(`/api/indexers/${ix.id}`, { method: "DELETE" })));
+          selectedIndexerIds.clear();
+          selectionMode = false;
+          toast(`Deleted ${targets.length} indexer(s)`);
+          await loadIndexers();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+      });
+      return;
+    }
+
     const editBtn = e.target.closest("[data-edit-idx]");
     if (editBtn) {
       const ix = allIndexers.find(i => i.id === Number(editBtn.dataset.editIdx));
@@ -518,18 +686,7 @@
       try {
         await api(`/api/indexers/${ix.id}`, {
           method: "PUT",
-          body: JSON.stringify({
-            name: ix.name,
-            protocol: ix.protocol,
-            base_url: ix.base_url,
-            api_key: ix.api_key || "",
-            categories: ix.categories || [2000, 5000],
-            priority: ix.priority ?? 25,
-            enabled: nextEnabled,
-            enable_rss: ix.enable_rss,
-            enable_search: ix.enable_search,
-            min_seeders: ix.min_seeders ?? 1,
-          }),
+          body: JSON.stringify(buildIndexerUpdatePayload(ix, { enabled: nextEnabled })),
         });
         toast(`${ix.name} turned ${nextEnabled ? "on" : "off"}`);
         loadIndexers();
@@ -572,6 +729,30 @@
         loadIndexers();
       } catch (err) {
         toast(err.message, "error");
+      }
+      return;
+    }
+
+    const inConfiguredArea = e.target.closest("#indexers-container, #idx-configured-head");
+    if (inConfiguredArea && allIndexers.length > 0 && !e.target.closest("button, a, input, label, select, .idx-bulk-bar")) {
+      const row = e.target.closest("tr[data-idx-id]");
+      if (row) {
+        const id = Number(row.dataset.idxId);
+        if (!selectionMode) {
+          selectionMode = true;
+          selectedIndexerIds.add(id);
+          renderIndexersTable();
+        } else {
+          if (selectedIndexerIds.has(id)) selectedIndexerIds.delete(id);
+          else selectedIndexerIds.add(id);
+          updateSelectionUi();
+        }
+      } else if (!selectionMode) {
+        selectionMode = true;
+        renderIndexersTable();
+      } else if (selectedIndexerIds.size === 0) {
+        selectionMode = false;
+        renderIndexersTable();
       }
     }
   });
