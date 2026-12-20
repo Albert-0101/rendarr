@@ -307,11 +307,11 @@
     const st = itemStatusHtml(item);
     let streamBtn = "";
     if (lib?.stream_url) {
-      streamBtn = `<button type="button" class="btn btn-live btn-sm" data-stream-idx="${idx}">Watch Live</button>`;
+      streamBtn = `<button type="button" class="btn ${lib.is_live_download ? "btn-live" : "btn-primary"} btn-sm" data-stream-idx="${idx}">${lib.is_live_download ? "Watch Live" : "Watch"}</button>`;
     } else if (item.imdb_id || item.tmdb_id) {
-      streamBtn = `<button type="button" class="btn btn-embed btn-sm" data-stream-idx="${idx}" title="Stream via external third-party embed (no local subtitle sync)">Live Stream</button>`;
+      streamBtn = `<button type="button" class="btn btn-embed btn-sm" data-stream-idx="${idx}" title="Open third-party web embed (no local subtitle sync)">External Embed</button>`;
     } else if (loading) {
-      streamBtn = `<button type="button" class="btn btn-embed btn-sm" disabled>Loading Stream...</button>`;
+      streamBtn = `<button type="button" class="btn btn-embed btn-sm" disabled>Loading Embed...</button>`;
     }
     const actionBtns = st.actions
       ? `${streamBtn}${st.actions}`
@@ -339,7 +339,7 @@
                     <table><thead><tr><th>Ep</th><th>Title</th><th>Air Date</th><th></th></tr></thead><tbody>
                       ${eps.map(e => {
                         const epTag = `S${String(e.season_number).padStart(2, "0")}E${String(e.episode_number).padStart(2, "0")}`;
-                        return `<tr><td class="tabular muted">${epTag}</td><td>${esc(e.title)}</td><td class="tabular muted">${e.air_date || "TBA"}</td><td style="text-align:right"><div class="btn-row" style="justify-content:flex-end"><button type="button" class="btn btn-embed btn-sm" data-stream-ep-idx="${idx}" data-s="${e.season_number}" data-e="${e.episode_number}" title="Stream via external embed">Live Stream</button><button type="button" class="btn btn-secondary btn-sm" data-req-ep-idx="${idx}" data-s="${e.season_number}" data-e="${e.episode_number}">Request</button></div></td></tr>`;
+                        return `<tr><td class="tabular muted">${epTag}</td><td>${esc(e.title)}</td><td class="tabular muted">${e.air_date || "TBA"}</td><td style="text-align:right"><div class="btn-row" style="justify-content:flex-end"><button type="button" class="btn btn-embed btn-sm" data-stream-ep-idx="${idx}" data-s="${e.season_number}" data-e="${e.episode_number}" title="Open third-party web embed (no local subtitle sync)">External Embed</button><button type="button" class="btn btn-secondary btn-sm" data-req-ep-idx="${idx}" data-s="${e.season_number}" data-e="${e.episode_number}">Request</button></div></td></tr>`;
                       }).join("")}
                     </tbody></table>
                   </div>
@@ -414,7 +414,7 @@
     const actions = st.actions || `
       <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add</button>
       ${showOnCards
-        ? `<button type="button" class="btn btn-embed btn-sm" data-stream-idx="${idx}" title="Stream via external third-party embed (no local subtitle sync)">Live Stream</button>`
+        ? `<button type="button" class="btn btn-embed btn-sm" data-stream-idx="${idx}" title="Open third-party web embed (no local subtitle sync)">External Embed</button>`
         : `<button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>`}
     `;
     const genreList = Array.isArray(item.genres) ? item.genres.filter(Boolean) : [];
@@ -795,7 +795,7 @@
                 search_on_add: true,
               }),
             });
-            toast(`Added ${item.title} to Movies & searched for best release`);
+            toast(`Added ${item.title} to Library and started release search`);
           } else {
             await api("/api/series", {
               method: "POST",
@@ -814,7 +814,7 @@
                 search_on_add: true,
               }),
             });
-            toast(`Added ${item.title} to TV Series & searched for best release`);
+            toast(`Added ${item.title} to Library and started release search`);
           }
           await refreshKnownState(true);
           refreshNavBadges();

@@ -227,6 +227,7 @@
         subtitle: m.is_live_download ? "Streaming active download" : "Library file",
         mediaType: "movie",
         mediaId: m.id,
+        isLive: Boolean(m.is_live_download),
       });
     }
     for (const s of (watchRes.series || [])) {
@@ -238,6 +239,7 @@
           subtitle: ep.title,
           mediaType: "episode",
           mediaId: ep.id,
+          isLive: Boolean(ep.is_live_download),
         });
       }
     }
@@ -264,8 +266,12 @@
       const toggleBtn = isPaused
         ? `<button type="button" class="btn btn-secondary btn-sm" data-resume-q="${q.id}">Resume</button>`
         : (canPause ? `<button type="button" class="btn btn-secondary btn-sm" data-pause-q="${q.id}">Pause</button>` : "");
+      const isLiveStream = Boolean(stream && stream.isLive && q.status !== "completed" && q.status !== "imported");
+      const watchBtnHtml = stream
+        ? `<button type="button" class="btn ${isLiveStream ? "btn-live" : "btn-secondary"} btn-sm" data-q-stream='${esc(JSON.stringify(stream))}'>${isLiveStream ? "Watch Live" : "Watch"}</button>`
+        : "";
       return `
-        ${stream ? `<button type="button" class="btn btn-live btn-sm" data-q-stream='${esc(JSON.stringify(stream))}'>Watch Live</button>` : ""}
+        ${watchBtnHtml}
         ${toggleBtn}
         <button type="button" class="btn btn-danger btn-sm" data-del-q="${q.id}" data-q-title="${esc(q.title)}">Remove</button>
       `;
@@ -623,6 +629,9 @@
       : (d.episode_id ? lastPlayable.episodeMap.get(d.episode_id) : null);
     const watchBtn = document.getElementById("qd-watch-btn");
     if (stream) {
+      const isLive = Boolean(stream.isLive && d.status !== "completed" && d.status !== "imported");
+      watchBtn.className = `btn ${isLive ? "btn-live" : "btn-primary"}`;
+      watchBtn.textContent = isLive ? "Watch Live" : "Watch";
       watchBtn.hidden = false;
       watchBtn.onclick = () => openPlayerModal(stream);
     } else {

@@ -35,7 +35,7 @@
         </div>
         <div class="field">
           <label for="r-by">Requested By</label>
-          <input class="input" id="r-by" value="household">
+          <input class="input" id="r-by" value="admin">
         </div>
       </div>
       <div class="form-grid-2">
@@ -154,9 +154,20 @@
 
   document.getElementById("req-search").addEventListener("input", renderRequests);
 
+  let defaultRequester = "admin";
+  api("/api/system/settings")
+    .then((cfg) => {
+      if (cfg?.default_request_user) {
+        defaultRequester = cfg.default_request_user;
+        const rBy = document.getElementById("r-by");
+        if (rBy && !document.getElementById("new-req-dialog")?.open) rBy.value = defaultRequester;
+      }
+    })
+    .catch(() => {});
+
   document.getElementById("btn-open-new-req").addEventListener("click", () => {
     document.getElementById("new-req-form").reset();
-    document.getElementById("r-by").value = "household";
+    document.getElementById("r-by").value = defaultRequester;
     document.getElementById("new-req-dialog").showModal();
   });
 
@@ -173,13 +184,13 @@
             media_type: document.getElementById("r-type").value,
             title: document.getElementById("r-title").value.trim(),
             year: y ? Number(y) : null,
-            requested_by: document.getElementById("r-by").value.trim() || "household",
+            requested_by: document.getElementById("r-by").value.trim() || defaultRequester,
             notes: document.getElementById("r-notes").value.trim(),
           }),
         });
         document.getElementById("new-req-dialog").close();
         e.target.reset();
-        document.getElementById("r-by").value = "household";
+        document.getElementById("r-by").value = defaultRequester;
         toast(`Request created (${res.status})`);
         refreshNavBadges();
         loadRequests();

@@ -157,6 +157,7 @@
         subtitle: m.is_live_download ? "Streaming active download" : "Library file",
         mediaType: "movie",
         mediaId: m.id,
+        isLive: Boolean(m.is_live_download),
       });
     }
     for (const s of (watchRes.series || [])) {
@@ -168,14 +169,23 @@
           subtitle: ep.title,
           mediaType: "episode",
           mediaId: ep.id,
+          isLive: Boolean(ep.is_live_download),
         });
       }
     }
     return { movieMap, episodeMap };
   }
 
+  function renderDashStreamBtn(stream) {
+    if (!stream) return "";
+    const cls = stream.isLive ? "btn btn-live btn-sm" : "btn btn-secondary btn-sm";
+    const label = stream.isLive ? "Watch Live" : "Watch";
+    return `<button type="button" class="${cls}" data-dash-stream='${esc(JSON.stringify(stream))}'>${label}</button>`;
+  }
+
   function renderQueuePanel(qEl, queue, playable) {
-    if (!queue.length) {
+    const activeQueue = queue.filter(q => q.status !== "imported");
+    if (!activeQueue.length) {
       qEl.innerHTML = `
         <div class="dash-idle-bar">
           <div>
@@ -190,7 +200,7 @@
       return;
     }
 
-    const slice = queue.slice(0, 6);
+    const slice = activeQueue.slice(0, 6);
     const existingIds = Array.from(qEl.querySelectorAll("tr[data-queue-id]")).map(r => Number(r.dataset.queueId));
     const nextIds = slice.map(q => q.id);
     const sameOrder = existingIds.length === nextIds.length && existingIds.every((id, i) => id === nextIds[i]);
@@ -220,7 +230,7 @@
             ? playable.movieMap.get(item.movie_id)
             : (item.episode_id ? playable.episodeMap.get(item.episode_id) : null);
           actionCell.innerHTML = stream
-            ? `<button type="button" class="btn btn-live btn-sm" data-dash-stream='${esc(JSON.stringify(stream))}'>Watch Live</button>`
+            ? renderDashStreamBtn(stream)
             : `<span class="dim tabular nowrap">${formatBytes(item.size_bytes)}</span>`;
         }
       });
@@ -246,7 +256,7 @@
               <span class="dim" data-q-pct style="font-size:11.5px">${item.progress}%</span>
             </td>
             <td class="nowrap queue-actions-cell" data-q-action>
-              ${stream ? `<button type="button" class="btn btn-live btn-sm" data-dash-stream='${esc(JSON.stringify(stream))}'>Watch Live</button>` : `<span class="dim tabular nowrap">${formatBytes(item.size_bytes)}</span>`}
+              ${stream ? renderDashStreamBtn(stream) : `<span class="dim tabular nowrap">${formatBytes(item.size_bytes)}</span>`}
             </td>
           </tr>
         `;
@@ -408,9 +418,9 @@
           <div class="ledger-sub">${c.clients_enabled} client(s) · ${c.indexers_enabled} indexer(s)</div>
         </a>
         <a href="/subtitles" class="ledger-cell">
-          <div class="ledger-top"><span class="ledger-label">Subtitles &amp; Requests</span></div>
+          <div class="ledger-top"><span class="ledger-label">Missing Subtitles</span></div>
           <div class="ledger-value tabular">${c.missing_subtitles}</div>
-          <div class="ledger-sub">${c.requests_pending > 0 ? `${c.requests_pending} pending request(s)` : "Missing subtitle(s)"}</div>
+          <div class="ledger-sub">${c.missing_subtitles === 0 ? "All tracked titles covered" : "Across library media"}</div>
         </a>
       `;
       }
