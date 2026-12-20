@@ -300,7 +300,7 @@
           </div>
           <div class="poster-floating-actions">
             ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-watch-lib-movie="${m.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
-            <button type="button" class="btn btn-secondary btn-sm" data-auto-lib-movie="${m.id}">Search</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-auto-lib-movie="${m.id}" aria-label="Auto-grab best release for ${esc(m.title)}">Auto-Grab</button>
           </div>
         </div>
         <div class="tile-body">
@@ -357,7 +357,7 @@
           </div>
           <div class="poster-floating-actions">
             ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-open-lib-ws="${s.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
-            ${hasMissing ? `<button type="button" class="btn btn-secondary btn-sm" data-auto-lib-series="${s.id}">Search</button>` : ""}
+            ${hasMissing ? `<button type="button" class="btn btn-secondary btn-sm" data-auto-lib-series="${s.id}" aria-label="Auto-grab missing episodes for ${esc(s.title)}">Auto-Grab</button>` : ""}
             <a href="/series/${s.id}" class="btn ${playable ? 'btn-secondary' : 'btn-primary'} btn-sm">Episodes</a>
           </div>
         </div>
@@ -953,12 +953,12 @@
     const autoM = e.target.closest("[data-auto-lib-movie]");
     if (autoM) {
       e.stopPropagation();
-      await withBusyButton(autoM, "Searching...", async ({ signal }) => {
+      await withBusyButton(autoM, "Grabbing...", async ({ signal }) => {
         try {
           const res = await autoGrabWithGuard(`/api/movies/${autoM.dataset.autoLibMovie}/search`, { signal });
           if (!res.cancelled) {
             toast(
-              res.grabbed ? "Best matching release sent to download queue" : "No matching release found — try Search Releases to inspect all results",
+              res.grabbed ? "Best matching release sent to download queue" : "No matching release grabbed — open details and click Search Releases to browse all results",
               res.grabbed ? "success" : "info",
             );
             await loadLibrary();
@@ -1018,10 +1018,10 @@
     const autoS = e.target.closest("[data-auto-lib-series]");
     if (autoS) {
       e.stopPropagation();
-      await withBusyButton(autoS, "Searching...", async ({ signal }) => {
+      await withBusyButton(autoS, "Grabbing...", async ({ signal }) => {
         try {
           const res = await api(`/api/series/${autoS.dataset.autoLibSeries}/search`, { method: "POST", signal });
-          toast(res.grabbed ? "Release grabbed" : "No matching release found", res.grabbed ? "success" : "info");
+          toast(res.grabbed ? "Best matching episode release queued" : "No matching episode release grabbed", res.grabbed ? "success" : "info");
           loadLibrary();
         } catch (err) {
           if (err.name !== "AbortError") toast(err.message, "error");

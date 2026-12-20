@@ -210,9 +210,16 @@
 
     const grid = document.getElementById("discover-grid");
     if (!items.length) {
+      const qVal = document.getElementById("discover-q").value.trim();
+      const hasFilters = Boolean(qVal || currentGenre || currentType !== "multi");
       grid.innerHTML = `<div class="panel" style="grid-column:1/-1">${emptyState({
-        title: "No results found",
-        description: "Try a different search query or switch the media filter.",
+        title: hasFilters ? "No matching titles found" : "No titles available right now",
+        description: hasFilters
+          ? "Check your spelling, widen the media type, or clear active genre filters."
+          : "The metadata catalog returned no titles. Check your connection or try again.",
+        actionHtml: hasFilters
+          ? `<button type="button" class="btn btn-secondary btn-sm" id="discover-reset-filters-btn">Clear Filters</button>`
+          : `<button type="button" class="btn btn-secondary btn-sm" id="discover-retry-btn">Retry</button>`,
       })}</div>`;
       return;
     }
@@ -407,7 +414,7 @@
     const actions = st.actions || `
       <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add</button>
       ${showOnCards
-        ? `<button type="button" class="btn btn-embed btn-sm" data-stream-idx="${idx}" title="Stream via external third-party embed">Live Stream</button>`
+        ? `<button type="button" class="btn btn-embed btn-sm" data-stream-idx="${idx}" title="Stream via external third-party embed (no local subtitle sync)">Live Stream</button>`
         : `<button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>`}
     `;
     const genreList = Array.isArray(item.genres) ? item.genres.filter(Boolean) : [];
@@ -547,8 +554,9 @@
       if (seq !== requestSeq) return;
       toast(err.message, "error");
       grid.innerHTML = `<div class="panel" style="grid-column:1/-1">${emptyState({
-        title: "Failed to load media",
-        description: esc(err.message),
+        title: "Could not load Discover catalog",
+        description: `${esc(err.message)}. Verify internet access or metadata settings, then retry.`,
+        actionHtml: `<button type="button" class="btn btn-secondary btn-sm" id="discover-retry-btn">Retry</button>`,
       })}</div>`;
     }
   }
@@ -677,6 +685,19 @@
   });
 
   document.addEventListener("click", async (e) => {
+    if (e.target.closest("#discover-retry-btn")) {
+      runDiscover({ updateUrl: false });
+      return;
+    }
+    if (e.target.closest("#discover-reset-filters-btn")) {
+      document.getElementById("discover-q").value = "";
+      document.getElementById("discover-type").value = "multi";
+      document.getElementById("discover-genre").value = "";
+      currentType = "multi";
+      currentGenre = "";
+      runDiscover({ updateUrl: true });
+      return;
+    }
     const reqEpBtn = e.target.closest("[data-req-ep-idx]");
     if (reqEpBtn) {
       e.stopPropagation();

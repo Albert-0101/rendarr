@@ -9,7 +9,10 @@
 
 <div class="section-head" id="idx-configured-head" style="margin-top:0">
   <h2 class="section-title">Configured Indexers</h2>
-  <button type="button" class="btn btn-primary" id="btn-open-add-idx">+ Add Indexer</button>
+  <div class="btn-row">
+    <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-select-idx" aria-pressed="false" hidden>Select</button>
+    <button type="button" class="btn btn-primary" id="btn-open-add-idx">+ Add Indexer</button>
+  </div>
 </div>
 
 <div class="panel" id="indexers-container" style="margin-bottom:24px">
@@ -255,6 +258,11 @@
     selectionMode = Boolean(active);
     const el = document.getElementById("indexers-container");
     if (el) el.classList.toggle("is-selecting", selectionMode);
+    const toggleBtn = document.getElementById("btn-toggle-select-idx");
+    if (toggleBtn) {
+      toggleBtn.setAttribute("aria-pressed", String(selectionMode));
+      toggleBtn.textContent = selectionMode ? "Cancel Selection" : "Select";
+    }
     const bulkWrap = document.getElementById("idx-bulk-wrap");
     if (bulkWrap) bulkWrap.setAttribute("aria-hidden", String(!selectionMode));
     const selectAllEl = document.getElementById("idx-select-all");
@@ -291,6 +299,12 @@
 
   function renderIndexersTable() {
     const el = document.getElementById("indexers-container");
+    const selectToggleBtn = document.getElementById("btn-toggle-select-idx");
+    if (selectToggleBtn) {
+      selectToggleBtn.hidden = !allIndexers.length;
+      selectToggleBtn.setAttribute("aria-pressed", String(selectionMode && allIndexers.length > 0));
+      selectToggleBtn.textContent = selectionMode && allIndexers.length > 0 ? "Cancel Selection" : "Select";
+    }
     if (!allIndexers.length) {
       selectionMode = false;
       selectedIndexerIds.clear();
@@ -598,6 +612,11 @@
   });
 
   document.addEventListener("click", async (e) => {
+    if (e.target.closest("#btn-toggle-select-idx")) {
+      if (selectionMode) selectedIndexerIds.clear();
+      setSelectionMode(!selectionMode);
+      return;
+    }
     if (e.target.closest("#btn-bulk-cancel-idx")) {
       selectedIndexerIds.clear();
       setSelectionMode(false);

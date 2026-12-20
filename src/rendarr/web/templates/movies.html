@@ -388,7 +388,7 @@
             </div>
             <div class="poster-floating-actions">
               ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-watch-movie="${m.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
-              <button type="button" class="btn btn-secondary btn-sm" data-auto-movie="${m.id}">Search</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-auto-movie="${m.id}" aria-label="Auto-grab best release for ${esc(m.title)}">Auto-Grab</button>
             </div>
           </div>
           <div class="tile-body">
@@ -557,12 +557,12 @@
       e.stopPropagation();
       const origLabel = autoBtn.textContent;
       autoBtn.disabled = true;
-      autoBtn.textContent = "Searching...";
+      autoBtn.textContent = "Grabbing...";
       try {
         const res = await autoGrabWithGuard(`/api/movies/${autoBtn.dataset.autoMovie}/search`);
         if (!res.cancelled) {
           toast(
-            res.grabbed ? "Best matching release sent to download queue" : "No matching release grabbed — try Search Releases to inspect all results",
+            res.grabbed ? "Best matching release sent to download queue" : "No matching release grabbed — open details and click Search Releases to browse all results",
             res.grabbed ? "ok" : "warn",
           );
           if (res.grabbed) await loadMovies();
