@@ -1,40 +1,24 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="panel panel-pad" id="settings-fallback-card" hidden>
-  <div>
-    <h2 class="section-title" style="margin:0">Settings</h2>
-    <p class="muted" style="margin:4px 0 0;font-size:13px">Configure integrations, automation intervals, download behavior, and appearance.</p>
-  </div>
-  <button type="button" class="btn btn-primary" id="btn-open-settings-modal">Open Settings</button>
-</div>
-
-<dialog class="modal settings-modal" id="settings-dialog" aria-labelledby="settings-modal-title">
-  <div class="modal-header">
-    <div>
-      <h2 class="modal-title" id="settings-modal-title">Settings</h2>
-    </div>
-    <button type="button" class="btn btn-ghost btn-sm" id="btn-close-settings-modal" aria-label="Close settings">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-    </button>
-  </div>
+<section class="settings-workspace" id="settings-dialog" aria-label="Settings">
   <div class="settings-modal-layout">
-    <nav class="settings-modal-sidebar" role="tablist" aria-label="Settings categories" aria-orientation="vertical">
-      <button type="button" class="settings-side-tab active" role="tab" aria-selected="true" data-settings-tab="general">General</button>
-      <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="automation">Automation</button>
-      <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="downloads">Downloads</button>
-      <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="livestream">Live Stream</button>
-      <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="appearance">Appearance</button>
-      <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="miscellaneous">Miscellaneous</button>
-      <button type="button" class="settings-side-tab" role="tab" aria-selected="false" data-settings-tab="danger">Danger Zone</button>
+    <nav class="settings-modal-sidebar" role="tablist" aria-label="Settings categories" aria-orientation="horizontal">
+      <button type="button" class="settings-side-tab active" id="settings-tab-general" role="tab" aria-selected="true" aria-controls="settings-panel-general" tabindex="0" data-settings-tab="general">General</button>
+      <button type="button" class="settings-side-tab" id="settings-tab-automation" role="tab" aria-selected="false" aria-controls="settings-panel-automation" tabindex="-1" data-settings-tab="automation">Automation</button>
+      <button type="button" class="settings-side-tab" id="settings-tab-downloads" role="tab" aria-selected="false" aria-controls="settings-panel-downloads" tabindex="-1" data-settings-tab="downloads">Downloads</button>
+      <button type="button" class="settings-side-tab" id="settings-tab-livestream" role="tab" aria-selected="false" aria-controls="settings-panel-livestream" tabindex="-1" data-settings-tab="livestream">Live Stream</button>
+      <button type="button" class="settings-side-tab" id="settings-tab-appearance" role="tab" aria-selected="false" aria-controls="settings-panel-appearance" tabindex="-1" data-settings-tab="appearance">Appearance</button>
+      <button type="button" class="settings-side-tab" id="settings-tab-miscellaneous" role="tab" aria-selected="false" aria-controls="settings-panel-miscellaneous" tabindex="-1" data-settings-tab="miscellaneous">Miscellaneous</button>
+      <button type="button" class="settings-side-tab" id="settings-tab-danger" role="tab" aria-selected="false" aria-controls="settings-panel-danger" tabindex="-1" data-settings-tab="danger">Danger Zone</button>
     </nav>
-    <div class="settings-modal-content" tabindex="-1">
+    <div class="settings-modal-content">
 
 <!-- TAB: GENERAL -->
-<div class="settings-tab-panel" data-settings-panel="general">
-  <div class="section-head" style="margin-top:0">
+<div class="settings-tab-panel settings-measure" id="settings-panel-general" role="tabpanel" aria-labelledby="settings-tab-general" data-settings-panel="general">
+  <div class="section-head">
     <h2 class="section-title">Integrations &amp; Metadata</h2>
   </div>
-  <form class="panel panel-pad" id="settings-form-general" style="margin-bottom:20px">
+  <form class="panel panel-pad settings-form-card" id="settings-form-general">
         <div class="field">
           <label for="st-tmdb">TMDb API Key (Optional)</label>
           <div class="input-with-action">
@@ -110,8 +94,9 @@
             Include adult titles in TMDb search results
           </label>
         </div>
-        <div class="btn-row">
+        <div class="btn-row settings-save-row">
           <button class="btn btn-primary" type="submit" id="st-save-general-btn">Save General Settings</button>
+          <span class="badge badge-warn settings-dirty-pill" data-dirty-badge="settings-form-general" hidden>Unsaved changes</span>
         </div>
       </form>
 
@@ -119,7 +104,7 @@
     <h2 class="section-title">Root Folders</h2>
     <button type="button" class="btn btn-secondary btn-sm" id="btn-add-rf">+ Add Root Folder</button>
   </div>
-  <div class="panel" id="rf-list" style="margin-bottom:20px">
+  <div class="panel" id="rf-list">
     <div class="panel-pad"><div class="skeleton-row"></div></div>
   </div>
 
@@ -152,10 +137,10 @@
 </div>
 
 <!-- TAB: AUTOMATION -->
-<div class="settings-tab-panel" data-settings-panel="automation" hidden>
+<div class="settings-tab-panel" id="settings-panel-automation" role="tabpanel" aria-labelledby="settings-tab-automation" data-settings-panel="automation" hidden>
   <div class="panel-grid">
     <div>
-      <div class="section-head" style="margin-top:0">
+      <div class="section-head">
         <h2 class="section-title">Scheduler &amp; Requests</h2>
       </div>
       <form class="panel panel-pad" id="settings-form-automation">
@@ -205,17 +190,18 @@
             <span class="field-hint">Minimum 5 minutes.</span>
           </div>
         </div>
-        <div class="btn-row">
+        <div class="btn-row settings-save-row">
           <button class="btn btn-primary" type="submit" id="st-save-automation-btn">Save Automation Settings</button>
+          <span class="badge badge-warn settings-dirty-pill" data-dirty-badge="settings-form-automation" hidden>Unsaved changes</span>
         </div>
       </form>
     </div>
 
     <div>
-      <div class="section-head" style="margin-top:0">
+      <div class="section-head">
         <h2 class="section-title">Automation Schedule</h2>
       </div>
-      <div class="panel" id="st-schedule-list" style="margin-bottom:20px">
+      <div class="panel" id="st-schedule-list">
         <div class="panel-pad"><div class="skeleton-row"></div></div>
       </div>
     </div>
@@ -223,10 +209,10 @@
 </div>
 
 <!-- TAB: DOWNLOADS -->
-<div class="settings-tab-panel" data-settings-panel="downloads" hidden>
+<div class="settings-tab-panel" id="settings-panel-downloads" role="tabpanel" aria-labelledby="settings-tab-downloads" data-settings-panel="downloads" hidden>
   <div class="panel-grid">
     <div>
-      <div class="section-head" style="margin-top:0">
+      <div class="section-head">
         <h2 class="section-title">Downloads &amp; Importing</h2>
       </div>
       <form class="panel panel-pad" id="settings-form-downloads">
@@ -286,18 +272,19 @@
           <input class="input mono" id="st-sfmt">
           <span class="field-hint">Tokens: <code>{series}</code>, <code>{season:02d}</code>, <code>{episode:02d}</code>, <code>{title}</code> · <span id="st-sfmt-preview"></span></span>
         </div>
-        <div class="btn-row">
+        <div class="btn-row settings-save-row">
           <button class="btn btn-primary" type="submit" id="st-save-downloads-btn">Save Download Settings</button>
+          <span class="badge badge-warn settings-dirty-pill" data-dirty-badge="settings-form-downloads" hidden>Unsaved changes</span>
         </div>
       </form>
     </div>
 
     <div>
-      <div class="section-head" style="margin-top:0">
+      <div class="section-head">
         <h2 class="section-title">Quality Profiles</h2>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-add-qp">+ Add Profile</button>
       </div>
-      <div class="panel" id="qp-list" style="margin-bottom:20px">
+      <div class="panel" id="qp-list" style="margin-bottom:24px">
         <div class="panel-pad"><div class="skeleton-row"></div></div>
       </div>
 
@@ -305,7 +292,7 @@
         <h2 class="section-title">Subtitle Profiles</h2>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-add-sp">+ Add Subtitle Profile</button>
       </div>
-      <div class="panel" id="sp-list" style="margin-bottom:20px">
+      <div class="panel" id="sp-list">
         <div class="panel-pad"><div class="skeleton-row"></div></div>
       </div>
     </div>
@@ -313,9 +300,10 @@
 </div>
 
 <!-- TAB: LIVE STREAM -->
-<div class="settings-tab-panel" data-settings-panel="livestream" hidden>
-  <div class="section-head" style="margin-top:0">
+<div class="settings-tab-panel settings-measure" id="settings-panel-livestream" role="tabpanel" aria-labelledby="settings-tab-livestream" data-settings-panel="livestream" hidden>
+  <div class="section-head">
     <h2 class="section-title">Live Stream</h2>
+    <span class="dim settings-auto-note">Saved automatically in this browser</span>
   </div>
   <div class="panel panel-pad">
     <div class="form-grid-2">
@@ -358,13 +346,14 @@
 </div>
 
 <!-- TAB: APPEARANCE -->
-<div class="settings-tab-panel" data-settings-panel="appearance" hidden>
+<div class="settings-tab-panel" id="settings-panel-appearance" role="tabpanel" aria-labelledby="settings-tab-appearance" data-settings-panel="appearance" hidden>
   <div class="panel-grid">
     <div>
-      <div class="section-head" style="margin-top:0">
+      <div class="section-head">
         <h2 class="section-title">Appearance &amp; Navigation</h2>
+        <span class="dim settings-auto-note">Saved automatically in this browser</span>
       </div>
-      <div class="panel panel-pad" style="margin-bottom:20px">
+      <div class="panel panel-pad">
         <div class="field">
           <label for="st-theme">Color Theme</label>
           <select class="select" id="st-theme" aria-label="Color theme">
@@ -411,8 +400,9 @@
     </div>
 
     <div>
-      <div class="section-head" style="margin-top:0">
+      <div class="section-head">
         <h2 class="section-title">Video Player</h2>
+        <span class="dim settings-auto-note">Saved automatically in this browser</span>
       </div>
       <div class="panel panel-pad">
         <div class="field">
@@ -460,10 +450,10 @@
 </div>
 
 <!-- TAB: MISCELLANEOUS -->
-<div class="settings-tab-panel" data-settings-panel="miscellaneous" hidden>
+<div class="settings-tab-panel" id="settings-panel-miscellaneous" role="tabpanel" aria-labelledby="settings-tab-miscellaneous" data-settings-panel="miscellaneous" hidden>
   <div class="panel-grid">
     <div>
-      <div class="section-head" style="margin-top:0">
+      <div class="section-head">
         <h2 class="section-title">Miscellaneous</h2>
       </div>
       <form class="panel panel-pad" id="settings-form-misc">
@@ -487,36 +477,38 @@
           <input class="input" id="st-default-req-user" maxlength="100" placeholder="admin" required>
           <span class="field-hint">Default requester name used for new media requests.</span>
         </div>
-        <div class="btn-row">
+        <div class="btn-row settings-save-row">
           <button class="btn btn-primary" type="submit" id="st-save-misc-btn">Save Miscellaneous Settings</button>
+          <span class="badge badge-warn settings-dirty-pill" data-dirty-badge="settings-form-misc" hidden>Unsaved changes</span>
         </div>
       </form>
     </div>
 
     <div>
-      <div class="section-head" style="margin-top:0">
+      <div class="section-head">
         <h2 class="section-title">Utilities &amp; Diagnostics</h2>
       </div>
-      <div class="panel panel-pad">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px">
-          <span class="muted" style="font-size:13px">Rendarr Version</span>
+      <div class="panel danger-zone-list">
+        <div class="danger-zone-row">
+          <div class="danger-zone-meta">
+            <div class="danger-zone-title">Rendarr Version</div>
+            <div class="danger-zone-desc">Currently running application build.</div>
+          </div>
           <span class="badge badge-neutral tabular" id="st-misc-version">—</span>
         </div>
-        <div class="danger-zone-list" style="border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden">
-          <div class="danger-zone-row">
-            <div class="danger-zone-meta">
-              <div class="danger-zone-title">Run Library Disk Scan</div>
-              <div class="danger-zone-desc">Reconcile files on disk and auto-add untracked media.</div>
-            </div>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-misc-scan">Scan Disk</button>
+        <div class="danger-zone-row">
+          <div class="danger-zone-meta">
+            <div class="danger-zone-title">Run Library Disk Scan</div>
+            <div class="danger-zone-desc">Reconcile files on disk and auto-add untracked media.</div>
           </div>
-          <div class="danger-zone-row">
-            <div class="danger-zone-meta">
-              <div class="danger-zone-title">Export Settings Backup</div>
-              <div class="danger-zone-desc">Download non-secret runtime settings as JSON.</div>
-            </div>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-export-settings">Export JSON</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-misc-scan">Scan Disk</button>
+        </div>
+        <div class="danger-zone-row">
+          <div class="danger-zone-meta">
+            <div class="danger-zone-title">Export Settings Backup</div>
+            <div class="danger-zone-desc">Download non-secret runtime settings as JSON.</div>
           </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-export-settings">Export JSON</button>
         </div>
       </div>
     </div>
@@ -524,8 +516,8 @@
 </div>
 
 <!-- TAB: DANGER ZONE -->
-<div class="settings-tab-panel" data-settings-panel="danger" hidden>
-  <div class="section-head" style="margin-top:0">
+<div class="settings-tab-panel settings-measure" id="settings-panel-danger" role="tabpanel" aria-labelledby="settings-tab-danger" data-settings-panel="danger" hidden>
+  <div class="section-head">
     <h2 class="section-title">Danger Zone</h2>
   </div>
   <div class="panel danger-zone-list">
@@ -575,7 +567,7 @@
 </div>
     </div>
   </div>
-</dialog>
+</section>
 
 <dialog class="modal" id="rf-dialog">
   <form id="rf-form">
@@ -756,53 +748,22 @@
 (() => {
   const { api, toast, withBusyButton, confirm, formatBytes, relativeTime, esc, applyTheme, refreshNavBadges, emptyState, copyText, getMobileAccessInfo, triggerPwaInstall, isStandalonePwa, openOnboardingWizard } = window.Rentarr;
 
-  const settingsDlg = document.getElementById("settings-dialog");
-  const fallbackCard = document.getElementById("settings-fallback-card");
-  const openSettingsBtn = document.getElementById("btn-open-settings-modal");
-  const closeSettingsBtn = document.getElementById("btn-close-settings-modal");
-
   function syncFallbackCard() {
-    if (fallbackCard) {
-      fallbackCard.hidden = Boolean(settingsDlg && settingsDlg.open);
-    }
+    // Inline settings workspace requires no modal fallback card.
   }
 
-  function openSettingsModal() {
-    if (settingsDlg && !settingsDlg.open && typeof settingsDlg.showModal === "function") {
-      settingsDlg.showModal();
-      const contentEl = settingsDlg.querySelector(".settings-modal-content");
-      if (contentEl) contentEl.focus({ preventScroll: true });
-    }
-    syncFallbackCard();
+  function setFormDirty(formId, dirty) {
+    const badge = document.querySelector(`[data-dirty-badge="${formId}"]`);
+    if (badge) badge.hidden = !dirty;
   }
 
-  function closeSettingsModal() {
-    if (settingsDlg && settingsDlg.open) {
-      settingsDlg.close();
-    }
-    syncFallbackCard();
-    if (window.history.length > 1 && document.referrer && new URL(document.referrer).origin === window.location.origin) {
-      window.history.back();
-    } else {
-      window.location.href = "/";
-    }
-  }
-
-  if (openSettingsBtn) openSettingsBtn.addEventListener("click", openSettingsModal);
-  if (closeSettingsBtn) closeSettingsBtn.addEventListener("click", closeSettingsModal);
-  if (settingsDlg) {
-    settingsDlg.addEventListener("close", syncFallbackCard);
-    settingsDlg.addEventListener("cancel", (e) => {
-      e.preventDefault();
-      closeSettingsModal();
-    });
-    settingsDlg.addEventListener("click", (e) => {
-      if (e.target === settingsDlg) closeSettingsModal();
-    });
-    openSettingsModal();
-  } else {
-    syncFallbackCard();
-  }
+  ["settings-form-general", "settings-form-automation", "settings-form-downloads", "settings-form-misc"].forEach((formId) => {
+    const form = document.getElementById(formId);
+    if (!form) return;
+    const mark = () => setFormDirty(formId, true);
+    form.addEventListener("input", mark);
+    form.addEventListener("change", mark);
+  });
 
   async function initSettingsMobileCard() {
     const qrEl = document.getElementById("st-mobile-qr");
@@ -839,23 +800,21 @@
 
   // Category tabs
   const validTabs = ["general", "automation", "downloads", "livestream", "appearance", "miscellaneous", "danger"];
-  function activateSettingsTab(tabName) {
+  const tabBtns = Array.from(document.querySelectorAll("[data-settings-tab]"));
+  function activateSettingsTab(tabName, { focusTab = false } = {}) {
     const target = validTabs.includes(tabName) ? tabName : "general";
-    document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
+    tabBtns.forEach((btn) => {
       const isMatch = btn.dataset.settingsTab === target;
       btn.classList.toggle("active", isMatch);
       btn.setAttribute("aria-selected", isMatch ? "true" : "false");
-      if (isMatch && typeof btn.scrollIntoView === "function") {
-        btn.scrollIntoView({ block: "nearest", inline: "nearest" });
-      }
+      btn.tabIndex = isMatch ? 0 : -1;
+      if (isMatch && focusTab) btn.focus();
     });
     document.querySelectorAll("[data-settings-panel]").forEach((panel) => {
       panel.hidden = panel.dataset.settingsPanel !== target;
     });
-    const contentEl = document.querySelector(".settings-modal-content");
-    if (contentEl) contentEl.scrollTop = 0;
   }
-  document.querySelectorAll("[data-settings-tab]").forEach((btn) => {
+  tabBtns.forEach((btn, idx) => {
     btn.addEventListener("click", () => {
       const tab = btn.dataset.settingsTab;
       activateSettingsTab(tab);
@@ -865,10 +824,29 @@
         // ignore
       }
     });
+    btn.addEventListener("keydown", (e) => {
+      let nextIdx = -1;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") nextIdx = (idx + 1) % tabBtns.length;
+      else if (e.key === "ArrowLeft" || e.key === "ArrowUp") nextIdx = (idx - 1 + tabBtns.length) % tabBtns.length;
+      else if (e.key === "Home") nextIdx = 0;
+      else if (e.key === "End") nextIdx = tabBtns.length - 1;
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        const nextTab = tabBtns[nextIdx].dataset.settingsTab;
+        activateSettingsTab(nextTab, { focusTab: true });
+        try {
+          history.replaceState(null, "", `#${nextTab}`);
+        } catch {}
+      }
+    });
   });
 
   const initialHash = (window.location.hash || "").replace("#", "").toLowerCase();
   activateSettingsTab(validTabs.includes(initialHash) ? initialHash : "general");
+  window.addEventListener("hashchange", () => {
+    const h = (window.location.hash || "").replace("#", "").toLowerCase();
+    if (validTabs.includes(h)) activateSettingsTab(h);
+  });
 
   const densityEl = document.getElementById("st-density");
   if (densityEl) {
@@ -1166,16 +1144,17 @@
       renderQualityProfiles(qps);
 
       document.getElementById("sp-list").innerHTML = sps.length
-        ? `<div class="table-wrap"><table><thead><tr><th>Name</th><th>Languages</th><th></th></tr></thead><tbody>${
-            sps.map(s => `<tr><td><strong>${esc(s.name)}</strong></td><td class="muted">${esc(s.languages.join(", "))}</td><td><button type="button" class="btn btn-danger btn-sm" data-del-sp="${s.id}" data-label="${esc(s.name)}">Delete</button></td></tr>`).join("")
+        ? `<div class="table-wrap"><table class="settings-wrap-table"><thead><tr><th>Name</th><th>Languages</th><th></th></tr></thead><tbody>${
+            sps.map(s => `<tr><td><strong>${esc(s.name)}</strong></td><td class="muted">${esc(s.languages.join(", "))}</td><td style="text-align:right"><button type="button" class="btn btn-danger btn-sm" data-del-sp="${s.id}" data-label="${esc(s.name)}">Delete</button></td></tr>`).join("")
           }</tbody></table></div>`
         : emptyState({ title: "No subtitle profiles", description: "Add a language profile to track missing subtitles." });
 
       document.getElementById("rf-list").innerHTML = rfs.length
-        ? `<div class="table-wrap"><table><thead><tr><th>Path</th><th>Type</th><th>Free</th><th></th></tr></thead><tbody>${
-            rfs.map(r => `<tr><td class="mono">${esc(r.path)}</td><td><span class="badge badge-neutral">${esc(r.media_type)}</span></td><td class="tabular muted">${r.free_space_bytes ? formatBytes(r.free_space_bytes) : "—"}</td><td><button type="button" class="btn btn-danger btn-sm" data-del-rf="${r.id}" data-label="${esc(r.path)}">Delete</button></td></tr>`).join("")
+        ? `<div class="table-wrap"><table class="settings-wrap-table"><thead><tr><th>Path</th><th>Type</th><th>Free</th><th></th></tr></thead><tbody>${
+            rfs.map(r => `<tr><td class="mono">${esc(r.path)}</td><td><span class="badge badge-neutral">${esc(r.media_type)}</span></td><td class="tabular muted">${r.free_space_bytes ? formatBytes(r.free_space_bytes) : "—"}</td><td style="text-align:right"><button type="button" class="btn btn-danger btn-sm" data-del-rf="${r.id}" data-label="${esc(r.path)}">Delete</button></td></tr>`).join("")
           }</tbody></table></div>`
         : emptyState({ title: "No root folders", description: "Add a folder path where Rendarr stores Movies or TV Series." });
+      ["settings-form-general", "settings-form-automation", "settings-form-downloads", "settings-form-misc"].forEach((id) => setFormDirty(id, false));
     } catch (err) {
       toast(err.message, "error");
     }
@@ -1190,6 +1169,8 @@
         method: "PUT",
         body: JSON.stringify(payload),
       });
+      const parentForm = btn.closest("form");
+      if (parentForm?.id) setFormDirty(parentForm.id, false);
       toast(successMsg);
       if (refresh) await loadSettings();
     } catch (err) {
