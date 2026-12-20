@@ -258,12 +258,34 @@
 :root[data-theme="classic-windows"] .media-tile,
 :root[data-theme="classic-windows"] .topbar,
 :root[data-theme="classic-windows"] .sidebar,
+:root[data-theme="classic-windows"] .quick-bar,
 :root[data-theme="classic-windows"] dialog.modal,
 :root[data-theme="classic-windows"] .btn-secondary,
 :root[data-theme="classic-windows"] .icon-btn,
 :root[data-theme="classic-windows"] .toolbar-more-menu {
   border: 2px solid #404040;
   box-shadow: inset 1.5px 1.5px 0 #ffffff, inset -1.5px -1.5px 0 #808080;
+}
+
+:root[data-theme="classic-windows"] .quick-bar {
+  background: var(--bg-surface);
+  padding: 14px 16px;
+}
+
+:root[data-theme="classic-windows"] .section-head:not(.panel .section-head):not(.modal .section-head) .section-title,
+:root[data-theme="classic-windows"] .section-head:not(.panel .section-head):not(.modal .section-head) .section-sub {
+  color: #ffffff;
+}
+
+:root[data-theme="classic-windows"] .section-head:not(.panel .section-head):not(.modal .section-head) .btn-ghost {
+  background: #005a5a;
+  color: #ffffff;
+  border-color: #ffffff;
+}
+
+:root[data-theme="classic-windows"] .section-head:not(.panel .section-head):not(.modal .section-head) .btn-ghost:hover:not(:disabled) {
+  background: #004444;
+  color: #ffffff;
 }
 
 :root[data-theme="classic-windows"] .btn-primary {
@@ -1660,6 +1682,12 @@ td.btn-row > :last-child {
   outline-offset: -2px;
 }
 
+.poster-box:has(img) {
+  background: linear-gradient(100deg, var(--bg-elevated) 25%, var(--bg-hover) 45%, var(--bg-elevated) 65%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
 .poster-box:has(img)::after {
   content: "";
   position: absolute;
@@ -1908,7 +1936,8 @@ td.btn-row > :last-child {
   overflow-wrap: anywhere;
 }
 
-.player-sub-bar {
+.player-sub-bar,
+.player-sub-sync-group {
   display: flex;
   align-items: center;
   gap: 8px;

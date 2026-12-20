@@ -1035,10 +1035,13 @@ window.Rendarr = (() => {
   function applyTheme(theme) {
     const next = THEMES.includes(theme) ? theme : "dark";
     document.documentElement.dataset.theme = next;
+    const isLightLike = next === "light" || next === "classic-windows";
     try {
       localStorage.setItem("rentarr-theme", next);
+      if (!isLightLike) {
+        localStorage.setItem("rentarr-last-dark-theme", next);
+      }
     } catch {}
-    const isLightLike = next === "light" || next === "classic-windows";
     const sun = document.getElementById("theme-icon-sun");
     const moon = document.getElementById("theme-icon-moon");
     if (sun && moon) {
@@ -1047,7 +1050,7 @@ window.Rendarr = (() => {
     }
     const toggleBtn = document.getElementById("theme-toggle-btn");
     if (toggleBtn) {
-      const nextLabel = isLightLike ? "Switch to Cinema Dark theme" : "Switch to Archival Paper theme";
+      const nextLabel = isLightLike ? "Switch to dark theme" : "Switch to Archival Paper theme";
       toggleBtn.setAttribute("aria-label", nextLabel);
       toggleBtn.setAttribute("title", nextLabel);
     }
@@ -1110,7 +1113,14 @@ window.Rendarr = (() => {
       btn.addEventListener("click", () => {
         const cur = document.documentElement.dataset.theme;
         const isLightLike = cur === "light" || cur === "classic-windows";
-        switchThemeWithAnimation(isLightLike ? "dark" : "light", btn);
+        let targetDark = "dark";
+        try {
+          const savedDark = localStorage.getItem("rentarr-last-dark-theme");
+          if (savedDark && savedDark !== "light" && savedDark !== "classic-windows" && THEMES.includes(savedDark)) {
+            targetDark = savedDark;
+          }
+        } catch {}
+        switchThemeWithAnimation(isLightLike ? targetDark : "light", btn);
       });
     }
     document.addEventListener("click", (e) => {

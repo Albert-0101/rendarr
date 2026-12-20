@@ -418,7 +418,7 @@
               <td class="tabular muted col-hide-mobile">${m.file_size_bytes ? formatBytes(m.file_size_bytes) : "—"}</td>
               <td class="btn-row">
                 ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-watch-lib-movie="${m.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
-                <button type="button" class="btn btn-secondary btn-sm" data-auto-lib-movie="${m.id}">Search</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-auto-lib-movie="${m.id}" aria-label="Auto-grab best release for ${esc(m.title)}">Auto-Grab</button>
                 <button type="button" class="btn btn-secondary btn-sm" data-search-lib-movie="${m.id}" data-title="${esc(m.title)}" data-year="${m.year || ""}">Releases</button>
                 <button type="button" class="btn btn-danger btn-sm" data-del-lib-movie="${m.id}" data-title="${esc(m.title)}">Delete</button>
               </td>
@@ -445,7 +445,7 @@
               <td class="tabular muted col-hide-mobile">—</td>
               <td class="btn-row">
                 ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-open-lib-ws="${s.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
-                <button type="button" class="btn btn-secondary btn-sm" data-auto-lib-series="${s.id}">Search</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-auto-lib-series="${s.id}" aria-label="Auto-grab missing episodes for ${esc(s.title)}">Auto-Grab</button>
                 <a href="/series/${s.id}" class="btn btn-secondary btn-sm">Episodes</a>
                 <button type="button" class="btn btn-danger btn-sm" data-del-lib-series="${s.id}" data-title="${esc(s.title)}">Delete</button>
               </td>
@@ -496,7 +496,10 @@
     const sections = [];
     const playableMovies = movies.filter(isPlayableMovie);
     const playableSeries = series.filter(s => s.playable_count > 0);
-    if (playableMovies.length || playableSeries.length) {
+    const hasLiveItems = playableMovies.some(isLiveMovie) || playableSeries.some(s => s.live_download_count > 0);
+    const totalCount = movies.length + series.length;
+    const playableCount = playableMovies.length + playableSeries.length;
+    if (playableCount > 0 && (hasLiveItems || totalCount > playableCount || totalCount > 8)) {
       sections.push(`
         <div class="section-head" style="margin-top:0">
           <h2 class="section-title">Continue &amp; Live Watch</h2>
