@@ -94,7 +94,7 @@
 <script>
 (() => {
   const {
-    api, toast, withBusyButton, formatBytes, formatSpeed, formatEta, formatDateTime, relativeTime, esc, posterFallbackHtml,
+    api, toast, renderErrorBanner, withBusyButton, formatBytes, formatSpeed, formatEta, formatDateTime, relativeTime, esc, posterFallbackHtml,
     statusBadge, emptyState, refreshNavBadges, openPlayerModal, isInteractionActive,
   } = window.Rentarr;
   let pollTimer = null;
@@ -515,6 +515,7 @@
       }
     } catch (err) {
       toast(err.message, "error");
+      renderErrorBanner(document.getElementById("dash-queue"), err.message, { onRetry: loadDashboard });
     }
   }
 

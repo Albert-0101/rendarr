@@ -177,16 +177,15 @@ async def test_ui_jellyfin_cards_clickable_metadata_and_live_watch_moved_into_mo
 
     for route, expected in [
         (
-            "/movies",
+            "/library",
             [
                 "jf-card",
-                "data-open-movie",
-                "movie-detail-dialog",
-                "data-movie-tab=\"watch\"",
-                "movie-watch-video",
+                "data-open-lib-movie",
+                "lib-movie-detail-dialog",
+                'data-lib-tab="watch"',
+                "openPlayerModal",
             ],
         ),
-        ("/series", ["jf-card", "data-series-href", "data-series-tab=\"watch\"", "series-watch-video"]),
         ("/discover", ["jf-card", "data-detail-idx", "discover-detail-dialog"]),
     ]:
         resp = await client.get(route)
@@ -196,9 +195,14 @@ async def test_ui_jellyfin_cards_clickable_metadata_and_live_watch_moved_into_mo
         for marker in expected:
             assert marker in resp.text
 
-    watch_redirect = await client.get("/watch", follow_redirects=False)
-    assert watch_redirect.status_code == 302
-    assert watch_redirect.headers["location"] == "/movies?tab=watch"
+    for legacy, expected_loc in [
+        ("/watch", "/library?tab=watch"),
+        ("/movies", "/library?tab=movies"),
+        ("/series", "/library?tab=series"),
+    ]:
+        redir = await client.get(legacy, follow_redirects=False)
+        assert redir.status_code == 302
+        assert redir.headers["location"] == expected_loc
 
     def handler(request: httpx.Request) -> httpx.Response:
         if "v3-cinemeta.strem.io/meta/movie/tt1375666.json" in str(request.url):

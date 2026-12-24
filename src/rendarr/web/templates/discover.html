@@ -125,24 +125,19 @@
     );
   }
 
-  let autoSearchOnAdd = true;
   async function refreshKnownState(force = false) {
     const now = Date.now();
     if (!force && lastKnownFetchedAt && now - lastKnownFetchedAt < KNOWN_STATE_TTL_MS) {
       return;
     }
-    const [mRes, sRes, rRes, cfgRes] = await Promise.allSettled([
+    const [mRes, sRes, rRes] = await Promise.allSettled([
       api("/api/movies"),
       api("/api/series"),
       api("/api/requests"),
-      api("/api/system/settings"),
     ]);
     if (mRes.status === "fulfilled") libraryMovies = mRes.value || [];
     if (sRes.status === "fulfilled") librarySeries = sRes.value || [];
     if (rRes.status === "fulfilled") existingRequests = rRes.value || [];
-    if (cfgRes.status === "fulfilled" && cfgRes.value) {
-      autoSearchOnAdd = cfgRes.value.auto_search_on_add !== false;
-    }
     lastKnownFetchedAt = Date.now();
   }
 
@@ -323,6 +318,9 @@
     let streamBtn = "";
     if (lib?.stream_url) {
       streamBtn = `<button type="button" class="btn ${lib.is_live_download ? "btn-live" : "btn-primary"} btn-sm" data-stream-idx="${idx}">${lib.is_live_download ? "Watch Live" : "Watch"}</button>`;
+    } else if (item.media_type === "series" && lib && lib.playable_count > 0) {
+      const liveSeries = (lib.live_download_count || 0) > 0;
+      streamBtn = `<button type="button" class="btn ${liveSeries ? "btn-live" : "btn-primary"} btn-sm" data-stream-idx="${idx}">${liveSeries ? "Watch Live" : "Watch"}</button>`;
     } else if (item.imdb_id || item.tmdb_id) {
       streamBtn = `<button type="button" class="btn btn-embed btn-sm" data-stream-idx="${idx}" title="Open third-party web embed (no local subtitle sync)">External Embed (No Local Subtitles)</button>`;
     } else if (loading) {
@@ -331,7 +329,7 @@
     const actionBtns = st.actions
       ? `${streamBtn}${st.actions}`
       : `
-      <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add to Library</button>
+      <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add &amp; Search</button>
       ${streamBtn}
       <button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>
     `;
@@ -418,6 +416,7 @@
   let currentPage = 1;
   let hasMore = true;
   let isLoadingMore = false;
+  let loadMoreError = "";
 
   function itemKey(item) {
     return `${item.media_type}:${item.tmdb_id || item.imdb_id || `${normTitle(item.title)}:${item.year || ""}`}`;
@@ -479,6 +478,9 @@
     if (!sEl) return;
     if (isLoadingMore) {
       sEl.innerHTML = `<span class="dim">Loading more titles...</span>`;
+    } else if (loadMoreError) {
+      sEl.innerHTML = `<span class="muted">${esc(loadMoreError)}</span> <button type="button" class="btn btn-secondary btn-sm" id="discover-load-more-retry">Retry</button>`;
+      document.getElementById("discover-load-more-retry")?.addEventListener("click", () => loadMore());
     } else if (hasMore && currentItems.length) {
       sEl.innerHTML = `<button type="button" class="btn btn-secondary btn-sm" id="discover-load-more-btn">Load More Titles</button>`;
       const btn = document.getElementById("discover-load-more-btn");
@@ -499,6 +501,7 @@
     currentPage = 1;
     hasMore = true;
     isLoadingMore = false;
+    loadMoreError = "";
     updateSentinel();
 
     const q = document.getElementById("discover-q").value.trim();
@@ -581,6 +584,7 @@
     if (isLoadingMore || !hasMore || !currentItems.length) return;
     const seq = requestSeq;
     isLoadingMore = true;
+    loadMoreError = "";
     updateSentinel();
     const grid = document.getElementById("discover-grid");
     grid.insertAdjacentHTML("beforeend", renderSkeletonCards(6));
@@ -613,13 +617,13 @@
         currentItems.push(...fresh);
         grid.insertAdjacentHTML("beforeend", fresh.map((it, i) => renderCardHtml(it, startIdx + i)).join(""));
       }
-    } catch {
-      hasMore = false;
+    } catch (err) {
+      loadMoreError = err?.message ? `Could not load more titles (${err.message}).` : "Could not load more titles.";
     } finally {
       grid.querySelectorAll("[data-discover-skeleton]").forEach(el => el.remove());
       isLoadingMore = false;
       updateSentinel();
-      if (hasMore && isSentinelNearViewport()) {
+      if (!loadMoreError && hasMore && isSentinelNearViewport()) {
         setTimeout(() => loadMore(), 120);
       }
     }
@@ -901,6 +905,26 @@
           mediaType: "movie",
         });
         return;
+      }
+      const preferLibrary = typeof getLiveStreamPreferences === "function" ? getLiveStreamPreferences().preferLibrary : true;
+      const lib = findLibraryMatch(item);
+      if (preferLibrary && lib && (lib.playable_count || 0) > 0) {
+        try {
+          const detail = await api(`/api/series/${lib.id}`);
+          const playableEps = (detail.episodes || []).filter(ep => ep.playable || ep.has_file || ep.is_live_download || ep.stream_url);
+          if (playableEps.length) {
+            const ep = playableEps[0];
+            const epTag = `S${String(ep.season_number).padStart(2, "0")}E${String(ep.episode_number).padStart(2, "0")}`;
+            openPlayerModal({
+              url: ep.stream_url || `/api/episodes/${ep.id}/stream`,
+              title: `${detail.title} · ${epTag}`,
+              subtitle: ep.title || (ep.is_live_download && !ep.has_file ? "Streaming active download" : "Library file"),
+              mediaType: "episode",
+              mediaId: ep.id,
+            });
+            return;
+          }
+        } catch {}
       }
       const firstEp = (item.episodes || [])[0];
       const s = firstEp?.season_number || 1;

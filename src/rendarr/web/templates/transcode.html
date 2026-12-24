@@ -405,42 +405,63 @@
   document.getElementById("btn-tc-install-ffmpeg").addEventListener("click", () => triggerFfmpegInstall(false));
   document.getElementById("btn-tc-enable").addEventListener("click", async (e) => {
     await withBusyButton(e.currentTarget, "Enabling...", async () => {
-      await api("/api/transcode/config", { method: "PUT", body: JSON.stringify({ enabled: true }) });
-      toast("Transcoding enabled");
-      await loadAll(true);
+      try {
+        await api("/api/transcode/config", { method: "PUT", body: JSON.stringify({ enabled: true }) });
+        toast("Transcoding enabled");
+        await loadAll(true);
+      } catch (err) {
+        toast(err.message, "error");
+      }
     });
   });
 
   document.getElementById("btn-tc-scan").addEventListener("click", async (e) => {
     await withBusyButton(e.currentTarget, "Scanning...", async () => {
-      const res = await api("/api/transcode/scan", { method: "POST", body: JSON.stringify({ queue_missing: false }) });
-      toast(`Scanned ${res.total} files: ${res.needs_transcode} need transcode`);
-      await loadAll(false);
+      try {
+        const res = await api("/api/transcode/scan", { method: "POST", body: JSON.stringify({ queue_missing: false }) });
+        toast(`Scanned ${res.total} files: ${res.needs_transcode} need transcode`);
+        await loadAll(false);
+      } catch (err) {
+        toast(err.message, "error");
+      }
     });
   });
 
   document.getElementById("btn-tc-queue-all").addEventListener("click", async (e) => {
     await withBusyButton(e.currentTarget, "Queuing...", async () => {
-      const res = await api("/api/transcode/scan", { method: "POST", body: JSON.stringify({ queue_missing: true }) });
-      toast(`Queued ${res.queued_now} non-compliant file(s)`);
-      switchTab("queue");
-      await loadAll(false);
+      try {
+        const res = await api("/api/transcode/scan", { method: "POST", body: JSON.stringify({ queue_missing: true }) });
+        toast(`Queued ${res.queued_now} non-compliant file(s)`);
+        switchTab("queue");
+        await loadAll(false);
+      } catch (err) {
+        toast(err.message, "error");
+      }
     });
   });
 
   document.getElementById("btn-tc-worker").addEventListener("click", async (e) => {
     const running = Boolean(statusData?.worker?.running && !statusData?.worker?.paused);
     await withBusyButton(e.currentTarget, running ? "Pausing..." : "Starting...", async () => {
-      await api(running ? "/api/transcode/worker/pause" : "/api/transcode/worker/start", { method: "POST" });
-      toast(running ? "Transcode worker paused" : "Transcode worker started");
-      await loadAll(false);
+      try {
+        await api(running ? "/api/transcode/worker/pause" : "/api/transcode/worker/start", { method: "POST" });
+        toast(running ? "Transcode worker paused" : "Transcode worker started");
+        await loadAll(false);
+      } catch (err) {
+        toast(err.message, "error");
+      }
     });
   });
 
   document.getElementById("btn-tc-clear").addEventListener("click", async () => {
-    const res = await api("/api/transcode/jobs/clear", { method: "POST" });
-    toast(`Cleared ${res.deleted} finished job(s)`);
-    await loadAll(false);
+    try {
+      const res = await api("/api/transcode/jobs/clear", { method: "POST" });
+      toast(`Cleared ${res.deleted} finished job(s)`);
+      await loadAll(false);
+    } catch (err) {
+      toast(err.message, "error");
+      renderErrorBanner(document.getElementById("tc-jobs-container"), err.message);
+    }
   });
 
   document.getElementById("tc-config-form").addEventListener("submit", async (e) => {
@@ -475,33 +496,53 @@
     }
     const qBtn = e.target.closest("[data-tc-queue-id]");
     if (qBtn) {
-      await api("/api/transcode/jobs", {
-        method: "POST",
-        body: JSON.stringify({ media_type: qBtn.dataset.tcQueueType, media_id: Number(qBtn.dataset.tcQueueId) }),
-      });
-      toast("Added to transcode queue");
-      await loadAll(false);
+      try {
+        await api("/api/transcode/jobs", {
+          method: "POST",
+          body: JSON.stringify({ media_type: qBtn.dataset.tcQueueType, media_id: Number(qBtn.dataset.tcQueueId) }),
+        });
+        toast("Added to transcode queue");
+        await loadAll(false);
+      } catch (err) {
+        toast(err.message, "error");
+        renderErrorBanner(document.getElementById("tc-audit-container"), err.message);
+      }
       return;
     }
     const cBtn = e.target.closest("[data-tc-cancel]");
     if (cBtn) {
-      await api(`/api/transcode/jobs/${cBtn.dataset.tcCancel}/cancel`, { method: "POST" });
-      toast("Transcode job cancelled");
-      await loadAll(false);
+      try {
+        await api(`/api/transcode/jobs/${cBtn.dataset.tcCancel}/cancel`, { method: "POST" });
+        toast("Transcode job cancelled");
+        await loadAll(false);
+      } catch (err) {
+        toast(err.message, "error");
+        renderErrorBanner(document.getElementById("tc-jobs-container"), err.message);
+      }
       return;
     }
     const rBtn = e.target.closest("[data-tc-retry]");
     if (rBtn) {
-      await api(`/api/transcode/jobs/${rBtn.dataset.tcRetry}/retry`, { method: "POST" });
-      toast("Transcode job re-queued");
-      await loadAll(false);
+      try {
+        await api(`/api/transcode/jobs/${rBtn.dataset.tcRetry}/retry`, { method: "POST" });
+        toast("Transcode job re-queued");
+        await loadAll(false);
+      } catch (err) {
+        toast(err.message, "error");
+        renderErrorBanner(document.getElementById("tc-jobs-container"), err.message);
+      }
       return;
     }
     const dBtn = e.target.closest("[data-tc-del]");
     if (dBtn) {
-      await api(`/api/transcode/jobs/${dBtn.dataset.tcDel}`, { method: "DELETE" });
-      toast("Transcode job removed");
-      await loadAll(false);
+      try {
+        await api(`/api/transcode/jobs/${dBtn.dataset.tcDel}`, { method: "DELETE" });
+        toast("Transcode job removed");
+        await loadAll(false);
+      } catch (err) {
+        toast(err.message, "error");
+        renderErrorBanner(document.getElementById("tc-jobs-container"), err.message);
+      }
     }
   });
 

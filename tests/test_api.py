@@ -12,8 +12,9 @@ async def test_health_and_web_pages(app_client):
 
     routes = [
         "/",
-        "/movies",
-        "/series",
+        "/library",
+        "/library?tab=movies",
+        "/library?tab=series",
         "/discover",
         "/requests",
         "/indexers",
@@ -26,6 +27,11 @@ async def test_health_and_web_pages(app_client):
         resp = await client.get(route)
         assert resp.status_code == 200, f"Route {route} failed"
         assert "Rendarr" in resp.text
+
+    for legacy, loc in [("/movies", "/library?tab=movies"), ("/series", "/library?tab=series"), ("/watch", "/library?tab=watch")]:
+        redir = await client.get(legacy, follow_redirects=False)
+        assert redir.status_code == 302
+        assert redir.headers["location"] == loc
 
 
 @pytest.mark.asyncio
@@ -189,8 +195,9 @@ async def test_auto_grab_on_discover_add_and_library_search(app_client, monkeypa
     discover_html = (await client.get("/discover")).text
     assert "search_on_add: true" in discover_html
 
-    movies_html = (await client.get("/movies")).text
-    assert 'data-auto-movie="${m.id}">Search</button>' in movies_html
+    library_html = (await client.get("/library")).text
+    assert 'data-auto-lib-movie="${m.id}"' in library_html
+    assert "Auto-Grab</button>" in library_html
 
     series_detail_html = (await client.get(f"/series/{s_resp.json()['id']}")).text
     assert "/api/episodes/${epId}/search" in series_detail_html

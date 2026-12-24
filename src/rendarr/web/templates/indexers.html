@@ -375,6 +375,7 @@
       renderIndexersTable();
     } catch (err) {
       toast(err.message, "error");
+      renderErrorBanner(document.getElementById("indexers-container"), err.message, { onRetry: loadIndexers });
     }
   }
 

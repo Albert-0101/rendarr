@@ -31,9 +31,14 @@ async def test_redesigned_ui_shell_and_pages(app_client):
     )[0]
     assert sp_header.index('id="sp-close"') < sp_header.index('class="player-sub-bar"')
 
-    movies = await client.get("/movies")
-    assert movies.status_code == 200
-    assert "renderReleasesExplorer" in movies.text
+    movies_redir = await client.get("/movies", follow_redirects=False)
+    assert movies_redir.status_code == 302
+    assert movies_redir.headers["location"] == "/library?tab=movies"
+
+    movies_q_redir = await client.get("/movies?q=Arrival", follow_redirects=False)
+    assert movies_q_redir.status_code == 302
+    assert "tab=movies" in movies_q_redir.headers["location"]
+    assert "q=Arrival" in movies_q_redir.headers["location"]
 
     lib = await client.get("/library")
     assert lib.status_code == 200
@@ -79,28 +84,20 @@ async def test_redesigned_ui_shell_and_pages(app_client):
     settings_page = await client.get("/settings")
     assert settings_page.status_code == 200
     for marker in [
-        'id="m-lookup-btn"',
-        'id="movie-sort"',
-        "data-auto-movie",
+        'id="lm-lookup-btn"',
+        'id="ls-lookup-btn"',
+        'id="lib-sort"',
+        "data-auto-lib-movie",
         "poster-card",
         "poster-hover-info",
         "poster-floating-actions",
-        'id="movie-watch-sub-select"',
         'id="sp-sub-select"',
     ]:
-        assert marker in movies.text
+        assert marker in lib.text
 
-    series = await client.get("/series")
-    assert series.status_code == 200
-    for marker in [
-        'id="s-lookup-btn"',
-        'id="series-sort"',
-        "poster-card",
-        "poster-hover-info",
-        "poster-floating-actions",
-        'id="series-watch-sub-select"',
-    ]:
-        assert marker in series.text
+    series_redir = await client.get("/series", follow_redirects=False)
+    assert series_redir.status_code == 302
+    assert series_redir.headers["location"] == "/library?tab=series"
 
     created = await client.post(
         "/api/series",
@@ -468,25 +465,22 @@ async def test_ui_hardening_semantics_and_edge_cases(app_client):
     ]:
         assert marker in js_resp.text
 
-    movies_resp = await client.get("/movies")
-    assert movies_resp.status_code == 200
-    assert 'aria-label="Filter movies"' in movies_resp.text
-    assert 'aria-label="Sort releases"' not in movies_resp.text
-    assert "renderReleasesExplorer" in movies_resp.text
-    assert "poster-trigger" in movies_resp.text
-    assert "tile-body" in movies_resp.text
-    assert "add-movie-form" in movies_resp.text
-    assert ".reset()" in movies_resp.text
-    assert "bindVideoErrorHandler" in movies_resp.text
-
-    series_resp = await client.get("/series")
-    assert series_resp.status_code == 200
-    assert 'aria-label="Filter TV series"' in series_resp.text
-    assert "poster-trigger" in series_resp.text
-    assert "add-series-form" in series_resp.text
+    lib_resp = await client.get("/library")
+    assert lib_resp.status_code == 200
+    assert 'aria-label="Filter library"' in lib_resp.text
+    assert 'aria-label="Sort releases"' not in lib_resp.text
+    assert "renderReleasesExplorer" in lib_resp.text
+    assert "poster-trigger" in lib_resp.text
+    assert "tile-body" in lib_resp.text
+    assert "lib-add-movie-form" in lib_resp.text
+    assert "lib-add-series-form" in lib_resp.text
+    assert ".reset()" in lib_resp.text
+    assert "openPlayerModal" in lib_resp.text
     # Delete button stays in table view/detail page rather than floating poster card actions
-    floating_block = series_resp.text.split('poster-floating-actions">', 1)[1].split("</div>", 1)[0]
-    assert "data-del-series" not in floating_block
+    floating_block = lib_resp.text.split('poster-floating-actions">', 1)[1].split("</div>", 1)[0]
+    assert "data-del-lib-series" not in floating_block
+    assert not Path("src/rendarr/web/templates/movies.html").exists()
+    assert not Path("src/rendarr/web/templates/series.html").exists()
 
     discover_resp = await client.get("/discover")
     assert discover_resp.status_code == 200

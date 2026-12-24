@@ -24,7 +24,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, esc, emptyState } = window.Rentarr;
+  const { api, toast, renderErrorBanner, esc, emptyState } = window.Rentarr;
   let allEvents = [];
   let mediaFilter = "all";
 
@@ -114,6 +114,7 @@
       renderCalendar();
     } catch (err) {
       toast(err.message, "error");
+      renderErrorBanner(document.getElementById("calendar-container"), err.message, { onRetry: loadCalendar });
     }
   }
 

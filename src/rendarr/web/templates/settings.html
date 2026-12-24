@@ -755,7 +755,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, withBusyButton, confirm, formatBytes, formatDateTime, relativeTime, esc, applyTheme, refreshNavBadges, emptyState, copyText, getMobileAccessInfo, triggerPwaInstall, isStandalonePwa, openOnboardingWizard } = window.Rentarr;
+  const { api, toast, renderErrorBanner, withBusyButton, confirm, formatBytes, formatDateTime, relativeTime, esc, applyTheme, refreshNavBadges, emptyState, copyText, getMobileAccessInfo, triggerPwaInstall, isStandalonePwa, openOnboardingWizard } = window.Rentarr;
 
   function syncFallbackCard() {
     // Inline settings workspace requires no modal fallback card.
@@ -1219,6 +1219,7 @@
       ["settings-form-general", "settings-form-automation", "settings-form-downloads", "settings-form-misc"].forEach((id) => setFormDirty(id, false));
     } catch (err) {
       toast(err.message, "error");
+      renderErrorBanner(document.querySelector(".settings-modal-content"), err.message, { onRetry: loadSettings });
     }
   }
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from urllib.parse import urlencode
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -39,14 +41,21 @@ async def page_library(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "library.html", _ctx("library", "Library"))
 
 
-@router.get("/movies", response_class=HTMLResponse)
-async def page_movies(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse(request, "movies.html", _ctx("movies", "Movies"))
+def _library_redirect(default_tab: str, request: Request) -> RedirectResponse:
+    params = dict(request.query_params)
+    if params.get("tab") not in {"all", "movies", "series", "watch"}:
+        params["tab"] = default_tab
+    return RedirectResponse(url=f"/library?{urlencode(params)}", status_code=302)
 
 
-@router.get("/series", response_class=HTMLResponse)
-async def page_series(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse(request, "series.html", _ctx("series", "TV Series"))
+@router.get("/movies")
+async def page_movies(request: Request) -> RedirectResponse:
+    return _library_redirect("movies", request)
+
+
+@router.get("/series")
+async def page_series(request: Request) -> RedirectResponse:
+    return _library_redirect("series", request)
 
 
 @router.get("/series/{series_id}", response_class=HTMLResponse)
@@ -59,13 +68,13 @@ async def page_series_detail(
     return templates.TemplateResponse(
         request,
         "series_detail.html",
-        _ctx("series", series.title, series_id=series_id),
+        _ctx("library", series.title, series_id=series_id),
     )
 
 
 @router.get("/watch")
-async def page_watch() -> RedirectResponse:
-    return RedirectResponse(url="/movies?tab=watch", status_code=302)
+async def page_watch(request: Request) -> RedirectResponse:
+    return _library_redirect("watch", request)
 
 
 @router.get("/discover", response_class=HTMLResponse)

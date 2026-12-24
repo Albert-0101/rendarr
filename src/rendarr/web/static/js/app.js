@@ -1948,9 +1948,13 @@ window.Rendarr = (() => {
         !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
       ) {
         const openDialog = document.querySelector("dialog[open]");
+        const findVisibleSearch = () => {
+          const candidates = document.querySelectorAll('#discover-q, main input[type="search"], .content input[type="search"]');
+          return Array.from(candidates).find((el) => !el.closest("dialog:not([open])") && el.offsetParent !== null) || null;
+        };
         const targetInput = openDialog
           ? openDialog.querySelector('[data-rel-search], input[type="search"], input:not([type="hidden"]):not([type="checkbox"]):not([disabled])')
-          : (topSearchInput || document.querySelector('#discover-q, main input[type="search"], .content input[type="search"]'));
+          : (topSearchInput || findVisibleSearch());
         if (!targetInput) return;
         e.preventDefault();
         requestAnimationFrame(() => {
@@ -1958,6 +1962,14 @@ window.Rendarr = (() => {
           if (typeof targetInput.select === "function") targetInput.select();
         });
       }
+    });
+
+    document.addEventListener("click", (e) => {
+      const titleBtn = e.target.closest(".jf-card .tile-title-btn");
+      if (!titleBtn) return;
+      const card = titleBtn.closest(".jf-card");
+      const trigger = card?.querySelector(".poster-trigger");
+      if (trigger) trigger.click();
     });
 
     document.addEventListener("error", (e) => {
@@ -2678,6 +2690,8 @@ window.Rendarr = (() => {
       "rentarr-ls-show-on-cards",
       "rentarr-ls-show-switcher",
       "rentarr-android-install-dismissed",
+      "rendarr-install-dismissed",
+      "rentarr-last-dark-theme",
       "rendarr-lib-tab",
       "rendarr-lib-view",
     ];

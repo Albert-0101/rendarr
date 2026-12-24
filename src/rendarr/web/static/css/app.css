@@ -282,7 +282,9 @@
 :root[data-theme="classic-windows"] .breadcrumbs .dim,
 :root[data-theme="classic-windows"] .toolbar > #cal-summary,
 :root[data-theme="classic-windows"] .toolbar > .muted,
-:root[data-theme="classic-windows"] .toolbar-left > .muted {
+:root[data-theme="classic-windows"] .toolbar-left > .muted,
+:root[data-theme="classic-windows"] #discover-sentinel,
+:root[data-theme="classic-windows"] #discover-sentinel.dim {
   color: #ffffff;
 }
 
@@ -3180,6 +3182,7 @@ dialog.modal::backdrop {
     min-height: 42px;
     padding-top: 0;
     padding-bottom: 0;
+    font-size: 16px;
   }
 
   .icon-btn {
@@ -3894,15 +3897,17 @@ dialog.modal::backdrop {
   padding: 9px 14px;
 }
 
-:root[data-density="compact"] .settings-modal-sidebar {
-  padding: 3px;
-  gap: 3px;
-}
+@media (min-width: 921px) {
+  :root[data-density="compact"] .settings-modal-sidebar {
+    padding: 3px;
+    gap: 3px;
+  }
 
-:root[data-density="compact"] .settings-side-tab {
-  padding: 5px 10px;
-  min-height: 30px;
-  font-size: 12.5px;
+  :root[data-density="compact"] .settings-side-tab {
+    padding: 5px 10px;
+    min-height: 30px;
+    font-size: 12.5px;
+  }
 }
 
 :root[data-density="compact"] .settings-modal-content {
@@ -4241,7 +4246,7 @@ dialog.modal[open]::backdrop {
 @media (max-width: 480px) {
   .settings-modal-content .input-with-action .input {
     padding: 8px 10px;
-    font-size: 15px;
+    font-size: 16px;
   }
 
   .settings-modal-content .input-with-action .btn {
@@ -4784,6 +4789,13 @@ tr[data-idx-id].is-selected {
     flex: 1 1 100%;
     width: 100%;
     overflow-wrap: anywhere;
+  }
+
+  .cards-table td.cards-title-cell a,
+  .cards-table td.cards-title-cell button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
   }
 
   .cards-table td.cards-actions-cell {

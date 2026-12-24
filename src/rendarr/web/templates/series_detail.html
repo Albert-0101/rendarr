@@ -31,7 +31,7 @@
 <script>
 (() => {
   const SERIES_ID = {{ series_id }};
-  const { api, toast, withBusyButton, confirm, grabReleaseWithGuard, autoGrabWithGuard, formatBytes, esc, posterFallbackHtml, renderReleasesExplorer, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
+  const { api, toast, renderErrorBanner, withBusyButton, confirm, grabReleaseWithGuard, autoGrabWithGuard, formatBytes, esc, posterFallbackHtml, renderReleasesExplorer, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
   let seriesData = null;
 
   function openEpisodePlayer(epId, label, hasFile) {
@@ -229,6 +229,7 @@
       }).join("");
     } catch (err) {
       toast(err.message, "error");
+      renderErrorBanner(document.getElementById("series-header"), err.message, { onRetry: loadDetail });
     }
   }
 

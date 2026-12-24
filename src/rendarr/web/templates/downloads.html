@@ -508,6 +508,15 @@
   document.getElementById("btn-clear-finished")?.addEventListener("click", async (e) => {
     const targets = lastQueue.filter(q => q.status === "completed" || q.status === "imported" || q.status === "failed");
     if (!targets.length) return;
+    const failedCount = targets.filter(q => q.status === "failed").length;
+    if (failedCount > 0) {
+      const ok = await confirm({
+        title: "Clear Finished & Failed Downloads",
+        message: `Remove ${targets.length} finished item(s), including ${failedCount} failed download(s)?`,
+        confirmLabel: "Clear Items",
+      });
+      if (!ok) return;
+    }
     const btn = e.currentTarget;
     await withBusyButton(btn, "Clearing...", async ({ signal }) => {
       try {

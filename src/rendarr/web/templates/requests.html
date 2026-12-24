@@ -64,7 +64,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, withBusyButton, confirm, formatDateTime, relativeTime, esc, statusBadge, emptyState, refreshNavBadges } = window.Rentarr;
+  const { api, toast, renderErrorBanner, withBusyButton, confirm, formatDateTime, relativeTime, esc, statusBadge, emptyState, refreshNavBadges } = window.Rentarr;
   let allReqs = [];
   let statusFilter = "all";
 
@@ -76,6 +76,7 @@
       refreshNavBadges();
     } catch (err) {
       toast(err.message, "error");
+      renderErrorBanner(document.getElementById("requests-container"), err.message, { onRetry: loadRequests });
     }
   }
 
