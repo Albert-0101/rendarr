@@ -276,3 +276,72 @@ async def test_download_size_guard_and_misc_settings(app_client, monkeypatch):
     assert 'id="confirm-alt-btn"' in home_html
     app_js = (await client.get("/static/js/app.js")).text
     assert "Grab Next Best" in app_js
+
+
+@pytest.mark.asyncio
+async def test_edit_profiles_root_folders_and_download_clients(app_client, tmp_path: Path) -> None:
+    _, client, _ = app_client
+
+    qp = (await client.get("/api/system/quality-profiles")).json()[0]
+    qp_upd = await client.put(
+        f"/api/system/quality-profiles/{qp['id']}",
+        json={
+            "name": f"{qp['name']} Edited",
+            "cutoff": "1080p",
+            "allowed_qualities": ["2160p", "1080p"],
+            "upgrade_allowed": False,
+            "min_size_mb": 200,
+            "max_size_mb": 25000,
+        },
+    )
+    assert qp_upd.status_code == 200
+    assert qp_upd.json()["name"].endswith("Edited")
+    assert qp_upd.json()["upgrade_allowed"] is False
+
+    sp = (await client.get("/api/system/subtitle-profiles")).json()[0]
+    sp_upd = await client.put(
+        f"/api/system/subtitle-profiles/{sp['id']}",
+        json={"name": f"{sp['name']} Edited", "languages": ["en", "es"]},
+    )
+    assert sp_upd.status_code == 200
+    assert sp_upd.json()["languages"] == ["en", "es"]
+
+    new_dir = tmp_path / "edited_movies"
+    rf = (
+        await client.post("/api/system/root-folders", json={"path": str(tmp_path / "orig_movies"), "media_type": "movie"})
+    ).json()
+    rf_upd = await client.put(
+        f"/api/system/root-folders/{rf['id']}",
+        json={"path": str(new_dir), "media_type": "series", "is_default": True},
+    )
+    assert rf_upd.status_code == 200
+    assert rf_upd.json()["media_type"] == "series"
+    assert new_dir.exists()
+
+    dc = (
+        await client.post(
+            "/api/download-clients",
+            json={
+                "name": "qBit Test",
+                "client_type": "qbittorrent",
+                "host": "localhost",
+                "port": 8080,
+                "password": "secret-pass",
+            },
+        )
+    ).json()
+    dc_upd = await client.put(
+        f"/api/download-clients/{dc['id']}",
+        json={
+            "name": "qBit Updated",
+            "client_type": "qbittorrent",
+            "host": "127.0.0.1",
+            "port": 8085,
+            "password": "",
+            "category_movies": "rendarr-movies",
+            "category_tv": "rendarr-tv",
+        },
+    )
+    assert dc_upd.status_code == 200
+    assert dc_upd.json()["port"] == 8085
+    assert dc_upd.json()["name"] == "qBit Updated"

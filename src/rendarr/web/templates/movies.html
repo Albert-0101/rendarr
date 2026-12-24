@@ -88,6 +88,7 @@
       <div class="field">
         <label for="m-title">Title</label>
         <input class="input" id="m-title" required placeholder="Dune: Part Two">
+        <div class="notice warn" id="m-dup-warn" hidden style="margin-top:8px"></div>
       </div>
       <details style="margin-bottom:14px">
         <summary class="muted" style="cursor:pointer;font-size:12.5px;font-weight:600">Metadata &amp; external IDs (auto-filled by lookup)</summary>
@@ -376,7 +377,7 @@
               ${m.quality && String(m.quality).toLowerCase() !== "unknown" ? `<span class="badge badge-neutral jf-badge-tr">${esc(m.quality)}</span>` : ""}
               ${playable ? `
                 <div class="jf-play-overlay" aria-hidden="true">
-                  <span class="jf-play-btn" data-watch-movie="${m.id}">
+                  <span class="jf-play-btn">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
                   </span>
                 </div>
@@ -392,7 +393,7 @@
             </div>
           </div>
           <div class="tile-body">
-            <h2 class="tile-title"><button type="button" class="tile-title-btn" tabindex="-1" ${cardAttr}>${esc(m.title)}</button></h2>
+            <h2 class="tile-title"><span class="tile-title-btn">${esc(m.title)}</span></h2>
             <div class="tile-meta">${metaLine}</div>
           </div>
         </article>
@@ -471,6 +472,17 @@
     });
   });
 
+  function checkDuplicateMovieTitle() {
+    const inp = document.getElementById("m-title");
+    const warn = document.getElementById("m-dup-warn");
+    if (!inp || !warn) return;
+    const raw = inp.value.trim().toLowerCase();
+    const matches = raw ? allMovies.filter(m => (m.title || "").trim().toLowerCase() === raw) : [];
+    warn.hidden = !matches.length;
+    warn.textContent = matches.length ? `Already in library: ${matches.map(m => `${m.title}${m.year ? ` (${m.year})` : ""}`).join(", ")}.` : "";
+  }
+  document.getElementById("m-title")?.addEventListener("input", checkDuplicateMovieTitle);
+
   document.getElementById("movie-filter").addEventListener("input", renderMovies);
   document.getElementById("movie-status-filter").addEventListener("change", renderMovies);
   document.getElementById("movie-sort").addEventListener("change", renderMovies);
@@ -478,6 +490,7 @@
     pickedMeta = null;
     document.getElementById("add-movie-form").reset();
     document.getElementById("m-lookup-results").hidden = true;
+    checkDuplicateMovieTitle();
     document.getElementById("add-movie-dialog").showModal();
   });
   document.getElementById("btn-close-movie-watch-player").addEventListener("click", closeInlinePlayer);
@@ -540,6 +553,61 @@
     });
   });
 
+  let movieRelAbort = null;
+  async function openMovieReleasesModal(id, title, year) {
+    const detailDlg = document.getElementById("movie-detail-dialog");
+    if (detailDlg && detailDlg.open) detailDlg.close();
+    if (movieRelAbort) movieRelAbort.abort();
+    movieRelAbort = new AbortController();
+    const { signal } = movieRelAbort;
+    const q = `${title || ""} ${year || ""}`.trim();
+    const dlg = document.getElementById("movie-releases-dialog");
+    const body = document.getElementById("releases-modal-body");
+    dlg.onclose = () => {
+      if (movieRelAbort) { movieRelAbort.abort(); movieRelAbort = null; }
+    };
+    document.getElementById("releases-modal-title").textContent = `Releases for ${q}`;
+    body.innerHTML = `<div class="skeleton-row"></div>`;
+    dlg.showModal();
+    try {
+      const releases = await api(`/api/indexers/search?q=${encodeURIComponent(q)}&media_type=movie`, { signal });
+      renderReleasesExplorer(body, {
+        releases,
+        onGrab: async (rel, btn) => {
+          btn.disabled = true;
+          btn.textContent = "Grabbing...";
+          try {
+            const grabRes = await grabReleaseWithGuard({
+              indexer_id: rel.indexer_id,
+              title: rel.title,
+              download_url: rel.download_url,
+              media_type: "movie",
+              movie_id: id,
+              info_hash: rel.info_hash,
+              size_bytes: rel.size_bytes,
+            });
+            if (grabRes.cancelled) {
+              btn.disabled = false;
+              btn.textContent = "Grab";
+              return { queued: false };
+            }
+            btn.textContent = "Queued";
+            toast("Sent release to download queue");
+            refreshNavBadges();
+            return { queued: true };
+          } catch (err) {
+            toast(err.message, "error");
+            btn.disabled = false;
+            btn.textContent = "Grab";
+            return { queued: false };
+          }
+        },
+      });
+    } catch (err) {
+      if (err.name !== "AbortError") body.innerHTML = `<p class="muted">${esc(err.message)}</p>`;
+    }
+  }
+
   document.addEventListener("click", async (e) => {
     const watchBtn = e.target.closest("[data-watch-movie]");
     if (watchBtn) {
@@ -555,17 +623,21 @@
     const autoBtn = e.target.closest("[data-auto-movie]");
     if (autoBtn) {
       e.stopPropagation();
+      const movieId = Number(autoBtn.dataset.autoMovie);
+      const movieObj = allMovies.find(m => m.id === movieId);
       const origLabel = autoBtn.textContent;
       autoBtn.disabled = true;
       autoBtn.textContent = "Grabbing...";
       try {
-        const res = await autoGrabWithGuard(`/api/movies/${autoBtn.dataset.autoMovie}/search`);
+        const res = await autoGrabWithGuard(`/api/movies/${movieId}/search`);
         if (!res.cancelled) {
-          toast(
-            res.grabbed ? "Best matching release sent to download queue" : "No matching release grabbed — open details and click Search Releases to browse all results",
-            res.grabbed ? "ok" : "warn",
-          );
-          if (res.grabbed) await loadMovies();
+          if (res.grabbed) {
+            toast("Best matching release sent to download queue", "ok");
+            await loadMovies();
+          } else {
+            toast("No automatic match — showing manual releases", "info");
+            if (movieObj) openMovieReleasesModal(movieId, movieObj.title, movieObj.year);
+          }
           refreshNavBadges();
         }
       } catch (err) {
@@ -619,52 +691,7 @@
     const searchBtn = e.target.closest("[data-search-movie]");
     if (searchBtn) {
       e.stopPropagation();
-      const detailDlg = document.getElementById("movie-detail-dialog");
-      if (detailDlg && detailDlg.open) detailDlg.close();
-      const id = Number(searchBtn.dataset.searchMovie);
-      const q = `${searchBtn.dataset.title} ${searchBtn.dataset.year}`.trim();
-      const dlg = document.getElementById("movie-releases-dialog");
-      const body = document.getElementById("releases-modal-body");
-      document.getElementById("releases-modal-title").textContent = `Releases for ${q}`;
-      body.innerHTML = `<div class="skeleton-row"></div>`;
-      dlg.showModal();
-      try {
-        const releases = await api(`/api/indexers/search?q=${encodeURIComponent(q)}&media_type=movie`);
-        renderReleasesExplorer(body, {
-          releases,
-          onGrab: async (rel, btn) => {
-            btn.disabled = true;
-            btn.textContent = "Grabbing...";
-            try {
-              const grabRes = await grabReleaseWithGuard({
-                indexer_id: rel.indexer_id,
-                title: rel.title,
-                download_url: rel.download_url,
-                media_type: "movie",
-                movie_id: id,
-                info_hash: rel.info_hash,
-                size_bytes: rel.size_bytes,
-              });
-              if (grabRes.cancelled) {
-                btn.disabled = false;
-                btn.textContent = "Grab";
-                return { queued: false };
-              }
-              btn.textContent = "Queued";
-              toast("Sent release to download queue");
-              refreshNavBadges();
-              return { queued: true };
-            } catch (err) {
-              toast(err.message, "error");
-              btn.disabled = false;
-              btn.textContent = "Grab";
-              return { queued: false };
-            }
-          },
-        });
-      } catch (err) {
-        body.innerHTML = `<p class="muted">${esc(err.message)}</p>`;
-      }
+      await openMovieReleasesModal(Number(searchBtn.dataset.searchMovie), searchBtn.dataset.title, searchBtn.dataset.year);
       return;
     }
 

@@ -125,19 +125,24 @@
     );
   }
 
+  let autoSearchOnAdd = true;
   async function refreshKnownState(force = false) {
     const now = Date.now();
     if (!force && lastKnownFetchedAt && now - lastKnownFetchedAt < KNOWN_STATE_TTL_MS) {
       return;
     }
-    const [mRes, sRes, rRes] = await Promise.allSettled([
+    const [mRes, sRes, rRes, cfgRes] = await Promise.allSettled([
       api("/api/movies"),
       api("/api/series"),
       api("/api/requests"),
+      api("/api/system/settings"),
     ]);
     if (mRes.status === "fulfilled") libraryMovies = mRes.value || [];
     if (sRes.status === "fulfilled") librarySeries = sRes.value || [];
     if (rRes.status === "fulfilled") existingRequests = rRes.value || [];
+    if (cfgRes.status === "fulfilled" && cfgRes.value) {
+      autoSearchOnAdd = cfgRes.value.auto_search_on_add !== false;
+    }
     lastKnownFetchedAt = Date.now();
   }
 
@@ -161,7 +166,7 @@
     const lib = findLibraryMatch(item);
     if (lib) {
       const href = item.media_type === "movie"
-        ? `/movies?q=${encodeURIComponent(item.title || "")}`
+        ? `/library?tab=movies&q=${encodeURIComponent(item.title || "")}`
         : `/series/${lib.id}`;
       return {
         inLibrary: true,
@@ -201,12 +206,22 @@
     `).join("");
   }
 
+  function formatSourceLabel(raw) {
+    if (!raw) return "IMDb";
+    const map = { imdb: "IMDb", tmdb: "TMDb", tvmaze: "TVMaze", tvdb: "TVDb" };
+    return String(raw)
+      .split(/[+,/]+/)
+      .map((part) => map[part.trim().toLowerCase()] || part.trim())
+      .filter(Boolean)
+      .join(" + ") || "IMDb";
+  }
+
   function renderGrid(items, sourceLabel, tmdbConfigured) {
     currentItems = items;
     const srcEl = document.getElementById("discover-source");
     srcEl.textContent = tmdbConfigured
       ? "Source: TMDb + IMDb"
-      : `Source: ${sourceLabel || "IMDb"}`;
+      : `Source: ${formatSourceLabel(sourceLabel)}`;
 
     const grid = document.getElementById("discover-grid");
     if (!items.length) {
@@ -309,7 +324,7 @@
     if (lib?.stream_url) {
       streamBtn = `<button type="button" class="btn ${lib.is_live_download ? "btn-live" : "btn-primary"} btn-sm" data-stream-idx="${idx}">${lib.is_live_download ? "Watch Live" : "Watch"}</button>`;
     } else if (item.imdb_id || item.tmdb_id) {
-      streamBtn = `<button type="button" class="btn btn-embed btn-sm" data-stream-idx="${idx}" title="Open third-party web embed (no local subtitle sync)">External Embed</button>`;
+      streamBtn = `<button type="button" class="btn btn-embed btn-sm" data-stream-idx="${idx}" title="Open third-party web embed (no local subtitle sync)">External Embed (No Local Subtitles)</button>`;
     } else if (loading) {
       streamBtn = `<button type="button" class="btn btn-embed btn-sm" disabled>Loading Embed...</button>`;
     }
@@ -411,11 +426,12 @@
   function renderCardHtml(item, idx) {
     const st = itemStatusHtml(item);
     const showOnCards = typeof getLiveStreamPreferences === "function" ? getLiveStreamPreferences().showOnCards : true;
+    const hasEmbedId = Boolean(item.imdb_id || item.tmdb_id);
     const actions = st.actions || `
-      <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add</button>
-      ${showOnCards
-        ? `<button type="button" class="btn btn-embed btn-sm" data-stream-idx="${idx}" title="Open third-party web embed (no local subtitle sync)">External Embed</button>`
-        : `<button type="button" class="btn btn-secondary btn-sm" data-req-idx="${idx}">Request</button>`}
+      <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add &amp; Search</button>
+      ${showOnCards && hasEmbedId
+        ? `<button type="button" class="btn btn-ghost btn-sm" data-stream-idx="${idx}" title="Open third-party web embed (no local subtitle sync)">Embed</button>`
+        : ""}
     `;
     const genreList = Array.isArray(item.genres) ? item.genres.filter(Boolean) : [];
     const genreText = genreList.join("/");
@@ -444,7 +460,7 @@
           <div class="discover-floating-actions">${actions}</div>
         </div>
         <div class="tile-body">
-          <h2 class="tile-title"><button type="button" class="tile-title-btn" tabindex="-1" data-detail-idx="${idx}">${esc(item.title)}</button></h2>
+          <h2 class="tile-title"><span class="tile-title-btn">${esc(item.title)}</span></h2>
           <div class="tile-meta" title="${metaLine}">${metaLine}</div>
         </div>
       </article>

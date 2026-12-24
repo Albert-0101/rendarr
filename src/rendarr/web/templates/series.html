@@ -75,6 +75,7 @@
       <div class="field">
         <label for="s-title">Title</label>
         <input class="input" id="s-title" required placeholder="Severance">
+        <div class="notice warn" id="s-dup-warn" hidden style="margin-top:8px"></div>
       </div>
       <details style="margin-bottom:14px">
         <summary class="muted" style="cursor:pointer;font-size:12.5px;font-weight:600">Metadata &amp; external IDs (auto-filled by lookup)</summary>
@@ -313,7 +314,7 @@
                 <span class="badge badge-neutral jf-badge-tr tabular">${s.episode_file_count}/${s.episode_count}</span>
                 ${playable ? `
                   <div class="jf-play-overlay" aria-hidden="true">
-                    <span class="jf-play-btn" data-open-ws="${s.id}">
+                    <span class="jf-play-btn">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
                     </span>
                   </div>
@@ -330,7 +331,7 @@
               </div>
             </div>
             <div class="tile-body">
-              <h2 class="tile-title"><a href="/series/${s.id}" tabindex="-1" class="tile-title-btn">${esc(s.title)}</a></h2>
+              <h2 class="tile-title"><span class="tile-title-btn">${esc(s.title)}</span></h2>
               <div class="tile-meta">${metaLine}</div>
             </div>
           </article>
@@ -457,12 +458,24 @@
     }
   });
 
+  function checkDuplicateSeriesTitle() {
+    const inp = document.getElementById("s-title");
+    const warn = document.getElementById("s-dup-warn");
+    if (!inp || !warn) return;
+    const raw = inp.value.trim().toLowerCase();
+    const matches = raw ? allSeries.filter(s => (s.title || "").trim().toLowerCase() === raw) : [];
+    warn.hidden = !matches.length;
+    warn.textContent = matches.length ? `Already in library: ${matches.map(s => `${s.title}${s.year ? ` (${s.year})` : ""}`).join(", ")}.` : "";
+  }
+  document.getElementById("s-title")?.addEventListener("input", checkDuplicateSeriesTitle);
+
   document.getElementById("series-filter").addEventListener("input", renderSeries);
   document.getElementById("series-sort").addEventListener("change", renderSeries);
   document.getElementById("btn-open-add-series").addEventListener("click", () => {
     pickedSeries = null;
     document.getElementById("add-series-form").reset();
     document.getElementById("s-lookup-results").hidden = true;
+    checkDuplicateSeriesTitle();
     document.getElementById("add-series-dialog").showModal();
   });
 

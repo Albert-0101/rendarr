@@ -164,11 +164,11 @@
       <div class="form-grid-2">
         <div class="field" style="margin-bottom:0">
           <label for="dc-cat-m">Movies Category</label>
-          <input class="input" id="dc-cat-m" value="rentarr-movies">
+          <input class="input" id="dc-cat-m" value="rendarr-movies">
         </div>
         <div class="field" style="margin-bottom:0">
           <label for="dc-cat-t">TV Category</label>
-          <input class="input" id="dc-cat-t" value="rentarr-tv">
+          <input class="input" id="dc-cat-t" value="rendarr-tv">
         </div>
       </div>
     </div>
@@ -184,7 +184,7 @@
 <script>
 (() => {
   const {
-    api, toast, renderErrorBanner, withBusyButton, confirm, formatBytes, formatSpeed, formatEta, esc,
+    api, toast, renderErrorBanner, withBusyButton, confirm, formatBytes, formatSpeed, formatEta, formatDateTime, esc,
     statusBadge, emptyState, refreshNavBadges, openPlayerModal, isInteractionActive,
   } = window.Rentarr;
 
@@ -411,12 +411,13 @@
               <tr>
                 <td class="client-name-cell">
                   <strong>${esc(c.name)}</strong>
-                  <div class="dim" style="font-size:11.5px">${esc(c.client_type)}</div>
+                  ${c.name.toLowerCase() !== c.client_type ? `<div class="dim" style="font-size:11.5px">${esc(c.client_type)}</div>` : ""}
                 </td>
                 <td class="col-hide-mobile" data-label="Type"><span class="badge badge-neutral">${esc(c.client_type)}</span></td>
                 <td class="mono muted client-endpoint-cell" data-label="Endpoint">${c.client_type === "builtin" ? "Built-in (local)" : `${c.use_ssl ? "https" : "http"}://${esc(c.host)}:${c.port}`}</td>
                 <td class="muted col-hide-mobile" data-label="Categories">${esc(c.category_movies)} / ${esc(c.category_tv)}</td>
                 <td class="btn-row client-actions-cell">
+                  <button type="button" class="btn btn-secondary btn-sm" data-edit-dc="${c.id}">Edit</button>
                   <button type="button" class="btn btn-secondary btn-sm" data-test-dc="${c.id}">Test</button>
                   <button type="button" class="btn btn-danger btn-sm" data-del-dc="${c.id}" data-dc-name="${esc(c.name)}">Delete</button>
                 </td>
@@ -492,8 +493,14 @@
   dcTypeEl.addEventListener("change", () => syncDcFields(true));
   syncDcFields(true);
 
+  let editingClientId = null;
+
   document.getElementById("btn-open-add-dc").addEventListener("click", () => {
+    editingClientId = null;
+    document.querySelector("#add-dc-dialog .modal-title").textContent = "Add Download Client";
+    document.getElementById("dc-save-btn").textContent = "Save Client";
     document.getElementById("add-dc-form").reset();
+    document.getElementById("dc-pass").placeholder = "";
     syncDcFields();
     document.getElementById("add-dc-dialog").showModal();
   });
@@ -557,8 +564,9 @@
     const saveBtn = document.getElementById("dc-save-btn");
     saveBtn.disabled = true;
     try {
-      await api("/api/download-clients", {
-        method: "POST",
+      const existing = editingClientId ? lastClients.find(c => c.id === editingClientId) : null;
+      await api(editingClientId ? `/api/download-clients/${editingClientId}` : "/api/download-clients", {
+        method: editingClientId ? "PUT" : "POST",
         body: JSON.stringify({
           name: document.getElementById("dc-name").value.trim(),
           client_type: document.getElementById("dc-type").value,
@@ -571,10 +579,12 @@
           category_movies: document.getElementById("dc-cat-m").value.trim(),
           category_tv: document.getElementById("dc-cat-t").value.trim(),
           use_ssl: document.getElementById("dc-ssl").checked,
+          enabled: existing ? existing.enabled : true,
         }),
       });
       document.getElementById("add-dc-dialog").close();
       e.target.reset();
+      editingClientId = null;
       syncDcFields();
       toast("Download client saved");
       loadAll();
@@ -614,7 +624,7 @@
       d.pieces_total ? `${d.pieces_completed || 0} / ${d.pieces_total}` : "—";
     document.getElementById("qd-hash").textContent = d.info_hash || d.external_id || "—";
     document.getElementById("qd-path").textContent = d.save_path || "—";
-    document.getElementById("qd-created").textContent = d.created_at ? new Date(d.created_at).toLocaleString() : "—";
+    document.getElementById("qd-created").textContent = d.created_at ? formatDateTime(d.created_at) : "—";
 
     const errEl = document.getElementById("qd-error");
     if (d.error_message) {
@@ -757,6 +767,30 @@
           renderErrorBanner(document.getElementById("queue-container"), err.message);
         }
       });
+      return;
+    }
+
+    const editDc = e.target.closest("[data-edit-dc]");
+    if (editDc) {
+      const cfg = lastClients.find(c => c.id === Number(editDc.dataset.editDc));
+      if (!cfg) return;
+      editingClientId = cfg.id;
+      document.querySelector("#add-dc-dialog .modal-title").textContent = "Edit Download Client";
+      document.getElementById("dc-save-btn").textContent = "Save Client";
+      document.getElementById("dc-type").value = cfg.client_type || "builtin";
+      syncDcFields(false);
+      document.getElementById("dc-name").value = cfg.name || "";
+      document.getElementById("dc-host").value = cfg.host || "localhost";
+      document.getElementById("dc-port").value = cfg.port ?? 8080;
+      document.getElementById("dc-user").value = cfg.username || "";
+      document.getElementById("dc-pass").value = "";
+      document.getElementById("dc-pass").placeholder = "Leave blank to keep existing";
+      document.getElementById("dc-url-base").value = cfg.url_base || "";
+      document.getElementById("dc-priority").value = cfg.priority ?? 1;
+      document.getElementById("dc-cat-m").value = cfg.category_movies || "rendarr-movies";
+      document.getElementById("dc-cat-t").value = cfg.category_tv || "rendarr-tv";
+      document.getElementById("dc-ssl").checked = Boolean(cfg.use_ssl);
+      document.getElementById("add-dc-dialog").showModal();
       return;
     }
 

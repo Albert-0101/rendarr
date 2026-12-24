@@ -284,7 +284,7 @@
       return;
     }
 
-    el.innerHTML = `<div class="table-wrap"><table>
+    el.innerHTML = `<div class="table-wrap table-wrap-cards"><table class="cards-table">
       <thead><tr><th>Media</th><th>Pipeline</th><th>Status</th><th>Progress</th><th>Size Delta</th><th>Actions</th></tr></thead>
       <tbody>${rows.map(j => {
         const pct = Math.round(j.progress || 0);
@@ -292,19 +292,19 @@
           ? `${formatBytes(j.source_size_bytes)} → ${formatBytes(j.output_size_bytes)}`
           : formatBytes(j.source_size_bytes);
         return `<tr>
-          <td>
+          <td class="cards-title-cell">
             <div><strong>${esc(j.title)}</strong></div>
             <div class="dim mono" style="font-size:11.5px;max-width:44ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(j.source_path)}">${esc(j.source_path)}</div>
           </td>
-          <td class="muted">${esc((j.source_codec || "?").toUpperCase())} → <strong>${esc((j.target_codec || "").toUpperCase())}</strong> (${esc((j.target_container || "").toUpperCase())})</td>
-          <td>${statusBadge(j.status)}</td>
-          <td style="min-width:150px">
+          <td class="muted" data-label="Pipeline">${esc((j.source_codec || "?").toUpperCase())} → <strong>${esc((j.target_codec || "").toUpperCase())}</strong> (${esc((j.target_container || "").toUpperCase())})</td>
+          <td data-label="Status">${statusBadge(j.status)}</td>
+          <td data-label="Progress" style="min-width:150px">
             <div class="progress-track"><div class="progress-fill ${j.status === "completed" ? "done" : ""}" style="width:${pct}%"></div></div>
             <div class="dim tabular" style="font-size:11.5px;margin-top:3px">${pct}%${j.fps ? ` · ${j.fps} fps` : ""}${j.eta_seconds != null && j.status === "running" ? ` · ETA ${formatEta(j.eta_seconds)}` : ""}</div>
             ${j.message ? `<div class="dim" style="font-size:11.5px">${esc(j.message)}</div>` : ""}
           </td>
-          <td class="tabular muted">${delta}</td>
-          <td class="btn-row">
+          <td class="tabular muted" data-label="Size">${delta}</td>
+          <td class="btn-row cards-actions-cell">
             ${(j.status === "queued" || j.status === "running") ? `<button type="button" class="btn btn-secondary btn-sm" data-tc-cancel="${j.id}">Cancel</button>` : ""}
             ${(j.status === "failed" || j.status === "cancelled") ? `<button type="button" class="btn btn-secondary btn-sm" data-tc-retry="${j.id}">Retry</button>` : ""}
             <button type="button" class="btn btn-ghost btn-sm" data-tc-del="${j.id}">Remove</button>
@@ -333,21 +333,21 @@
       return '<span class="badge badge-danger">Missing File</span>';
     };
 
-    el.innerHTML = `<div class="table-wrap"><table>
+    el.innerHTML = `<div class="table-wrap table-wrap-cards"><table class="cards-table">
       <thead><tr><th>Title</th><th>Type</th><th>Codec / Container</th><th>Size</th><th>Health</th><th>Action</th></tr></thead>
       <tbody>${rows.map(r => `<tr>
-        <td>
+        <td class="cards-title-cell">
           <div><strong>${esc(r.title)}</strong></div>
           <div class="dim mono" style="font-size:11.5px;max-width:44ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.file_path)}">${esc(r.file_path)}</div>
         </td>
-        <td><span class="badge badge-neutral">${esc(r.media_type)}</span></td>
-        <td class="muted">${esc((r.source_codec || "unknown").toUpperCase())} / ${esc((r.source_container || "").toUpperCase())}</td>
-        <td class="tabular muted">${formatBytes(r.size_bytes || 0)}</td>
-        <td>
+        <td data-label="Type"><span class="badge badge-neutral">${esc(r.media_type)}</span></td>
+        <td class="muted" data-label="Format">${esc((r.source_codec || "unknown").toUpperCase())} / ${esc((r.source_container || "").toUpperCase())}</td>
+        <td class="tabular muted" data-label="Size">${formatBytes(r.size_bytes || 0)}</td>
+        <td data-label="Health">
           ${badgeFor(r.audit_status)}
           <div class="dim" style="font-size:11.5px;margin-top:2px">${esc(r.reason || "")}</div>
         </td>
-        <td>
+        <td class="cards-actions-cell">
           ${(r.audit_status === "needs_transcode" || r.audit_status === "compliant") && !r.active_job_id
             ? `<button type="button" class="btn btn-secondary btn-sm" data-tc-queue-type="${esc(r.media_type)}" data-tc-queue-id="${r.media_id}">Queue</button>`
             : `<span class="dim">${r.active_job_id ? "In Queue" : "—"}</span>`}

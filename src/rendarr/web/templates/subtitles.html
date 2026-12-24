@@ -3,8 +3,8 @@
 <div class="notice info" id="subs-key-notice" hidden>
   <div class="notice-main">
     <div>
-      <strong>OpenSubtitles API key not configured.</strong>
-      <span class="muted">Torrent-folder subtitles and free Addic7ed online search still run automatically; add an OpenSubtitles API key in Settings for extra movie &amp; show coverage.</span>
+      <strong>Optional OpenSubtitles API key not set.</strong>
+      <span class="muted">Automatic torrent-folder, Podnapisi, and SubDL subtitle searches still run; configure an OpenSubtitles API key in Settings for extra catalog coverage.</span>
     </div>
   </div>
   <a href="/settings" class="btn btn-secondary btn-sm">Open Settings</a>
@@ -31,13 +31,15 @@
 
   async function loadMissing() {
     try {
-      const [rows, status] = await Promise.all([
+      const [rows, status, cfg] = await Promise.all([
         api("/api/subtitles/missing"),
         api("/api/system/status").catch(() => null),
+        api("/api/system/settings").catch(() => null),
       ]);
       allMissing = rows;
       if (status && status.integrations) {
-        document.getElementById("subs-key-notice").hidden = Boolean(status.integrations.opensubtitles_configured);
+        const osEnabled = cfg ? cfg.sub_provider_opensubtitles !== false : true;
+        document.getElementById("subs-key-notice").hidden = !osEnabled || Boolean(status.integrations.opensubtitles_configured);
       }
       renderMissing();
       refreshNavBadges();
@@ -76,16 +78,16 @@
       }
     };
 
-    el.innerHTML = `<div class="table-wrap"><table>
+    el.innerHTML = `<div class="table-wrap table-wrap-cards"><table class="cards-table">
       <thead><tr><th>Title</th><th>Type</th><th>Found</th><th>Missing</th><th>Action</th></tr></thead>
       <tbody>
         ${rows.map(r => `
           <tr>
-            <td><strong>${esc(r.title)}</strong></td>
-            <td><span class="badge badge-neutral">${esc(r.media_type)}</span></td>
-            <td>${(r.found_languages || []).map(l => `<span class="badge badge-ok">${esc(l)}</span>`).join(" ") || '<span class="dim">None</span>'}</td>
-            <td>${r.missing_languages.map(l => `<span class="badge badge-warn">${esc(l)}</span>`).join(" ")}</td>
-            <td class="btn-row">
+            <td class="cards-title-cell"><strong>${esc(r.title)}</strong></td>
+            <td data-label="Type"><span class="badge badge-neutral">${esc(r.media_type)}</span></td>
+            <td data-label="Found">${(r.found_languages || []).map(l => `<span class="badge badge-ok">${esc(l)}</span>`).join(" ") || '<span class="dim">None</span>'}</td>
+            <td data-label="Missing">${r.missing_languages.map(l => `<span class="badge badge-warn">${esc(l)}</span>`).join(" ")}</td>
+            <td class="btn-row cards-actions-cell">
               ${r.missing_languages.map(l => `<button type="button" class="btn btn-primary btn-sm" data-dl-sub data-type="${r.media_type}" data-id="${r.media_id}" data-lang="${esc(l)}">Fetch ${esc(formatLang(l))}</button>`).join("")}
             </td>
           </tr>

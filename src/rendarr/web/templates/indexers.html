@@ -7,25 +7,13 @@
   <div class="ledger-cell"><div class="skeleton-row"></div></div>
 </section>
 
-<div class="section-head" id="idx-configured-head" style="margin-top:0">
-  <h2 class="section-title">Configured Indexers</h2>
-  <div class="btn-row">
-    <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-select-idx" aria-pressed="false" hidden>Select</button>
-    <button type="button" class="btn btn-primary" id="btn-open-add-idx">+ Add Indexer</button>
-  </div>
-</div>
-
-<div class="panel" id="indexers-container" style="margin-bottom:24px">
-  <div class="panel-pad"><div class="skeleton-row"></div></div>
-</div>
-
-<div class="section-head">
+<div class="section-head" style="margin-top:0">
   <h2 class="section-title">Unified Release Search</h2>
 </div>
-<div class="panel panel-pad">
+<div class="panel panel-pad" style="margin-bottom:24px">
   <form id="idx-search-form" class="toolbar" style="margin-bottom:14px">
     <div class="toolbar-left" style="flex:1">
-      <input class="input" id="idx-q" required aria-label="Search releases across indexers" placeholder="Search releases across all enabled indexers..." style="flex:1;min-width:220px">
+      <input class="input" id="idx-q" type="search" required aria-label="Search releases across indexers" aria-keyshortcuts="/" placeholder="Search releases across all enabled indexers..." style="flex:1;min-width:220px">
       <select class="select" id="idx-type" aria-label="Search category" style="width:140px">
         <option value="search">All</option>
         <option value="movie">Movies</option>
@@ -40,6 +28,18 @@
       <p>Enter a title above to query all enabled indexers concurrently.</p>
     </div>
   </div>
+</div>
+
+<div class="section-head" id="idx-configured-head">
+  <h2 class="section-title">Configured Indexers</h2>
+  <div class="btn-row">
+    <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-select-idx" aria-pressed="false" hidden>Select</button>
+    <button type="button" class="btn btn-primary" id="btn-open-add-idx">+ Add Indexer</button>
+  </div>
+</div>
+
+<div class="panel" id="indexers-container">
+  <div class="panel-pad"><div class="skeleton-row"></div></div>
 </div>
 
 <dialog class="modal modal-wide" id="add-idx-dialog">
@@ -81,12 +81,13 @@
         <div class="field">
           <label for="ix-url">Base URL</label>
           <input class="input mono" id="ix-url" placeholder="http://localhost:9117/api/v2.0/indexers/all/results/torznab">
-          <span class="field-hint" id="ix-proto-hint">Enter your Torznab API endpoint and API key.</span>
+          <span class="field-hint" id="ix-proto-hint">Enter your Torznab (torrent) or Newznab (usenet) endpoint URL and API key (works with Jackett and Prowlarr).</span>
         </div>
       </div>
       <div class="field">
-        <label for="ix-seeds">Min Seeders</label>
+        <label for="ix-seeds">Minimum Seeders</label>
         <input class="input" id="ix-seeds" type="number" value="1" min="0">
+        <span class="field-hint">Releases with fewer peers seeding than this number are skipped during auto-grab.</span>
       </div>
       <div class="form-grid-2">
         <label class="checkbox-row"><input type="checkbox" id="ix-rss" checked> Enable RSS Sync</label>
@@ -342,9 +343,9 @@
             <td class="idx-select-col"><div class="idx-select-cell"><input type="checkbox" data-select-idx="${ix.id}" aria-label="Select ${esc(ix.name)}" tabindex="${selectionMode ? 0 : -1}" ${selectedIndexerIds.has(ix.id) ? "checked" : ""}></div></td>
             <td class="idx-name-cell"><strong>${esc(ix.name)}</strong></td>
             <td class="idx-proto-cell" data-label="Protocol"><span class="badge badge-neutral">${esc(ix.protocol)}</span></td>
-            <td class="mono muted idx-endpoint-cell" data-label="Endpoint">${esc(ix.base_url)}</td>
+            <td class="mono muted idx-endpoint-cell" data-label="Endpoint" title="${esc(ix.base_url)}">${esc(ix.base_url)}</td>
             <td class="tabular idx-seeds-cell" data-label="Min Seeds">${ix.min_seeders}</td>
-            <td class="idx-health-cell" data-label="Health">${ix.last_error ? `<span class="badge badge-danger" title="${esc(ix.last_error)}">Error</span><span class="idx-err-text">${esc(ix.last_error)}</span>` : (ix.enabled ? '<span class="badge badge-ok">Enabled</span>' : '<span class="badge badge-neutral">Disabled</span>')}</td>
+            <td class="idx-health-cell" data-label="Health">${ix.last_error ? `<span class="badge badge-danger" title="${esc(ix.last_error)}">Error</span><span class="idx-err-text">${esc(ix.last_error)}</span>` : (ix.enabled ? '<span class="muted">Healthy</span>' : '<span class="dim">Paused</span>')}</td>
             <td class="btn-row idx-actions-cell">
               <button type="button" class="btn btn-secondary btn-sm" data-edit-idx="${ix.id}">Edit</button>
               <button type="button" class="ix-switch${ix.enabled ? " is-on" : ""}" role="switch" aria-checked="${ix.enabled ? "true" : "false"}" aria-label="${esc(ix.name)} ${ix.enabled ? "On" : "Off"}" data-toggle-idx="${ix.id}" title="Turn ${esc(ix.name)} ${ix.enabled ? "Off" : "On"}">
@@ -449,6 +450,7 @@
           </div>
           <div class="ix-catalog-meta">
             ${alreadyAdded ? '<span class="badge badge-ok">Added</span>' : ""}
+            ${!item.needsKey && item.url ? '<span class="badge badge-info">Zero Setup</span>' : (item.url ? '<span class="badge badge-neutral">Jackett / Prowlarr</span>' : "")}
             <span class="badge badge-neutral">${esc(item.transport)}</span>
             <span class="badge badge-neutral">${esc(item.privacy)}</span>
           </div>
@@ -490,6 +492,31 @@
   }
 
   catalogSearchEl.addEventListener("input", renderCatalogList);
+  catalogSearchEl.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") {
+      const first = catalogListEl.querySelector("[data-select-catalog]");
+      if (first) { e.preventDefault(); first.focus(); }
+    }
+  });
+  catalogListEl.addEventListener("keydown", (e) => {
+    const opts = Array.from(catalogListEl.querySelectorAll("[data-select-catalog]"));
+    if (!opts.length) return;
+    const idx = opts.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      opts[(idx + 1) % opts.length].focus();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (idx <= 0) catalogSearchEl.focus();
+      else opts[idx - 1].focus();
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      opts[0].focus();
+    } else if (e.key === "End") {
+      e.preventDefault();
+      opts[opts.length - 1].focus();
+    }
+  });
 
   filterPillsEl.addEventListener("click", (e) => {
     const pill = e.target.closest("[data-ix-filter]");
@@ -768,23 +795,13 @@
       return;
     }
 
-    const inConfiguredArea = e.target.closest("#indexers-container, #idx-configured-head");
-    if (inConfiguredArea && allIndexers.length > 0 && !e.target.closest("button, a, input, label, select, .idx-bulk-bar")) {
+    if (selectionMode) {
       const row = e.target.closest("tr[data-idx-id]");
-      if (row) {
+      if (row && !e.target.closest("button, a, input, label, select, .idx-bulk-bar")) {
         const id = Number(row.dataset.idxId);
-        if (!selectionMode) {
-          selectedIndexerIds.add(id);
-          setSelectionMode(true);
-        } else {
-          if (selectedIndexerIds.has(id)) selectedIndexerIds.delete(id);
-          else selectedIndexerIds.add(id);
-          updateSelectionUi();
-        }
-      } else if (!selectionMode) {
-        setSelectionMode(true);
-      } else if (selectedIndexerIds.size === 0) {
-        setSelectionMode(false);
+        if (selectedIndexerIds.has(id)) selectedIndexerIds.delete(id);
+        else selectedIndexerIds.add(id);
+        updateSelectionUi();
       }
     }
   });

@@ -39,6 +39,32 @@ async def create_download_client(
     return cfg
 
 
+@router.put("/download-clients/{client_id}", response_model=DownloadClientOut)
+async def update_download_client(
+    client_id: int, payload: DownloadClientIn, session: AsyncSession = Depends(get_db)
+) -> DownloadClient:
+    cfg = await session.get(DownloadClient, client_id)
+    if not cfg:
+        raise HTTPException(status_code=404, detail="Download client not found")
+    dup = (
+        await session.execute(
+            select(DownloadClient).where(
+                DownloadClient.name == payload.name,
+                DownloadClient.id != client_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if dup:
+        raise HTTPException(status_code=409, detail="Download client with this name already exists")
+    for field, value in payload.model_dump().items():
+        if field == "password" and not value:
+            continue
+        setattr(cfg, field, value)
+    await session.commit()
+    await session.refresh(cfg)
+    return cfg
+
+
 @router.delete("/download-clients/{client_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_download_client(client_id: int, session: AsyncSession = Depends(get_db)) -> None:
     cfg = await session.get(DownloadClient, client_id)

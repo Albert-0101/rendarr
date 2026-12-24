@@ -121,14 +121,21 @@ window.Rendarr = (() => {
       headers: { "Content-Type": "application/json", ...(options.headers || {}) },
       ...options,
     };
-    const resp = await fetch(path, cfg);
+    let resp;
+    try {
+      resp = await fetch(path, cfg);
+    } catch {
+      throw new Error("Could not reach the Rendarr server. Check that it is still running.");
+    }
     if (resp.status === 204) return null;
     const text = await resp.text();
     let data = null;
     try {
       data = text ? JSON.parse(text) : null;
     } catch {
-      data = { detail: text };
+      data = text && resp.status >= 500
+        ? { detail: `Server returned an unexpected response (${resp.status}).` }
+        : { detail: text };
     }
     if (!resp.ok) {
       const msg = (data && (data.detail || data.message)) || `Request failed (${resp.status})`;
@@ -266,11 +273,29 @@ window.Rendarr = (() => {
     return `${h}h ${m % 60}m`;
   }
 
+  function parseUtcDate(isoString) {
+    if (!isoString) return null;
+    if (isoString instanceof Date) return Number.isNaN(isoString.getTime()) ? null : isoString;
+    let raw = String(isoString).trim();
+    if (!raw) return null;
+    // Backend SQLite/FastAPI timestamps are UTC ISO strings without a trailing Z / offset.
+    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw)) {
+      raw = raw.replace(" ", "T") + "Z";
+    }
+    const parsed = new Date(raw);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  function formatDateTime(isoString) {
+    const d = parseUtcDate(isoString);
+    return d ? d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : (isoString ? String(isoString) : "—");
+  }
+
   function relativeTime(isoString) {
     if (!isoString) return "Never";
-    const then = new Date(isoString).getTime();
-    if (Number.isNaN(then)) return String(isoString);
-    const diffSec = Math.round((Date.now() - then) / 1000);
+    const parsed = parseUtcDate(isoString);
+    if (!parsed) return String(isoString);
+    const diffSec = Math.round((Date.now() - parsed.getTime()) / 1000);
     if (Math.abs(diffSec) < 45) return "Just now";
     const diffMin = Math.round(diffSec / 60);
     if (Math.abs(diffMin) < 60) return diffMin > 0 ? `${diffMin}m ago` : `in ${-diffMin}m`;
@@ -278,7 +303,7 @@ window.Rendarr = (() => {
     if (Math.abs(diffHr) < 24) return diffHr > 0 ? `${diffHr}h ago` : `in ${-diffHr}h`;
     const diffDay = Math.round(diffHr / 24);
     if (Math.abs(diffDay) < 14) return diffDay > 0 ? `${diffDay}d ago` : `in ${-diffDay}d`;
-    return new Date(isoString).toLocaleDateString();
+    return parsed.toLocaleDateString();
   }
 
   function esc(str) {
@@ -1363,16 +1388,22 @@ window.Rendarr = (() => {
         }
       };
 
-      document.getElementById("ob-skip-btn").addEventListener("click", async () => {
-        const skipBtn = document.getElementById("ob-skip-btn");
-        skipBtn.disabled = true;
+      const closeBtn = document.getElementById("ob-close-btn");
+      const skipOnboarding = async () => {
+        if (skipBtn) skipBtn.disabled = true;
+        if (closeBtn) closeBtn.disabled = true;
         try {
           await api("/api/system/onboarding/skip", { method: "POST" });
           finishSetup("Added default indexers and built-in torrent downloader");
         } catch (err) {
           toast(err.message, "error");
-          skipBtn.disabled = false;
+          if (skipBtn) skipBtn.disabled = false;
+          if (closeBtn) closeBtn.disabled = false;
         }
+      };
+      skipBtn?.addEventListener("click", skipOnboarding);
+      closeBtn?.addEventListener("click", () => {
+        if (dlg.open) dlg.close();
       });
 
       document.getElementById("onboarding-form").addEventListener("submit", async (e) => {
@@ -1499,9 +1530,13 @@ window.Rendarr = (() => {
 
     lastPlayerOpts = { url, embedUrl, embedSources: sources, title, subtitle, mediaType, mediaId };
     setPlayerStatus("");
+    const prefs = getPlayerPreferences();
     document.getElementById("sp-title").textContent = title || "Now Playing";
     const subEl = document.getElementById("sp-subtitle");
-    if (subEl) subEl.textContent = subtitle || "";
+    if (subEl) {
+      const qNote = !isEmbed && prefs.quality && prefs.quality !== "auto" ? `Preferred: ${prefs.quality}` : "";
+      subEl.textContent = [subtitle, qNote].filter(Boolean).join(" · ");
+    }
 
     if (isEmbed && embed) {
       video.pause();
@@ -1557,6 +1592,38 @@ window.Rendarr = (() => {
       });
       video.addEventListener("canplay", () => setPlayerStatus(""));
       video.addEventListener("playing", () => setPlayerStatus(""));
+      video.addEventListener("ended", async () => {
+        const opts = lastPlayerOpts;
+        if (!dlg.open || !opts || opts.mediaType !== "episode" || !opts.mediaId) return;
+        if (!getPlayerPreferences().autoplayNext) return;
+        try {
+          const watchData = await api("/api/watch");
+          const allSeries = Array.isArray(watchData?.series) ? watchData.series : [];
+          let foundNext = null;
+          let foundSeries = null;
+          for (const s of allSeries) {
+            const eps = Array.isArray(s.playable_episodes) ? s.playable_episodes : [];
+            const sorted = [...eps].sort((a, b) => (a.season_number - b.season_number) || (a.episode_number - b.episode_number));
+            const curIdx = sorted.findIndex((ep) => ep.id === opts.mediaId);
+            if (curIdx >= 0 && curIdx + 1 < sorted.length) {
+              foundSeries = s;
+              foundNext = sorted[curIdx + 1];
+              break;
+            }
+          }
+          if (foundNext && foundNext.stream_url) {
+            const code = `S${String(foundNext.season_number).padStart(2, "0")}E${String(foundNext.episode_number).padStart(2, "0")}`;
+            toast(`Autoplaying ${foundSeries.title} ${code}`);
+            openPlayerModal({
+              url: foundNext.stream_url,
+              title: `${foundSeries.title} · ${code}`,
+              subtitle: foundNext.title || "",
+              mediaType: "episode",
+              mediaId: foundNext.id,
+            });
+          }
+        } catch {}
+      });
       video.addEventListener("error", () => {
         if (!video.getAttribute("src")) return;
         const isLive = Boolean(lastPlayerOpts?.subtitle && /live|download/i.test(lastPlayerOpts.subtitle));
@@ -1625,6 +1692,7 @@ window.Rendarr = (() => {
   }
 
   function setSidebarGroupExpanded(activeKey) {
+    const accordionOn = document.documentElement.dataset.sidebarAccordion === "true";
     const groups = Array.from(document.querySelectorAll(".sidebar .nav-group[data-nav-group]"));
     groups.forEach((group) => {
       const key = group.dataset.navGroup;
@@ -1632,7 +1700,10 @@ window.Rendarr = (() => {
       group.classList.toggle("collapsed", !expanded);
       const labelBtn = group.querySelector(".nav-group-label");
       const itemsEl = group.querySelector(".nav-group-items");
-      if (labelBtn) labelBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
+      if (labelBtn) {
+        if (accordionOn) labelBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
+        else labelBtn.removeAttribute("aria-expanded");
+      }
       if (itemsEl) itemsEl.inert = !expanded;
     });
   }
@@ -1841,9 +1912,32 @@ window.Rendarr = (() => {
       });
     }
 
+    const shortcutsDlg = document.getElementById("shortcuts-dialog");
+    const openShortcutsDialog = () => {
+      if (!shortcutsDlg) return;
+      if (!shortcutsDlg.open) shortcutsDlg.showModal();
+    };
+    document.getElementById("sidebar-shortcuts-btn")?.addEventListener("click", openShortcutsDialog);
+    document.getElementById("shortcuts-close-btn")?.addEventListener("click", () => shortcutsDlg?.close());
+    document.getElementById("shortcuts-done-btn")?.addEventListener("click", () => shortcutsDlg?.close());
+
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && sidebar?.classList.contains("open")) {
         setSidebarOpen(false, { restoreFocus: true });
+      }
+      if (
+        e.key === "?" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !document.activeElement?.isContentEditable &&
+        !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
+      ) {
+        if (!document.querySelector("dialog[open]")) {
+          e.preventDefault();
+          openShortcutsDialog();
+          return;
+        }
       }
       if (
         e.key === "/" &&
@@ -1953,7 +2047,8 @@ window.Rendarr = (() => {
     const cta = document.getElementById("android-install-cta");
     const sub = document.getElementById("android-install-sub");
     if (banner) {
-      banner.hidden = standalone || dismissed || !(android || (mobileViewport && Boolean(deferredInstallPrompt)));
+      const onOverview = window.location.pathname === "/";
+      banner.hidden = !onOverview || standalone || dismissed || !(android || (mobileViewport && Boolean(deferredInstallPrompt)));
     }
     if (title) {
       title.textContent = android ? "Install Rendarr on Android" : "Install Rendarr App";
@@ -2567,6 +2662,33 @@ window.Rendarr = (() => {
     return { grabbed: Boolean(res?.grabbed), cancelled: false };
   }
 
+  function clearBrowserPreferences() {
+    const keys = [
+      "rentarr-theme",
+      "rentarr-density",
+      "rentarr-sidebar-accordion",
+      "rentarr-sidebar-group",
+      "rentarr-landing-page",
+      "rentarr-sub-lang",
+      "rentarr-player-quality",
+      "rentarr-autoplay-next",
+      "rentarr-ls-provider",
+      "rentarr-ls-custom-url",
+      "rentarr-ls-prefer-library",
+      "rentarr-ls-show-on-cards",
+      "rentarr-ls-show-switcher",
+      "rentarr-android-install-dismissed",
+      "rendarr-lib-tab",
+      "rendarr-lib-view",
+    ];
+    try {
+      keys.forEach((k) => localStorage.removeItem(k));
+    } catch {}
+    applyTheme("dark", { animate: false });
+    applyDensity("comfortable");
+    applySidebarAccordion(false);
+  }
+
   return {
     api,
     toast,
@@ -2580,6 +2702,8 @@ window.Rendarr = (() => {
     formatBytes,
     formatSpeed,
     formatEta,
+    parseUtcDate,
+    formatDateTime,
     relativeTime,
     esc,
     posterFallbackHtml,
@@ -2591,6 +2715,7 @@ window.Rendarr = (() => {
     applyTheme,
     applyDensity,
     applySidebarAccordion,
+    clearBrowserPreferences,
     getPlayerPreferences,
     getLiveStreamPreferences,
     refreshNavBadges,

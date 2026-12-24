@@ -2,7 +2,7 @@
 {% block content %}
 <div class="toolbar">
   <div class="breadcrumbs">
-    <a href="/series" class="inline-link">TV Series</a>
+    <a href="/library?tab=series" class="inline-link">Library</a>
     <span aria-hidden="true">/</span>
     <span id="crumb-title">Loading...</span>
   </div>
@@ -92,8 +92,16 @@
         </div>
       `;
 
-      document.getElementById("btn-search-series")?.addEventListener("click", (e) => {
-        withBusyButton(e.currentTarget, "Searching...", async ({ signal }) => {
+      document.getElementById("btn-search-series")?.addEventListener("click", async (e) => {
+        const btn = e.currentTarget;
+        const ok = await confirm({
+          title: "Search Missing Episodes",
+          message: `Search indexers and auto-grab releases for missing monitored episodes of "${seriesData.title}"?`,
+          confirmLabel: "Search Missing",
+          danger: false,
+        });
+        if (!ok) return;
+        withBusyButton(btn, "Searching...", async ({ signal }) => {
           try {
             const res = await api(`/api/series/${SERIES_ID}/search`, { method: "POST", signal });
             toast(
@@ -132,7 +140,7 @@
         if (!ok) return;
         try {
           await api(`/api/series/${SERIES_ID}`, { method: "DELETE" });
-          window.location.href = "/series";
+          window.location.href = "/library?tab=series";
         } catch (err) {
           toast(err.message, "error");
         }
@@ -177,24 +185,24 @@
                 <button type="button" class="btn btn-secondary btn-sm" data-season-mon="${sNum}" data-val="${eps.some(e => !e.monitored) ? 'true' : 'false'}">${eps.some(e => !e.monitored) ? "Monitor All" : "Unmonitor All"}</button>
               </div>
             </div>
-            <div class="table-wrap">
-              <table>
+            <div class="table-wrap table-wrap-cards">
+              <table class="cards-table">
                 <thead><tr><th>#</th><th>Title</th><th>Air Date</th><th>Status</th><th>Quality</th><th>Subtitles</th><th>Actions</th></tr></thead>
                 <tbody>
                   ${eps.map(ep => {
                     const tag = `S${String(ep.season_number).padStart(2, "0")}E${String(ep.episode_number).padStart(2, "0")}`;
                     return `
                       <tr>
-                        <td class="tabular muted">E${String(ep.episode_number).padStart(2, "0")}</td>
-                        <td>
+                        <td class="tabular muted" data-label="Episode">E${String(ep.episode_number).padStart(2, "0")}</td>
+                        <td class="cards-title-cell">
                           <div><strong>${esc(ep.title)}</strong></div>
                           ${ep.overview ? `<div class="dim" style="font-size:12px;max-width:48ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(ep.overview)}">${esc(ep.overview)}</div>` : ""}
                         </td>
-                        <td class="tabular muted">${ep.air_date || "TBA"}</td>
-                        <td>${ep.has_file ? '<span class="badge badge-ok">Downloaded</span>' : (ep.is_live_download ? '<span class="badge badge-live"><span class="live-dot" aria-hidden="true"></span>Live Download</span>' : (ep.monitored ? '<span class="badge badge-warn">Missing</span>' : '<span class="badge badge-neutral">Unmonitored</span>'))}</td>
-                        <td class="muted">${esc(ep.quality || "—")}</td>
-                        <td>${(ep.subtitles_found || []).map(l => `<span class="badge badge-neutral">${esc(l)}</span>`).join(" ") || '<span class="dim">—</span>'}</td>
-                        <td class="btn-row">
+                        <td class="tabular muted" data-label="Air Date">${ep.air_date || "TBA"}</td>
+                        <td data-label="Status">${ep.has_file ? '<span class="badge badge-ok">Downloaded</span>' : (ep.is_live_download ? '<span class="badge badge-live"><span class="live-dot" aria-hidden="true"></span>Live Download</span>' : (ep.monitored ? '<span class="badge badge-warn">Missing</span>' : '<span class="badge badge-neutral">Unmonitored</span>'))}</td>
+                        <td class="muted" data-label="Quality">${esc(ep.quality || "—")}</td>
+                        <td data-label="Subtitles">${(ep.subtitles_found || []).map(l => `<span class="badge badge-neutral">${esc(l)}</span>`).join(" ") || '<span class="dim">—</span>'}</td>
+                        <td class="btn-row cards-actions-cell">
                           ${(ep.playable || ep.has_file) ? `<button type="button" class="btn ${ep.is_live_download && !ep.has_file ? 'btn-live' : 'btn-primary'} btn-sm" data-ep-watch="${ep.id}" data-has-file="${ep.has_file ? 'true' : 'false'}" data-label="${esc(tag + " - " + ep.title)}">${ep.is_live_download && !ep.has_file ? "Watch Live" : "Watch"}</button>` : ""}
                           <button type="button" class="btn btn-secondary btn-sm" data-ep-search="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Auto-Grab</button>
                           <button type="button" class="btn btn-ghost btn-sm" data-ep-releases="${ep.id}" data-s="${ep.season_number}" data-e="${ep.episode_number}">Releases</button>

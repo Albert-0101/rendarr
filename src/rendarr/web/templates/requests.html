@@ -64,7 +64,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, withBusyButton, confirm, relativeTime, esc, statusBadge, emptyState, refreshNavBadges } = window.Rentarr;
+  const { api, toast, withBusyButton, confirm, formatDateTime, relativeTime, esc, statusBadge, emptyState, refreshNavBadges } = window.Rentarr;
   let allReqs = [];
   let statusFilter = "all";
 
@@ -116,12 +116,12 @@
       return;
     }
 
-    el.innerHTML = `<div class="table-wrap"><table>
+    el.innerHTML = `<div class="table-wrap table-wrap-cards"><table class="cards-table">
       <thead><tr><th>Media</th><th>Type</th><th>Requested By</th><th>Status</th><th>Requested</th><th>Actions</th></tr></thead>
       <tbody>
         ${rows.map(r => `
           <tr>
-            <td>
+            <td class="cards-title-cell">
               <div style="display:flex;align-items:center;gap:10px">
                 ${r.poster_url ? `<img class="thumb-sm" src="${esc(r.poster_url)}" alt="">` : ""}
                 <div>
@@ -130,11 +130,11 @@
                 </div>
               </div>
             </td>
-            <td><span class="badge badge-neutral">${r.media_type === "movie" ? "Movie" : "TV Series"}</span></td>
-            <td class="muted">${esc(r.requested_by)}</td>
-            <td>${statusBadge(r.status)}</td>
-            <td class="dim tabular" title="${esc(new Date(r.created_at).toLocaleString())}">${relativeTime(r.created_at)}</td>
-            <td class="btn-row">
+            <td data-label="Type"><span class="badge badge-neutral">${r.media_type === "movie" ? "Movie" : "TV Series"}</span></td>
+            <td class="muted" data-label="By">${esc(r.requested_by)}</td>
+            <td data-label="Status">${statusBadge(r.status)}</td>
+            <td class="dim tabular" data-label="Requested" title="${esc(formatDateTime(r.created_at))}">${relativeTime(r.created_at)}</td>
+            <td class="btn-row cards-actions-cell">
               ${r.status === "pending" ? `<button type="button" class="btn btn-primary btn-sm" data-req-act="approve" data-id="${r.id}">Approve</button><button type="button" class="btn btn-danger btn-sm" data-req-act="decline" data-id="${r.id}">Decline</button>` : ""}
               <button type="button" class="btn btn-ghost btn-sm" data-req-del="${r.id}" data-req-title="${esc(r.title)}">Remove</button>
             </td>

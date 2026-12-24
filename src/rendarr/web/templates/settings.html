@@ -224,7 +224,7 @@
               <option value="copy">Copy</option>
               <option value="move">Move</option>
             </select>
-            <span class="field-hint">Hardlink saves disk space while continuing to seed.</span>
+            <span class="field-hint">Hardlink creates a zero-extra-space pointer on the same drive so torrents keep seeding without duplicating files.</span>
           </div>
           <div class="field">
             <label for="st-min-seeders">Global Minimum Seeders</label>
@@ -333,7 +333,7 @@
     <div class="field">
       <label class="checkbox-row">
         <input type="checkbox" id="st-ls-show-on-cards" checked>
-        Show Live Stream button directly on Discover poster cards
+        Show External Embed button on Discover cards
       </label>
     </div>
     <div class="field" style="margin-bottom:0">
@@ -437,6 +437,7 @@
             <option value="720p">720p</option>
             <option value="480p">480p</option>
           </select>
+          <span class="field-hint">Shown as your preferred target during playback; local files and single-source torrent streams play at native resolution.</span>
         </div>
         <div class="field" style="margin-bottom:0">
           <label class="checkbox-row">
@@ -518,9 +519,9 @@
 <!-- TAB: DANGER ZONE -->
 <div class="settings-tab-panel settings-measure" id="settings-panel-danger" role="tabpanel" aria-labelledby="settings-tab-danger" data-settings-panel="danger" hidden>
   <div class="section-head">
-    <h2 class="section-title">Danger Zone</h2>
+    <h2 class="section-title">Queue &amp; History Cleanup</h2>
   </div>
-  <div class="panel danger-zone-list">
+  <div class="panel danger-zone-list" style="margin-bottom:20px">
     <div class="danger-zone-row">
       <div class="danger-zone-meta">
         <div class="danger-zone-title">Clear Download Queue</div>
@@ -535,6 +536,12 @@
       </div>
       <button type="button" class="btn btn-danger btn-sm" id="btn-dz-clear-history">Clear History</button>
     </div>
+  </div>
+
+  <div class="section-head">
+    <h2 class="section-title">Destructive Library &amp; Full Resets</h2>
+  </div>
+  <div class="panel danger-zone-list">
     <div class="danger-zone-row">
       <div class="danger-zone-meta">
         <div class="danger-zone-title">Clear Library Database</div>
@@ -650,6 +657,7 @@
       </div>
       <div class="field" style="margin-bottom:0">
         <label id="qp-allowed-label">Allowed Qualities</label>
+        <input class="input" id="qp-chip-filter" type="search" placeholder="Filter qualities (e.g. 2160p, Bluray, WEBDL)..." aria-label="Filter quality chips" style="margin-bottom:8px">
         <input type="hidden" id="qp-allowed" value="2160p,1080p,720p">
         <div class="chip-group" id="qp-allowed-chips" role="group" aria-labelledby="qp-allowed-label">
           <button type="button" class="chip-toggle is-active" data-qp-chip="2160p" aria-pressed="true">2160p (Any 4K)</button>
@@ -696,6 +704,7 @@
       </div>
       <div class="field" style="margin-bottom:0">
         <label id="sp-langs-label">Subtitle Languages</label>
+        <input class="input" id="sp-chip-filter" type="search" placeholder="Filter languages (e.g. Spanish, ja, ar)..." aria-label="Filter language chips" style="margin-bottom:8px">
         <input type="hidden" id="sp-langs" value="en,fr">
         <div class="chip-group" id="sp-lang-chips" role="group" aria-labelledby="sp-langs-label">
           <button type="button" class="chip-toggle is-active" data-sp-chip="en" aria-pressed="true">English (en)</button>
@@ -746,13 +755,17 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, withBusyButton, confirm, formatBytes, relativeTime, esc, applyTheme, refreshNavBadges, emptyState, copyText, getMobileAccessInfo, triggerPwaInstall, isStandalonePwa, openOnboardingWizard } = window.Rentarr;
+  const { api, toast, withBusyButton, confirm, formatBytes, formatDateTime, relativeTime, esc, applyTheme, refreshNavBadges, emptyState, copyText, getMobileAccessInfo, triggerPwaInstall, isStandalonePwa, openOnboardingWizard } = window.Rentarr;
 
   function syncFallbackCard() {
     // Inline settings workspace requires no modal fallback card.
   }
 
+  const dirtyForms = new Set();
+
   function setFormDirty(formId, dirty) {
+    if (dirty) dirtyForms.add(formId);
+    else dirtyForms.delete(formId);
     const badge = document.querySelector(`[data-dirty-badge="${formId}"]`);
     if (badge) badge.hidden = !dirty;
   }
@@ -763,6 +776,13 @@
     const mark = () => setFormDirty(formId, true);
     form.addEventListener("input", mark);
     form.addEventListener("change", mark);
+  });
+
+  window.addEventListener("beforeunload", (e) => {
+    if (dirtyForms.size > 0) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
   });
 
   async function initSettingsMobileCard() {
@@ -801,8 +821,41 @@
   // Category tabs
   const validTabs = ["general", "automation", "downloads", "livestream", "appearance", "miscellaneous", "danger"];
   const tabBtns = Array.from(document.querySelectorAll("[data-settings-tab]"));
+  const tabListEl = document.querySelector(".settings-modal-sidebar");
+  let activeSettingsTab = "general";
+
+  function syncTabOrientation() {
+    if (!tabListEl) return;
+    const horizontal = Boolean(window.matchMedia && window.matchMedia("(max-width: 920px)").matches);
+    tabListEl.setAttribute("aria-orientation", horizontal ? "horizontal" : "vertical");
+  }
+  syncTabOrientation();
+  window.addEventListener("resize", syncTabOrientation, { passive: true });
+
+  async function trySwitchSettingsTab(nextTab, { focusTab = false } = {}) {
+    if (nextTab === activeSettingsTab) return;
+    const currentPanel = document.querySelector(`[data-settings-panel="${activeSettingsTab}"]`);
+    const dirtyFormInPanel = currentPanel && Array.from(dirtyForms).some(id => currentPanel.querySelector(`#${id}`));
+    if (dirtyFormInPanel) {
+      const leave = await confirm({
+        title: "Unsaved Changes",
+        message: "This settings tab has unsaved changes. Switch tabs anyway without saving?",
+        confirmLabel: "Switch Tabs",
+      });
+      if (!leave) return;
+      Array.from(dirtyForms).forEach(id => {
+        if (currentPanel.querySelector(`#${id}`)) setFormDirty(id, false);
+      });
+    }
+    activateSettingsTab(nextTab, { focusTab });
+    try {
+      history.replaceState(null, "", `#${nextTab}`);
+    } catch {}
+  }
+
   function activateSettingsTab(tabName, { focusTab = false } = {}) {
     const target = validTabs.includes(tabName) ? tabName : "general";
+    activeSettingsTab = target;
     tabBtns.forEach((btn) => {
       const isMatch = btn.dataset.settingsTab === target;
       btn.classList.toggle("active", isMatch);
@@ -816,13 +869,7 @@
   }
   tabBtns.forEach((btn, idx) => {
     btn.addEventListener("click", () => {
-      const tab = btn.dataset.settingsTab;
-      activateSettingsTab(tab);
-      try {
-        history.replaceState(null, "", `#${tab}`);
-      } catch {
-        // ignore
-      }
+      trySwitchSettingsTab(btn.dataset.settingsTab);
     });
     btn.addEventListener("keydown", (e) => {
       let nextIdx = -1;
@@ -832,11 +879,7 @@
       else if (e.key === "End") nextIdx = tabBtns.length - 1;
       if (nextIdx >= 0) {
         e.preventDefault();
-        const nextTab = tabBtns[nextIdx].dataset.settingsTab;
-        activateSettingsTab(nextTab, { focusTab: true });
-        try {
-          history.replaceState(null, "", `#${nextTab}`);
-        } catch {}
+        trySwitchSettingsTab(tabBtns[nextIdx].dataset.settingsTab, { focusTab: true });
       }
     });
   });
@@ -975,8 +1018,19 @@
 
   const lsProviderEl = bindLocalPref("st-ls-provider", "rentarr-ls-provider", "auto", "Default live stream provider updated");
   const lsCustomUrlEl = bindLocalPref("st-ls-custom-url", "rentarr-ls-custom-url", "", "Custom embed URL updated");
+  if (lsCustomUrlEl) {
+    let customUrlTimer = null;
+    lsCustomUrlEl.addEventListener("input", () => {
+      clearTimeout(customUrlTimer);
+      customUrlTimer = setTimeout(() => {
+        try {
+          localStorage.setItem("rentarr-ls-custom-url", String(lsCustomUrlEl.value || "").trim());
+        } catch {}
+      }, 250);
+    });
+  }
   const lsPreferLibEl = bindLocalPref("st-ls-prefer-library", "rentarr-ls-prefer-library", true, "Live stream library preference updated", true);
-  const lsShowCardsEl = bindLocalPref("st-ls-show-on-cards", "rentarr-ls-show-on-cards", true, "Discover card Live Stream button preference updated", true);
+  const lsShowCardsEl = bindLocalPref("st-ls-show-on-cards", "rentarr-ls-show-on-cards", true, "Discover card Embed button preference updated", true);
   const lsShowSwitcherEl = bindLocalPref("st-ls-show-switcher", "rentarr-ls-show-switcher", true, "Player provider switcher preference updated", true);
 
   const rerunBtn = document.getElementById("btn-rerun-onboarding");
@@ -1031,6 +1085,11 @@
   });
 
   let currentQualityProfiles = [];
+  let currentSubtitleProfiles = [];
+  let currentRootFolders = [];
+  let editingQpId = null;
+  let editingSpId = null;
+  let editingRfId = null;
   let draggedQpId = null;
 
   function renderQualityProfiles(qps) {
@@ -1060,6 +1119,7 @@
           <div class="qp-row-actions">
             <button type="button" class="btn btn-secondary btn-sm" data-move-qp="${q.id}" data-dir="-1" title="Move up" aria-label="Move ${esc(q.name)} up" ${idx === 0 ? "disabled" : ""}>&uarr;</button>
             <button type="button" class="btn btn-secondary btn-sm" data-move-qp="${q.id}" data-dir="1" title="Move down" aria-label="Move ${esc(q.name)} down" ${idx === currentQualityProfiles.length - 1 ? "disabled" : ""}>&darr;</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-edit-qp="${q.id}">Edit</button>
             <button type="button" class="btn btn-danger btn-sm" data-del-qp="${q.id}" data-label="${esc(q.name)}">Delete</button>
           </div>
         </div>
@@ -1136,22 +1196,24 @@
         const tasks = (status && Array.isArray(status.tasks)) ? status.tasks : [];
         schedEl.innerHTML = tasks.length
           ? `<div class="table-wrap"><table><thead><tr><th>Job</th><th>Schedule</th><th>Next Run</th></tr></thead><tbody>${
-              tasks.map(t => `<tr><td><strong>${esc(t.name || t.id)}</strong></td><td class="muted">${esc(t.trigger || "Scheduled")}</td><td class="tabular muted">${t.next_run_time ? relativeTime(t.next_run_time) : "Paused"}</td></tr>`).join("")
+              tasks.map(t => `<tr><td><strong>${esc(t.name || t.id)}</strong></td><td class="muted">${esc(t.interval || t.trigger || "Scheduled")}</td><td class="tabular muted" title="${(t.next_run || t.next_run_time) ? esc(formatDateTime(t.next_run || t.next_run_time)) : ""}">${(t.next_run || t.next_run_time) ? relativeTime(t.next_run || t.next_run_time) : "Paused"}</td></tr>`).join("")
             }</tbody></table></div>`
           : emptyState({ title: "Scheduler inactive", description: "Background automation jobs are currently disabled." });
       }
 
       renderQualityProfiles(qps);
+      currentSubtitleProfiles = sps || [];
+      currentRootFolders = rfs || [];
 
-      document.getElementById("sp-list").innerHTML = sps.length
+      document.getElementById("sp-list").innerHTML = currentSubtitleProfiles.length
         ? `<div class="table-wrap"><table class="settings-wrap-table"><thead><tr><th>Name</th><th>Languages</th><th></th></tr></thead><tbody>${
-            sps.map(s => `<tr><td><strong>${esc(s.name)}</strong></td><td class="muted">${esc(s.languages.join(", "))}</td><td style="text-align:right"><button type="button" class="btn btn-danger btn-sm" data-del-sp="${s.id}" data-label="${esc(s.name)}">Delete</button></td></tr>`).join("")
+            currentSubtitleProfiles.map(s => `<tr><td><strong>${esc(s.name)}</strong></td><td class="muted">${esc(s.languages.join(", "))}</td><td class="btn-row" style="justify-content:flex-end"><button type="button" class="btn btn-secondary btn-sm" data-edit-sp="${s.id}">Edit</button><button type="button" class="btn btn-danger btn-sm" data-del-sp="${s.id}" data-label="${esc(s.name)}">Delete</button></td></tr>`).join("")
           }</tbody></table></div>`
         : emptyState({ title: "No subtitle profiles", description: "Add a language profile to track missing subtitles." });
 
-      document.getElementById("rf-list").innerHTML = rfs.length
+      document.getElementById("rf-list").innerHTML = currentRootFolders.length
         ? `<div class="table-wrap"><table class="settings-wrap-table"><thead><tr><th>Path</th><th>Type</th><th>Free</th><th></th></tr></thead><tbody>${
-            rfs.map(r => `<tr><td class="mono">${esc(r.path)}</td><td><span class="badge badge-neutral">${esc(r.media_type)}</span></td><td class="tabular muted">${r.free_space_bytes ? formatBytes(r.free_space_bytes) : "—"}</td><td style="text-align:right"><button type="button" class="btn btn-danger btn-sm" data-del-rf="${r.id}" data-label="${esc(r.path)}">Delete</button></td></tr>`).join("")
+            currentRootFolders.map(r => `<tr><td class="mono">${esc(r.path)}</td><td><span class="badge badge-neutral">${esc(r.media_type)}</span></td><td class="tabular muted">${r.free_space_bytes ? formatBytes(r.free_space_bytes) : "—"}</td><td class="btn-row" style="justify-content:flex-end"><button type="button" class="btn btn-secondary btn-sm" data-edit-rf="${r.id}">Edit</button><button type="button" class="btn btn-danger btn-sm" data-del-rf="${r.id}" data-label="${esc(r.path)}">Delete</button></td></tr>`).join("")
           }</tbody></table></div>`
         : emptyState({ title: "No root folders", description: "Add a folder path where Rendarr stores Movies or TV Series." });
       ["settings-form-general", "settings-form-automation", "settings-form-downloads", "settings-form-misc"].forEach((id) => setFormDirty(id, false));
@@ -1390,6 +1452,21 @@
     });
   });
 
+  function syncLocalPrefInputs() {
+    if (defaultSubLangEl) defaultSubLangEl.value = "";
+    if (densityEl) densityEl.value = "comfortable";
+    if (sidebarAccordionEl) sidebarAccordionEl.checked = false;
+    if (landingEl) landingEl.value = "/";
+    if (playerQualityEl) playerQualityEl.value = "auto";
+    if (autoplayNextEl) autoplayNextEl.checked = false;
+    if (lsProviderEl) lsProviderEl.value = "auto";
+    if (lsCustomUrlEl) lsCustomUrlEl.value = "";
+    if (lsPreferLibEl) lsPreferLibEl.checked = true;
+    if (lsShowCardsEl) lsShowCardsEl.checked = true;
+    if (lsShowSwitcherEl) lsShowSwitcherEl.checked = true;
+    syncThemeDropdown();
+  }
+
   document.getElementById("btn-full-reset").addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     const ok = await confirm({
@@ -1405,14 +1482,10 @@
           method: "POST",
           body: JSON.stringify({ confirmation: "RESET" }),
         });
-        try {
-          localStorage.removeItem("rentarr-theme");
-          localStorage.removeItem("rentarr-sub-lang");
-        } catch (err) {
-          toast(`App data reset, but browser preferences could not be reset: ${err.message}`, "error");
-          return;
+        if (typeof window.Rentarr.clearBrowserPreferences === "function") {
+          window.Rentarr.clearBrowserPreferences();
         }
-        applyTheme("dark");
+        syncLocalPrefInputs();
         await loadSettings();
         refreshNavBadges();
         toast("Application reset; files on disk were preserved.");
@@ -1433,38 +1506,10 @@
     if (!ok) return;
     withBusyButton(btn, "Resetting...", async () => {
       try {
-        [
-          "rentarr-theme",
-          "rentarr-sub-lang",
-          "rentarr-density",
-          "rentarr-sidebar-accordion",
-          "rentarr-sidebar-group",
-          "rentarr-landing-page",
-          "rentarr-player-quality",
-          "rentarr-autoplay-next",
-          "rentarr-ls-provider",
-          "rentarr-ls-custom-url",
-          "rentarr-ls-prefer-library",
-          "rentarr-ls-show-on-cards",
-          "rentarr-ls-show-switcher",
-          "rendarr-install-dismissed",
-        ].forEach((k) => {
-          localStorage.removeItem(k);
-        });
-        applyTheme("dark");
-        if (typeof window.Rentarr.applyDensity === "function") window.Rentarr.applyDensity("comfortable");
-        if (typeof window.Rentarr.applySidebarAccordion === "function") window.Rentarr.applySidebarAccordion(false);
-        if (defaultSubLangEl) defaultSubLangEl.value = "";
-        if (densityEl) densityEl.value = "comfortable";
-        if (sidebarAccordionEl) sidebarAccordionEl.checked = false;
-        if (landingEl) landingEl.value = "/";
-        if (playerQualityEl) playerQualityEl.value = "auto";
-        if (autoplayNextEl) autoplayNextEl.checked = false;
-        if (lsProviderEl) lsProviderEl.value = "auto";
-        if (lsCustomUrlEl) lsCustomUrlEl.value = "";
-        if (lsPreferLibEl) lsPreferLibEl.checked = true;
-        if (lsShowCardsEl) lsShowCardsEl.checked = true;
-        if (lsShowSwitcherEl) lsShowSwitcherEl.checked = true;
+        if (typeof window.Rentarr.clearBrowserPreferences === "function") {
+          window.Rentarr.clearBrowserPreferences();
+        }
+        syncLocalPrefInputs();
         toast("Browser preferences reset.");
       } catch (err) {
         toast(err.message, "error");
@@ -1475,11 +1520,21 @@
   function syncChipGroup(containerId, hiddenInputId, attrName, defaultValues) {
     const box = document.getElementById(containerId);
     const hidden = document.getElementById(hiddenInputId);
-    if (!box || !hidden) return { reset: () => {} };
+    if (!box || !hidden) return { reset: () => {}, setValues: () => {}, syncValue: () => {} };
     const syncValue = () => {
       const active = Array.from(box.querySelectorAll(`[${attrName}][aria-pressed="true"]`))
         .map(btn => btn.getAttribute(attrName));
       hidden.value = active.join(",");
+    };
+    const setValues = (vals) => {
+      const wanted = Array.isArray(vals) ? vals : [];
+      box.querySelectorAll(`[${attrName}]`).forEach(btn => {
+        const val = btn.getAttribute(attrName);
+        const active = wanted.includes(val);
+        btn.setAttribute("aria-pressed", String(active));
+        btn.classList.toggle("is-active", active);
+      });
+      syncValue();
     };
     box.addEventListener("click", (e) => {
       const btn = e.target.closest(`[${attrName}]`);
@@ -1490,15 +1545,8 @@
       syncValue();
     });
     return {
-      reset: () => {
-        box.querySelectorAll(`[${attrName}]`).forEach(btn => {
-          const val = btn.getAttribute(attrName);
-          const active = defaultValues.includes(val);
-          btn.setAttribute("aria-pressed", String(active));
-          btn.classList.toggle("is-active", active);
-        });
-        syncValue();
-      },
+      reset: () => setValues(defaultValues),
+      setValues,
       syncValue,
     };
   }
@@ -1531,17 +1579,41 @@
     });
   }
 
+  document.getElementById("qp-chip-filter")?.addEventListener("input", (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll("[data-qp-chip]").forEach((chip) => {
+      chip.hidden = Boolean(q && !chip.textContent.toLowerCase().includes(q) && !chip.dataset.qpChip.toLowerCase().includes(q));
+    });
+  });
+
+  document.getElementById("sp-chip-filter")?.addEventListener("input", (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll("[data-sp-chip]").forEach((chip) => {
+      chip.hidden = Boolean(q && !chip.textContent.toLowerCase().includes(q) && !chip.dataset.spChip.toLowerCase().includes(q));
+    });
+  });
+
   document.getElementById("btn-add-rf").addEventListener("click", () => {
+    editingRfId = null;
+    document.querySelector("#rf-dialog .modal-title").textContent = "Add Root Folder";
     document.getElementById("rf-form").reset();
     document.getElementById("rf-dialog").showModal();
   });
   document.getElementById("btn-add-qp").addEventListener("click", () => {
+    editingQpId = null;
+    document.querySelector("#qp-dialog .modal-title").textContent = "Add Quality Profile";
     document.getElementById("qp-form").reset();
+    const qf = document.getElementById("qp-chip-filter");
+    if (qf) { qf.value = ""; qf.dispatchEvent(new Event("input")); }
     qpChips.reset();
     document.getElementById("qp-dialog").showModal();
   });
   document.getElementById("btn-add-sp").addEventListener("click", () => {
+    editingSpId = null;
+    document.querySelector("#sp-dialog .modal-title").textContent = "Add Subtitle Profile";
     document.getElementById("sp-form").reset();
+    const sf = document.getElementById("sp-chip-filter");
+    if (sf) { sf.value = ""; sf.dispatchEvent(new Event("input")); }
     spChips.reset();
     document.getElementById("sp-dialog").showModal();
   });
@@ -1551,16 +1623,19 @@
     const btn = document.getElementById("rf-save-btn");
     btn.disabled = true;
     try {
-      await api("/api/system/root-folders", {
-        method: "POST",
+      const existingRf = editingRfId ? currentRootFolders.find(r => r.id === editingRfId) : null;
+      await api(editingRfId ? `/api/system/root-folders/${editingRfId}` : "/api/system/root-folders", {
+        method: editingRfId ? "PUT" : "POST",
         body: JSON.stringify({
           path: document.getElementById("rf-path").value.trim(),
           media_type: document.getElementById("rf-type").value,
+          is_default: existingRf ? Boolean(existingRf.is_default) : false,
         }),
       });
       document.getElementById("rf-dialog").close();
       e.target.reset();
-      toast("Root folder added");
+      toast(editingRfId ? "Root folder updated" : "Root folder added");
+      editingRfId = null;
       loadSettings();
     } catch (err) {
       toast(err.message, "error");
@@ -1574,8 +1649,9 @@
     const btn = document.getElementById("qp-save-btn");
     btn.disabled = true;
     try {
-      await api("/api/system/quality-profiles", {
-        method: "POST",
+      const existingQp = editingQpId ? currentQualityProfiles.find(q => q.id === editingQpId) : null;
+      await api(editingQpId ? `/api/system/quality-profiles/${editingQpId}` : "/api/system/quality-profiles", {
+        method: editingQpId ? "PUT" : "POST",
         body: JSON.stringify({
           name: document.getElementById("qp-name").value.trim(),
           cutoff: document.getElementById("qp-cutoff").value,
@@ -1583,11 +1659,13 @@
           min_size_mb: Number(document.getElementById("qp-min-size").value || 0),
           max_size_mb: Number(document.getElementById("qp-max-size").value || 50000),
           allowed_qualities: document.getElementById("qp-allowed").value.split(",").map(s => s.trim()).filter(Boolean),
+          sort_order: existingQp ? existingQp.sort_order : undefined,
         }),
       });
       document.getElementById("qp-dialog").close();
       e.target.reset();
-      toast("Quality profile added");
+      toast(editingQpId ? "Quality profile updated" : "Quality profile added");
+      editingQpId = null;
       loadSettings();
     } catch (err) {
       toast(err.message, "error");
@@ -1601,8 +1679,8 @@
     const btn = document.getElementById("sp-save-btn");
     btn.disabled = true;
     try {
-      await api("/api/system/subtitle-profiles", {
-        method: "POST",
+      await api(editingSpId ? `/api/system/subtitle-profiles/${editingSpId}` : "/api/system/subtitle-profiles", {
+        method: editingSpId ? "PUT" : "POST",
         body: JSON.stringify({
           name: document.getElementById("sp-name").value.trim(),
           languages: document.getElementById("sp-langs").value.split(",").map(s => s.trim()).filter(Boolean),
@@ -1610,7 +1688,8 @@
       });
       document.getElementById("sp-dialog").close();
       e.target.reset();
-      toast("Subtitle profile added");
+      toast(editingSpId ? "Subtitle profile updated" : "Subtitle profile added");
+      editingSpId = null;
       loadSettings();
     } catch (err) {
       toast(err.message, "error");
@@ -1663,6 +1742,62 @@
         [reordered[idx], reordered[targetIdx]] = [reordered[targetIdx], reordered[idx]];
         await saveQualityProfileOrder(reordered.map(q => q.id));
       }
+      return;
+    }
+
+    const editQpBtn = e.target.closest("[data-edit-qp]");
+    if (editQpBtn) {
+      const q = currentQualityProfiles.find(item => item.id === Number(editQpBtn.dataset.editQp));
+      if (!q) return;
+      editingQpId = q.id;
+      document.querySelector("#qp-dialog .modal-title").textContent = "Edit Quality Profile";
+      document.getElementById("qp-name").value = q.name || "";
+      document.getElementById("qp-cutoff").value = q.cutoff || "1080p";
+      document.getElementById("qp-min-size").value = q.min_size_mb ?? 100;
+      document.getElementById("qp-max-size").value = q.max_size_mb ?? 50000;
+      document.getElementById("qp-upgrade").checked = q.upgrade_allowed !== false;
+      const qf = document.getElementById("qp-chip-filter");
+      if (qf) { qf.value = ""; qf.dispatchEvent(new Event("input")); }
+      qpChips.setValues(q.allowed_qualities || []);
+      document.getElementById("qp-dialog").showModal();
+      return;
+    }
+
+    const editSpBtn = e.target.closest("[data-edit-sp]");
+    if (editSpBtn) {
+      const s = currentSubtitleProfiles.find(item => item.id === Number(editSpBtn.dataset.editSp));
+      if (!s) return;
+      editingSpId = s.id;
+      document.querySelector("#sp-dialog .modal-title").textContent = "Edit Subtitle Profile";
+      document.getElementById("sp-name").value = s.name || "";
+      const sf = document.getElementById("sp-chip-filter");
+      if (sf) { sf.value = ""; sf.dispatchEvent(new Event("input")); }
+      const box = document.getElementById("sp-lang-chips");
+      for (const code of (s.languages || [])) {
+        if (!box.querySelector(`[data-sp-chip="${CSS.escape(code)}"]`)) {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "chip-toggle";
+          chip.setAttribute("data-sp-chip", code);
+          chip.setAttribute("aria-pressed", "false");
+          chip.textContent = code.toUpperCase();
+          box.appendChild(chip);
+        }
+      }
+      spChips.setValues(s.languages || []);
+      document.getElementById("sp-dialog").showModal();
+      return;
+    }
+
+    const editRfBtn = e.target.closest("[data-edit-rf]");
+    if (editRfBtn) {
+      const r = currentRootFolders.find(item => item.id === Number(editRfBtn.dataset.editRf));
+      if (!r) return;
+      editingRfId = r.id;
+      document.querySelector("#rf-dialog .modal-title").textContent = "Edit Root Folder";
+      document.getElementById("rf-path").value = r.path || "";
+      document.getElementById("rf-type").value = r.media_type || "movie";
+      document.getElementById("rf-dialog").showModal();
       return;
     }
 

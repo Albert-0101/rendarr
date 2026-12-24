@@ -312,6 +312,23 @@ async def reorder_quality_profiles(
     return ordered
 
 
+@router.put("/quality-profiles/{profile_id}", response_model=QualityProfileOut)
+async def update_quality_profile(
+    profile_id: int, payload: QualityProfileIn, session: AsyncSession = Depends(get_db)
+) -> QualityProfile:
+    qp = await session.get(QualityProfile, profile_id)
+    if not qp:
+        raise HTTPException(status_code=404, detail="Quality profile not found")
+    data = payload.model_dump()
+    if data.get("sort_order") is None:
+        data.pop("sort_order", None)
+    for field, value in data.items():
+        setattr(qp, field, value)
+    await session.commit()
+    await session.refresh(qp)
+    return qp
+
+
 @router.delete("/quality-profiles/{profile_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_quality_profile(profile_id: int, session: AsyncSession = Depends(get_db)) -> None:
     qp = await session.get(QualityProfile, profile_id)
@@ -336,6 +353,20 @@ async def create_subtitle_profile(
 ) -> SubtitleProfile:
     sp = SubtitleProfile(**payload.model_dump())
     session.add(sp)
+    await session.commit()
+    await session.refresh(sp)
+    return sp
+
+
+@router.put("/subtitle-profiles/{profile_id}", response_model=SubtitleProfileOut)
+async def update_subtitle_profile(
+    profile_id: int, payload: SubtitleProfileIn, session: AsyncSession = Depends(get_db)
+) -> SubtitleProfile:
+    sp = await session.get(SubtitleProfile, profile_id)
+    if not sp:
+        raise HTTPException(status_code=404, detail="Subtitle profile not found")
+    for field, value in payload.model_dump().items():
+        setattr(sp, field, value)
     await session.commit()
     await session.refresh(sp)
     return sp
@@ -374,6 +405,25 @@ async def create_root_folder(
     p.mkdir(parents=True, exist_ok=True)
     rf = RootFolder(path=str(p), media_type=payload.media_type, is_default=payload.is_default)
     session.add(rf)
+    await session.commit()
+    await session.refresh(rf)
+    dto = RootFolderOut.model_validate(rf)
+    dto.free_space_bytes = shutil.disk_usage(p).free
+    return dto
+
+
+@router.put("/root-folders/{folder_id}", response_model=RootFolderOut)
+async def update_root_folder(
+    folder_id: int, payload: RootFolderIn, session: AsyncSession = Depends(get_db)
+) -> RootFolderOut:
+    rf = await session.get(RootFolder, folder_id)
+    if not rf:
+        raise HTTPException(status_code=404, detail="Root folder not found")
+    p = Path(payload.path).expanduser().resolve()
+    p.mkdir(parents=True, exist_ok=True)
+    rf.path = str(p)
+    rf.media_type = payload.media_type
+    rf.is_default = payload.is_default
     await session.commit()
     await session.refresh(rf)
     dto = RootFolderOut.model_validate(rf)

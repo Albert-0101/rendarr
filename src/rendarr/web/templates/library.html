@@ -26,19 +26,25 @@
       <button type="button" class="jf-tab active" data-lib-view="grid">Cards</button>
       <button type="button" class="jf-tab" data-lib-view="table">Table</button>
     </div>
+    <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-select-lib" aria-pressed="false">Select</button>
   </div>
   <div class="toolbar-right">
-    <details class="toolbar-more">
-      <summary class="btn btn-secondary btn-sm btn-more-icon" aria-label="More options" title="More options">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
-      </summary>
-      <div class="toolbar-more-menu">
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-search-all" title="Search all missing TV shows and movies">Search All</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-scan">Scan Disk</button>
-      </div>
-    </details>
+    <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-search-all" title="Search all missing TV shows and movies">Search All</button>
+    <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-scan">Scan Disk</button>
     <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-add-series">+ Add TV Show</button>
     <button type="button" class="btn btn-primary btn-sm" id="btn-lib-add-movie">+ Add Movie</button>
+  </div>
+</div>
+
+<div class="panel panel-pad bulk-bar" id="lib-bulk-bar" hidden>
+  <span class="badge badge-info tabular" id="lib-bulk-count">0 selected</span>
+  <div class="btn-row">
+    <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-select-visible">Select Visible</button>
+    <button type="button" class="btn btn-secondary btn-sm" data-bulk-lib="monitor">Monitor</button>
+    <button type="button" class="btn btn-secondary btn-sm" data-bulk-lib="pause">Pause</button>
+    <button type="button" class="btn btn-secondary btn-sm" data-bulk-lib="search">Auto-Grab</button>
+    <button type="button" class="btn btn-danger btn-sm" data-bulk-lib="delete">Delete</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="btn-lib-clear-select">Done</button>
   </div>
 </div>
 
@@ -96,6 +102,7 @@
       <div class="field">
         <label for="lm-title">Title</label>
         <input class="input" id="lm-title" required placeholder="Arrival">
+        <div class="notice warn" id="lm-dup-warn" hidden style="margin-top:8px"></div>
       </div>
       <details style="margin-bottom:14px">
         <summary class="muted" style="cursor:pointer;font-size:12.5px;font-weight:600">Metadata &amp; external IDs (auto-filled by lookup)</summary>
@@ -155,6 +162,7 @@
       <div class="field">
         <label for="ls-title">Title</label>
         <input class="input" id="ls-title" required placeholder="Severance">
+        <div class="notice warn" id="ls-dup-warn" hidden style="margin-top:8px"></div>
       </div>
       <details style="margin-bottom:14px">
         <summary class="muted" style="cursor:pointer;font-size:12.5px;font-weight:600">Metadata &amp; external IDs (auto-filled by lookup)</summary>
@@ -215,6 +223,24 @@
   if (initialLibQuery) document.getElementById("lib-filter").value = initialLibQuery;
   let pickedMovie = null;
   let pickedSeries = null;
+  let libSelectMode = false;
+  const selectedLibKeys = new Set();
+
+  function updateLibBulkBar() {
+    const bar = document.getElementById("lib-bulk-bar");
+    const countEl = document.getElementById("lib-bulk-count");
+    const toggleBtn = document.getElementById("btn-toggle-select-lib");
+    if (toggleBtn) {
+      toggleBtn.classList.toggle("active", libSelectMode);
+      toggleBtn.setAttribute("aria-pressed", String(libSelectMode));
+      toggleBtn.textContent = libSelectMode ? "Cancel Select" : "Select";
+    }
+    if (bar) bar.hidden = !libSelectMode;
+    if (countEl) countEl.textContent = `${selectedLibKeys.size} selected`;
+    bar?.querySelectorAll("[data-bulk-lib]").forEach(btn => {
+      btn.disabled = selectedLibKeys.size === 0;
+    });
+  }
 
   const isPlayableMovie = m => Boolean(m.playable || m.has_file || m.is_live_download || m.stream_url);
   const isLiveMovie = m => Boolean(m.is_live_download && !m.has_file);
@@ -274,21 +300,24 @@
       : `data-open-lib-movie="${m.id}" aria-label="View metadata for ${esc(m.title)}"`;
     const genreText = Array.isArray(m.genres) && m.genres.length ? esc(m.genres.slice(0, 2).join("/")) : "";
     const metaLine = `${m.year || "Movie"}${m.runtime_minutes ? ` · ${m.runtime_minutes}m` : ""}${genreText ? ` · ${genreText}` : ""}${!m.monitored ? " · Paused" : ""}`;
+    const itemKey = `movie:${m.id}`;
+    const isSelected = selectedLibKeys.has(itemKey);
     return `
-      <article class="media-tile jf-card poster-card">
+      <article class="media-tile jf-card poster-card ${isSelected ? "is-selected" : ""}">
         <div class="poster-stage">
           <div class="poster-box">
-            <button type="button" class="poster-trigger" ${cardAttr}>
+            <button type="button" class="poster-trigger" ${libSelectMode ? `data-lib-select-key="${itemKey}" aria-label="Select ${esc(m.title)}"` : cardAttr}>
               ${m.poster_url
                 ? `<img src="${esc(m.poster_url)}" alt="${esc(m.title)}" loading="lazy" referrerpolicy="no-referrer">`
                 : posterFallbackHtml()
               }
             </button>
+            ${libSelectMode ? `<label class="lib-select-check" onclick="event.stopPropagation()"><input type="checkbox" data-lib-check="${itemKey}" ${isSelected ? "checked" : ""} aria-label="Select ${esc(m.title)}"></label>` : ""}
             <span class="badge jf-badge-tl ${badgeCls}">${badgeLabel}</span>
             ${m.quality && String(m.quality).toLowerCase() !== "unknown" ? `<span class="badge badge-neutral jf-badge-tr">${esc(m.quality)}</span>` : ""}
             ${playable ? `
               <div class="jf-play-overlay" aria-hidden="true">
-                <span class="jf-play-btn" data-watch-lib-movie="${m.id}">
+                <span class="jf-play-btn">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
                 </span>
               </div>
@@ -304,7 +333,7 @@
           </div>
         </div>
         <div class="tile-body">
-          <h2 class="tile-title"><button type="button" class="tile-title-btn" tabindex="-1" ${cardAttr}>${esc(m.title)}</button></h2>
+          <h2 class="tile-title"><span class="tile-title-btn">${esc(m.title)}</span></h2>
           <div class="tile-meta">${metaLine}</div>
         </div>
       </article>
@@ -319,19 +348,21 @@
     const hasMissing = !s.episode_count || s.episode_file_count < s.episode_count;
     const genreText = Array.isArray(s.genres) && s.genres.length ? esc(s.genres.slice(0, 3).join("/")) : "";
     const metaLine = `${s.year || "TV Series"}${s.network ? ` · ${esc(s.network)}` : ""}${genreText ? ` · ${genreText}` : ""}${!s.monitored ? " · Paused" : ""}`;
-    const triggerHtml = isWatchMode
-      ? `<button type="button" class="poster-trigger" data-open-lib-ws="${s.id}" aria-label="Browse ${esc(s.title)} playable episodes">`
-      : `<a href="/series/${s.id}" class="poster-trigger" aria-label="Open ${esc(s.title)}">`;
-    const triggerClose = isWatchMode ? `</button>` : `</a>`;
-    const titleHtml = isWatchMode
-      ? `<button type="button" class="tile-title-btn" tabindex="-1" data-open-lib-ws="${s.id}">${esc(s.title)}</button>`
-      : `<a href="/series/${s.id}" tabindex="-1" class="tile-title-btn">${esc(s.title)}</a>`;
+    const itemKey = `series:${s.id}`;
+    const isSelected = selectedLibKeys.has(itemKey);
+    const triggerHtml = libSelectMode
+      ? `<button type="button" class="poster-trigger" data-lib-select-key="${itemKey}" aria-label="Select ${esc(s.title)}">`
+      : (isWatchMode
+        ? `<button type="button" class="poster-trigger" data-open-lib-ws="${s.id}" aria-label="Browse ${esc(s.title)} playable episodes">`
+        : `<a href="/series/${s.id}" class="poster-trigger" aria-label="Open ${esc(s.title)}">`);
+    const triggerClose = (libSelectMode || isWatchMode) ? `</button>` : `</a>`;
+    const titleHtml = `<span class="tile-title-btn">${esc(s.title)}</span>`;
     const topLeftBadge = isWatchMode
       ? `<span class="badge ${live ? 'badge-live' : 'badge-ok'} jf-badge-tl tabular">${live ? '<span class="live-dot" aria-hidden="true"></span>' : ''}${s.playable_count} playable${live ? ` (${s.live_download_count} live)` : ""}</span>`
       : `<span class="badge jf-badge-tl ${live ? 'badge-live' : (s.monitored ? 'badge-ok' : 'badge-neutral')}">${live ? `<span class="live-dot" aria-hidden="true"></span>${s.live_download_count} Live` : (s.monitored ? (libTab === "series" ? "Monitored" : "TV") : "Paused")}</span>`;
 
     return `
-      <article class="media-tile jf-card poster-card">
+      <article class="media-tile jf-card poster-card ${isSelected ? "is-selected" : ""}">
         <div class="poster-stage">
           <div class="poster-box">
             ${triggerHtml}
@@ -340,11 +371,12 @@
                 : posterFallbackHtml()
               }
             ${triggerClose}
+            ${libSelectMode ? `<label class="lib-select-check" onclick="event.stopPropagation()"><input type="checkbox" data-lib-check="${itemKey}" ${isSelected ? "checked" : ""} aria-label="Select ${esc(s.title)}"></label>` : ""}
             ${topLeftBadge}
             <span class="badge badge-neutral jf-badge-tr tabular">${s.episode_file_count}/${s.episode_count}</span>
             ${playable ? `
               <div class="jf-play-overlay" aria-hidden="true">
-                <span class="jf-play-btn" data-open-lib-ws="${s.id}">
+                <span class="jf-play-btn">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
                 </span>
               </div>
@@ -357,7 +389,7 @@
           </div>
           <div class="poster-floating-actions">
             ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-open-lib-ws="${s.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
-            ${hasMissing ? `<button type="button" class="btn btn-secondary btn-sm" data-auto-lib-series="${s.id}" aria-label="Auto-grab missing episodes for ${esc(s.title)}">Auto-Grab</button>` : ""}
+            ${!playable && hasMissing ? `<button type="button" class="btn btn-secondary btn-sm" data-auto-lib-series="${s.id}" aria-label="Auto-grab missing episodes for ${esc(s.title)}">Auto-Grab</button>` : ""}
             <a href="/series/${s.id}" class="btn ${playable ? 'btn-secondary' : 'btn-primary'} btn-sm">Episodes</a>
           </div>
         </div>
@@ -407,16 +439,19 @@
         movies.forEach(m => {
           const playable = isPlayableMovie(m);
           const live = isLiveMovie(m);
+          const itemKey = `movie:${m.id}`;
+          const isSelected = selectedLibKeys.has(itemKey);
           tableRows.push(`
-            <tr>
-              <td><button type="button" class="btn btn-ghost btn-sm" style="padding:0;height:auto;color:var(--accent-text);font-weight:600" data-open-lib-movie="${m.id}">${esc(m.title)}</button></td>
-              <td class="col-hide-mobile"><span class="badge badge-neutral">Movie</span></td>
-              <td class="tabular muted">${m.year || "—"}</td>
-              <td><button type="button" class="btn btn-sm ${m.monitored ? 'btn-secondary' : 'btn-ghost'}" data-toggle-lib-movie="${m.id}" data-val="${!m.monitored}">${m.monitored ? "Monitored" : "Unmonitored"}</button></td>
-              <td>${m.has_file ? '<span class="badge badge-ok">Downloaded</span>' : (live ? '<span class="badge badge-live"><span class="live-dot" aria-hidden="true"></span>Live Download</span>' : '<span class="badge badge-warn">Missing</span>')}</td>
-              <td class="muted col-hide-mobile">${esc(m.quality || "—")}</td>
-              <td class="tabular muted col-hide-mobile">${m.file_size_bytes ? formatBytes(m.file_size_bytes) : "—"}</td>
-              <td class="btn-row">
+            <tr class="${isSelected ? "is-selected" : ""}">
+              ${libSelectMode ? `<td><input type="checkbox" data-lib-check="${itemKey}" ${isSelected ? "checked" : ""} aria-label="Select ${esc(m.title)}"></td>` : ""}
+              <td class="cards-title-cell"><button type="button" class="btn btn-ghost btn-sm" style="padding:0;height:auto;color:var(--accent-text);font-weight:600" data-open-lib-movie="${m.id}">${esc(m.title)}</button></td>
+              <td class="col-hide-mobile" data-label="Type"><span class="badge badge-neutral">Movie</span></td>
+              <td class="tabular muted" data-label="Year">${m.year || "—"}</td>
+              <td data-label="Monitoring"><button type="button" class="btn btn-sm ${m.monitored ? 'btn-secondary' : 'btn-ghost'}" data-toggle-lib-movie="${m.id}" data-val="${!m.monitored}">${m.monitored ? "Monitored" : "Unmonitored"}</button></td>
+              <td data-label="Status">${m.has_file ? '<span class="badge badge-ok">Downloaded</span>' : (live ? '<span class="badge badge-live"><span class="live-dot" aria-hidden="true"></span>Live Download</span>' : '<span class="badge badge-warn">Missing</span>')}</td>
+              <td class="muted col-hide-mobile" data-label="Quality">${esc(m.quality || "—")}</td>
+              <td class="tabular muted col-hide-mobile" data-label="Size">${m.file_size_bytes ? formatBytes(m.file_size_bytes) : "—"}</td>
+              <td class="btn-row cards-actions-cell">
                 ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-watch-lib-movie="${m.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
                 <button type="button" class="btn btn-secondary btn-sm" data-auto-lib-movie="${m.id}" aria-label="Auto-grab best release for ${esc(m.title)}">Auto-Grab</button>
                 <button type="button" class="btn btn-secondary btn-sm" data-search-lib-movie="${m.id}" data-title="${esc(m.title)}" data-year="${m.year || ""}">Releases</button>
@@ -431,19 +466,22 @@
           const playable = s.playable_count > 0;
           const live = s.live_download_count > 0;
           const pct = s.episode_count ? Math.round((s.episode_file_count / s.episode_count) * 100) : 0;
+          const itemKey = `series:${s.id}`;
+          const isSelected = selectedLibKeys.has(itemKey);
           tableRows.push(`
-            <tr>
-              <td><a href="/series/${s.id}" style="color:var(--accent-text);font-weight:600">${esc(s.title)}</a></td>
-              <td class="col-hide-mobile"><span class="badge badge-neutral">TV Show</span></td>
-              <td class="tabular muted">${s.year || "—"}</td>
-              <td><button type="button" class="btn btn-sm ${s.monitored ? 'btn-secondary' : 'btn-ghost'}" data-toggle-lib-series="${s.id}" data-val="${!s.monitored}">${s.monitored ? "Monitored" : "Paused"}</button></td>
-              <td style="min-width:155px">
+            <tr class="${isSelected ? "is-selected" : ""}">
+              ${libSelectMode ? `<td><input type="checkbox" data-lib-check="${itemKey}" ${isSelected ? "checked" : ""} aria-label="Select ${esc(s.title)}"></td>` : ""}
+              <td class="cards-title-cell"><a href="/series/${s.id}" style="color:var(--accent-text);font-weight:600">${esc(s.title)}</a></td>
+              <td class="col-hide-mobile" data-label="Type"><span class="badge badge-neutral">TV Show</span></td>
+              <td class="tabular muted" data-label="Year">${s.year || "—"}</td>
+              <td data-label="Monitoring"><button type="button" class="btn btn-sm ${s.monitored ? 'btn-secondary' : 'btn-ghost'}" data-toggle-lib-series="${s.id}" data-val="${!s.monitored}">${s.monitored ? "Monitored" : "Paused"}</button></td>
+              <td data-label="Progress" style="min-width:155px">
                 <div class="progress-track"><div class="progress-fill ${pct === 100 && s.episode_count > 0 ? 'done' : ''}" style="width:${pct}%"></div></div>
                 <span class="dim tabular" style="font-size:11.5px">${s.episode_file_count} / ${s.episode_count} files${playable ? ` · ${s.playable_count} playable` : ""}${live ? ` · ${s.live_download_count} live` : ""}</span>
               </td>
-              <td class="muted col-hide-mobile">${esc(s.network || "—")}</td>
-              <td class="tabular muted col-hide-mobile">—</td>
-              <td class="btn-row">
+              <td class="muted col-hide-mobile" data-label="Network">${esc(s.network || "—")}</td>
+              <td class="tabular muted col-hide-mobile" data-label="Size">—</td>
+              <td class="btn-row cards-actions-cell">
                 ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-open-lib-ws="${s.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
                 <button type="button" class="btn btn-secondary btn-sm" data-auto-lib-series="${s.id}" aria-label="Auto-grab missing episodes for ${esc(s.title)}">Auto-Grab</button>
                 <a href="/series/${s.id}" class="btn btn-secondary btn-sm">Episodes</a>
@@ -454,8 +492,8 @@
         });
       }
       el.innerHTML = tableRows.length
-        ? `<div class="panel"><div class="table-wrap"><table>
-            <thead><tr><th>Title</th><th class="col-hide-mobile">Type</th><th>Year</th><th>Monitored</th><th>Status</th><th class="col-hide-mobile">Quality / Network</th><th class="col-hide-mobile">Size</th><th>Actions</th></tr></thead>
+        ? `<div class="panel"><div class="table-wrap table-wrap-cards"><table class="cards-table">
+            <thead><tr>${libSelectMode ? "<th></th>" : ""}<th>Title</th><th class="col-hide-mobile">Type</th><th>Year</th><th>Monitored</th><th>Status</th><th class="col-hide-mobile">Quality / Network</th><th class="col-hide-mobile">Size</th><th>Actions</th></tr></thead>
             <tbody>${tableRows.join("")}</tbody>
           </table></div></div>`
         : `<div class="panel">${emptyState({ title: "No library matches", description: "Try clearing the filter or changing status." })}</div>`;
@@ -492,45 +530,53 @@
       return;
     }
 
-    // "all" tab — sectioned shelves: Continue / Live Watch, Movies, TV Shows
+    // "all" tab — sectioned shelves: Continue / Live Watch, then remaining Movies & TV Shows (without duplicating)
     const sections = [];
     const playableMovies = movies.filter(isPlayableMovie);
     const playableSeries = series.filter(s => s.playable_count > 0);
     const hasLiveItems = playableMovies.some(isLiveMovie) || playableSeries.some(s => s.live_download_count > 0);
     const totalCount = movies.length + series.length;
     const playableCount = playableMovies.length + playableSeries.length;
+    const featuredMovieIds = new Set();
+    const featuredSeriesIds = new Set();
     if (playableCount > 0 && (hasLiveItems || totalCount > playableCount || totalCount > 8)) {
+      const featMovies = playableMovies.slice(0, 8);
+      const featSeries = playableSeries.slice(0, 8);
+      featMovies.forEach(m => featuredMovieIds.add(m.id));
+      featSeries.forEach(s => featuredSeriesIds.add(s.id));
       sections.push(`
         <div class="section-head" style="margin-top:0">
           <h2 class="section-title">Continue &amp; Live Watch</h2>
         </div>
         <div class="media-grid" style="margin-bottom:24px">
-          ${playableMovies.slice(0, 8).map(renderMovieCard).join("")}
-          ${playableSeries.slice(0, 8).map(renderSeriesCard).join("")}
+          ${featMovies.map(renderMovieCard).join("")}
+          ${featSeries.map(renderSeriesCard).join("")}
         </div>
       `);
     }
 
-    if (movies.length) {
+    const restMovies = movies.filter(m => !featuredMovieIds.has(m.id));
+    if (restMovies.length) {
       sections.push(`
         <div class="section-head" ${!sections.length ? 'style="margin-top:0"' : ""}>
-          <h2 class="section-title">Movies (${movies.length})</h2>
-          <button type="button" class="btn btn-ghost btn-sm" data-lib-jump="movies">View All</button>
+          <h2 class="section-title">${featuredMovieIds.size ? `More Movies (${restMovies.length})` : `Movies (${movies.length})`}</h2>
+          <button type="button" class="btn btn-ghost btn-sm" data-lib-jump="movies">View All (${movies.length})</button>
         </div>
         <div class="media-grid" style="margin-bottom:24px">
-          ${movies.map(renderMovieCard).join("")}
+          ${restMovies.map(renderMovieCard).join("")}
         </div>
       `);
     }
 
-    if (series.length) {
+    const restSeries = series.filter(s => !featuredSeriesIds.has(s.id));
+    if (restSeries.length) {
       sections.push(`
         <div class="section-head" ${!sections.length ? 'style="margin-top:0"' : ""}>
-          <h2 class="section-title">TV Shows (${series.length})</h2>
-          <button type="button" class="btn btn-ghost btn-sm" data-lib-jump="series">View All</button>
+          <h2 class="section-title">${featuredSeriesIds.size ? `More TV Shows (${restSeries.length})` : `TV Shows (${series.length})`}</h2>
+          <button type="button" class="btn btn-ghost btn-sm" data-lib-jump="series">View All (${series.length})</button>
         </div>
         <div class="media-grid">
-          ${series.map(renderSeriesCard).join("")}
+          ${restSeries.map(renderSeriesCard).join("")}
         </div>
       `);
     }
@@ -604,17 +650,24 @@
     document.getElementById("lib-movie-detail-dialog").showModal();
   }
 
+  let libRelAbort = null;
   async function openMovieReleasesDialog(movieId, title, year) {
     const detailDlg = document.getElementById("lib-movie-detail-dialog");
     if (detailDlg && detailDlg.open) detailDlg.close();
+    if (libRelAbort) libRelAbort.abort();
+    libRelAbort = new AbortController();
+    const { signal } = libRelAbort;
     const q = `${title || ""} ${year || ""}`.trim();
     const dlg = document.getElementById("lib-movie-releases-dialog");
     const body = document.getElementById("lib-releases-body");
+    dlg.onclose = () => {
+      if (libRelAbort) { libRelAbort.abort(); libRelAbort = null; }
+    };
     document.getElementById("lib-releases-title").textContent = `Releases for ${q}`;
     body.innerHTML = `<div class="skeleton-row"></div>`;
     dlg.showModal();
     try {
-      const releases = await api(`/api/indexers/search?q=${encodeURIComponent(q)}&media_type=movie`);
+      const releases = await api(`/api/indexers/search?q=${encodeURIComponent(q)}&media_type=movie`, { signal });
       renderReleasesExplorer(body, {
         releases,
         onGrab: async (rel, btn) => {
@@ -649,7 +702,7 @@
         },
       });
     } catch (err) {
-      body.innerHTML = `<p class="muted">${esc(err.message)}</p>`;
+      if (err.name !== "AbortError") body.innerHTML = `<p class="muted">${esc(err.message)}</p>`;
     }
   }
 
@@ -703,6 +756,14 @@
       const [movies, series] = await Promise.all([api("/api/movies"), api("/api/series")]);
       allMovies = movies;
       allSeries = series;
+      const validKeys = new Set([
+        ...movies.map(m => `movie:${m.id}`),
+        ...series.map(s => `series:${s.id}`),
+      ]);
+      for (const k of [...selectedLibKeys]) {
+        if (!validKeys.has(k)) selectedLibKeys.delete(k);
+      }
+      updateLibBulkBar();
       renderLibrary();
       refreshNavBadges();
     } catch (err) {
@@ -729,6 +790,13 @@
 
   document.getElementById("btn-lib-search-all").addEventListener("click", async (e) => {
     const btn = e.currentTarget;
+    const ok = await confirm({
+      title: "Search All Missing",
+      message: "Search enabled indexers and auto-grab best matching releases for all missing monitored movies and episodes?",
+      confirmLabel: "Search All",
+      danger: false,
+    });
+    if (!ok) return;
     await withBusyButton(btn, "Searching...", async ({ signal }) => {
       try {
         const res = await api("/api/library/search-missing", { method: "POST", signal });
@@ -765,10 +833,105 @@
     });
   });
 
+  function checkDuplicateTitle(inputEl, warnEl, list, kindLabel) {
+    if (!inputEl || !warnEl) return;
+    const raw = inputEl.value.trim().toLowerCase();
+    if (!raw) {
+      warnEl.hidden = true;
+      warnEl.textContent = "";
+      return;
+    }
+    const matches = (list || []).filter(item => (item.title || "").trim().toLowerCase() === raw);
+    if (!matches.length) {
+      warnEl.hidden = true;
+      warnEl.textContent = "";
+      return;
+    }
+    warnEl.hidden = false;
+    warnEl.textContent = `Already in library: ${matches.map(m => `${m.title}${m.year ? ` (${m.year})` : ""}`).join(", ")} (${kindLabel}).`;
+  }
+
+  document.getElementById("lm-title")?.addEventListener("input", () => {
+    checkDuplicateTitle(document.getElementById("lm-title"), document.getElementById("lm-dup-warn"), allMovies, "movie");
+  });
+  document.getElementById("ls-title")?.addEventListener("input", () => {
+    checkDuplicateTitle(document.getElementById("ls-title"), document.getElementById("ls-dup-warn"), allSeries, "TV show");
+  });
+
+  document.getElementById("btn-toggle-select-lib")?.addEventListener("click", () => {
+    libSelectMode = !libSelectMode;
+    if (!libSelectMode) selectedLibKeys.clear();
+    updateLibBulkBar();
+    renderLibrary();
+  });
+  document.getElementById("btn-lib-clear-select")?.addEventListener("click", () => {
+    libSelectMode = false;
+    selectedLibKeys.clear();
+    updateLibBulkBar();
+    renderLibrary();
+  });
+  document.getElementById("btn-lib-select-visible")?.addEventListener("click", () => {
+    document.querySelectorAll("[data-lib-check]").forEach(chk => {
+      selectedLibKeys.add(chk.dataset.libCheck);
+      chk.checked = true;
+      chk.closest(".poster-card, tr")?.classList.add("is-selected");
+    });
+    updateLibBulkBar();
+  });
+  document.querySelectorAll("[data-bulk-lib]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const action = btn.dataset.bulkLib;
+      const items = [...selectedLibKeys].map(k => {
+        const [kind, idStr] = k.split(":");
+        return { kind, id: Number(idStr) };
+      });
+      if (!items.length) return;
+      if (action === "delete") {
+        const ok = await confirm({
+          title: `Delete ${items.length} Selected Items`,
+          message: `Remove ${items.length} selected title(s) from Rendarr? Media files on disk are preserved.`,
+          confirmLabel: "Delete Selected",
+        });
+        if (!ok) return;
+      }
+      await withBusyButton(btn, "Working...", async () => {
+        let doneCount = 0;
+        let grabbedCount = 0;
+        for (const it of items) {
+          const base = it.kind === "movie" ? `/api/movies/${it.id}` : `/api/series/${it.id}`;
+          try {
+            if (action === "monitor" || action === "pause") {
+              await api(base, { method: "PATCH", body: JSON.stringify({ monitored: action === "monitor" }) });
+            } else if (action === "delete") {
+              await api(base, { method: "DELETE" });
+            } else if (action === "search") {
+              const res = await api(`${base}/search`, { method: "POST" });
+              if (res?.grabbed) grabbedCount += 1;
+            }
+            doneCount += 1;
+          } catch {}
+        }
+        selectedLibKeys.clear();
+        libSelectMode = false;
+        updateLibBulkBar();
+        if (action === "search") {
+          toast(`Searched ${doneCount} item(s) — grabbed ${grabbedCount}`, grabbedCount ? "success" : "info");
+        } else if (action === "delete") {
+          toast(`Removed ${doneCount} item(s) from library`);
+        } else {
+          toast(`${action === "monitor" ? "Monitored" : "Paused"} ${doneCount} item(s)`);
+        }
+        await loadLibrary();
+      });
+    });
+  });
+
   document.getElementById("btn-lib-add-movie").addEventListener("click", () => {
     pickedMovie = null;
     document.getElementById("lib-add-movie-form").reset();
     document.getElementById("lm-lookup-results").hidden = true;
+    const dup = document.getElementById("lm-dup-warn");
+    if (dup) { dup.hidden = true; dup.textContent = ""; }
     document.getElementById("lib-add-movie-dialog").showModal();
   });
 
@@ -776,6 +939,8 @@
     pickedSeries = null;
     document.getElementById("lib-add-series-form").reset();
     document.getElementById("ls-lookup-results").hidden = true;
+    const dup = document.getElementById("ls-dup-warn");
+    if (dup) { dup.hidden = true; dup.textContent = ""; }
     document.getElementById("lib-add-series-dialog").showModal();
   });
 
@@ -828,6 +993,7 @@
       document.getElementById("lm-imdb").value = it.imdb_id || "";
       document.getElementById("lm-tmdb").value = it.tmdb_id || "";
       document.getElementById("lm-overview").value = it.overview || "";
+      checkDuplicateTitle(document.getElementById("lm-title"), document.getElementById("lm-dup-warn"), allMovies, "movie");
     });
   }
 
@@ -840,6 +1006,7 @@
       document.getElementById("ls-imdb").value = it.imdb_id || "";
       document.getElementById("ls-tmdb").value = it.tmdb_id || "";
       document.getElementById("ls-overview").value = it.overview || "";
+      checkDuplicateTitle(document.getElementById("ls-title"), document.getElementById("ls-dup-warn"), allSeries, "TV show");
     });
   }
 
@@ -931,7 +1098,31 @@
     });
   });
 
+  document.addEventListener("change", (e) => {
+    const chk = e.target.closest("[data-lib-check]");
+    if (!chk) return;
+    const key = chk.dataset.libCheck;
+    if (chk.checked) selectedLibKeys.add(key);
+    else selectedLibKeys.delete(key);
+    chk.closest(".poster-card, tr")?.classList.toggle("is-selected", chk.checked);
+    updateLibBulkBar();
+  });
+
   document.addEventListener("click", async (e) => {
+    const selCard = e.target.closest("[data-lib-select-key]");
+    if (selCard && libSelectMode) {
+      e.preventDefault();
+      e.stopPropagation();
+      const key = selCard.dataset.libSelectKey;
+      if (selectedLibKeys.has(key)) selectedLibKeys.delete(key);
+      else selectedLibKeys.add(key);
+      const card = selCard.closest(".poster-card");
+      const cb = card?.querySelector(`[data-lib-check="${key}"]`);
+      if (cb) cb.checked = selectedLibKeys.has(key);
+      card?.classList.toggle("is-selected", selectedLibKeys.has(key));
+      updateLibBulkBar();
+      return;
+    }
     const jump = e.target.closest("[data-lib-jump]");
     if (jump) {
       libTab = jump.dataset.libJump;
@@ -956,17 +1147,21 @@
     const autoM = e.target.closest("[data-auto-lib-movie]");
     if (autoM) {
       e.stopPropagation();
+      const movieId = Number(autoM.dataset.autoLibMovie);
+      const movieObj = allMovies.find(item => item.id === movieId);
       await withBusyButton(autoM, "Grabbing...", async ({ signal }) => {
         try {
-          const res = await autoGrabWithGuard(`/api/movies/${autoM.dataset.autoLibMovie}/search`, { signal });
+          const res = await autoGrabWithGuard(`/api/movies/${movieId}/search`, { signal });
           if (!res.cancelled) {
-            toast(
-              res.grabbed ? "Best matching release sent to download queue" : "No matching release grabbed — open details and click Search Releases to browse all results",
-              res.grabbed ? "success" : "info",
-            );
-            await loadLibrary();
-            if (document.getElementById("lib-movie-detail-dialog").open) {
-              openMovieDetail(Number(autoM.dataset.autoLibMovie));
+            if (res.grabbed) {
+              toast("Best matching release sent to download queue", "success");
+              await loadLibrary();
+              if (document.getElementById("lib-movie-detail-dialog").open) {
+                openMovieDetail(movieId);
+              }
+            } else {
+              toast("No automatic match — showing manual releases", "info");
+              if (movieObj) openMovieReleasesDialog(movieId, movieObj.title, movieObj.year);
             }
           }
         } catch (err) {

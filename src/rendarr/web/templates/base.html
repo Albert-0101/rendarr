@@ -28,7 +28,7 @@
       } catch {}
     })();
   </script>
-  <link rel="stylesheet" href="/static/css/app.css?v=32">
+  <link rel="stylesheet" href="/static/css/app.css?v=34">
 </head>
 <body>
   <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
@@ -54,7 +54,7 @@
       </div>
 
       <div class="nav-group" data-nav-group="library">
-        <button type="button" class="nav-group-label" aria-expanded="true" tabindex="-1">
+        <button type="button" class="nav-group-label" tabindex="-1">
           <span>Library</span>
           <svg class="nav-group-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
@@ -77,7 +77,7 @@
       </div>
 
       <div class="nav-group" data-nav-group="discovery">
-        <button type="button" class="nav-group-label" aria-expanded="true" tabindex="-1">
+        <button type="button" class="nav-group-label" tabindex="-1">
           <span>Discovery &amp; Queue</span>
           <svg class="nav-group-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
@@ -102,7 +102,7 @@
       </div>
 
       <div class="nav-group" data-nav-group="system">
-        <button type="button" class="nav-group-label" aria-expanded="true" tabindex="-1">
+        <button type="button" class="nav-group-label" tabindex="-1">
           <span>System</span>
           <svg class="nav-group-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
@@ -135,6 +135,7 @@
           <span class="tabular" id="sidebar-version">Online</span>
         </span>
         <div class="sidebar-footer-links">
+          <button type="button" class="inline-link sidebar-install-btn" id="sidebar-shortcuts-btn">Shortcuts</button>
           <button type="button" class="inline-link sidebar-install-btn" id="sidebar-install-btn" hidden>Install App</button>
           <a href="/docs" target="_blank" class="inline-link">API Docs</a>
         </div>
@@ -150,7 +151,7 @@
           <h1 class="page-heading">{{ page_title }}</h1>
         </div>
         <div class="topbar-right">
-          {% if active_nav != 'discover' %}
+          {% if active_nav not in ('discover', 'library', 'indexers', 'settings') %}
           <form class="topbar-search" id="topbar-search-form">
             <div class="search-input-wrap">
               <span class="search-input-icon" aria-hidden="true">
@@ -231,7 +232,7 @@
       </div>
       <div class="jf-player-shell" style="margin-bottom:0">
         <video id="sp-video" controls playsinline crossorigin="anonymous"></video>
-        <iframe id="sp-embed" title="Live stream player" allowfullscreen referrerpolicy="no-referrer" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" hidden></iframe>
+        <iframe id="sp-embed" title="Live stream player" referrerpolicy="no-referrer" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" hidden></iframe>
       </div>
     </div>
   </dialog>
@@ -323,7 +324,10 @@
           <h2 class="modal-title" id="onboarding-title">Welcome to Rendarr</h2>
           <div class="modal-sub" id="ob-step-sub">Step 1 of 2 — Choose where your media lives, or launch immediately with defaults.</div>
         </div>
-        <span class="badge badge-neutral tabular" id="ob-step-badge">1 / 2</span>
+        <div class="btn-row">
+          <span class="badge badge-neutral tabular" id="ob-step-badge">1 / 2</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="ob-close-btn" aria-label="Close setup wizard">&times;</button>
+        </div>
       </div>
       <div class="modal-body">
         <div id="ob-step-1">
@@ -333,15 +337,13 @@
 
           <div class="ob-section" style="margin-bottom:0">
             <h3 class="ob-section-title">Media Storage Folders</h3>
-            <div class="form-grid-2">
-              <div class="field" style="margin-bottom:0">
-                <label for="ob-movie-dir">Movies Folder</label>
-                <input class="input mono" id="ob-movie-dir" placeholder="D:\Media\Movies or /media/movies">
-              </div>
-              <div class="field" style="margin-bottom:0">
-                <label for="ob-series-dir">TV Series Folder</label>
-                <input class="input mono" id="ob-series-dir" placeholder="D:\Media\TV or /media/tv">
-              </div>
+            <div class="field">
+              <label for="ob-movie-dir">Movies Folder</label>
+              <input class="input mono" id="ob-movie-dir" placeholder="D:\Media\Movies or /media/movies">
+            </div>
+            <div class="field" style="margin-bottom:0">
+              <label for="ob-series-dir">TV Series Folder</label>
+              <input class="input mono" id="ob-series-dir" placeholder="D:\Media\TV or /media/tv">
             </div>
           </div>
         </div>
@@ -473,7 +475,26 @@
     </form>
   </dialog>
 
-  <script src="/static/js/app.js?v=25"></script>
+  <dialog class="modal modal-sm" id="shortcuts-dialog" aria-labelledby="shortcuts-title">
+    <div class="modal-header">
+      <h2 class="modal-title" id="shortcuts-title">Shortcuts &amp; Playback Guide</h2>
+      <button type="button" class="btn btn-ghost btn-sm" id="shortcuts-close-btn" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="danger-zone-list" style="border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden;margin-bottom:14px">
+        <div class="danger-zone-row"><div class="danger-zone-meta"><div class="danger-zone-title">Focus search</div></div><kbd class="kbd-key">/</kbd></div>
+        <div class="danger-zone-row"><div class="danger-zone-meta"><div class="danger-zone-title">Shift subtitle sync (-0.5s / +0.5s)</div></div><span><kbd class="kbd-key">[</kbd> <kbd class="kbd-key">]</kbd></span></div>
+        <div class="danger-zone-row"><div class="danger-zone-meta"><div class="danger-zone-title">Switch tabs</div></div><span><kbd class="kbd-key">&larr;</kbd> <kbd class="kbd-key">&rarr;</kbd></span></div>
+        <div class="danger-zone-row"><div class="danger-zone-meta"><div class="danger-zone-title">Open this guide</div></div><kbd class="kbd-key">?</kbd></div>
+      </div>
+      <p class="dim" style="margin:0;font-size:12.5px;line-height:1.5"><strong>Watch Live</strong> streams active torrent downloads with synced subtitles. <strong>Watch</strong> plays files on disk. <strong>External Embed</strong> opens third-party web players without local subtitle sync.</p>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" id="shortcuts-done-btn">Close</button>
+    </div>
+  </dialog>
+
+  <script src="/static/js/app.js?v=27"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

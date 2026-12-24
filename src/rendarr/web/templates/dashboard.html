@@ -34,6 +34,17 @@
   <div class="media-grid" id="dash-ready-grid"></div>
 </section>
 
+<dialog class="modal" id="dash-watch-series-dialog" aria-labelledby="dws-title">
+  <div class="modal-header">
+    <div>
+      <h2 class="modal-title" id="dws-title">Playable Episodes</h2>
+      <div class="modal-sub">Pick an episode to stream immediately</div>
+    </div>
+    <button type="button" class="btn btn-ghost btn-sm" id="dws-close-btn" aria-label="Close">&times;</button>
+  </div>
+  <div class="modal-body" id="dws-body"></div>
+</dialog>
+
 <div class="panel-grid">
   <div>
     <div class="section-head" style="margin-top:0">
@@ -83,7 +94,7 @@
 <script>
 (() => {
   const {
-    api, toast, withBusyButton, formatBytes, formatSpeed, formatEta, relativeTime, esc, posterFallbackHtml,
+    api, toast, withBusyButton, formatBytes, formatSpeed, formatEta, formatDateTime, relativeTime, esc, posterFallbackHtml,
     statusBadge, emptyState, refreshNavBadges, openPlayerModal, isInteractionActive,
   } = window.Rentarr;
   let pollTimer = null;
@@ -319,13 +330,18 @@
     });
     const readySeries = (watchRes.series || []).slice(0, 4).map(s => {
       const g = Array.isArray(s.genres) && s.genres.length ? s.genres.slice(0, 2).join("/") : "";
+      const eps = Array.isArray(s.playable_episodes) ? s.playable_episodes : [];
+      const hasLive = eps.some(ep => ep.is_live_download && !ep.has_file);
       return {
         kind: "series",
         title: s.title,
-        meta: [`${(s.playable_episodes || []).length} playable ep(s)`, g].filter(Boolean).join(" · "),
+        meta: [`${eps.length} playable ep(s)`, g].filter(Boolean).join(" · "),
         poster: s.poster_url,
-        href: `/series/${s.id}`,
-        badge: '<span class="badge badge-ok jf-badge-tl">Series</span>',
+        seriesId: s.id,
+        episodes: eps,
+        badge: hasLive
+          ? '<span class="badge badge-live jf-badge-tl"><span class="live-dot" aria-hidden="true"></span>Live Series</span>'
+          : '<span class="badge badge-ok jf-badge-tl">Series</span>',
       };
     });
     const readyItems = [...readyMovies, ...readySeries].slice(0, 6);
@@ -336,22 +352,19 @@
       readyGrid.innerHTML = readyItems.map(item => {
         const trigger = item.kind === "movie"
           ? `<button type="button" class="poster-trigger" data-dash-stream='${esc(JSON.stringify(item.stream))}' aria-label="Play ${esc(item.title)}">`
-          : `<a href="${esc(item.href)}" class="poster-trigger" aria-label="Open ${esc(item.title)}">`;
-        const closeTag = item.kind === "movie" ? `</button>` : `</a>`;
+          : `<button type="button" class="poster-trigger" data-dash-series='${esc(JSON.stringify({ id: item.seriesId, title: item.title, episodes: item.episodes }))}' aria-label="Play ${esc(item.title)}">`;
         return `
           <article class="media-tile jf-card">
             <div class="poster-box">
               ${trigger}
                 ${item.poster ? `<img src="${esc(item.poster)}" alt="${esc(item.title)}" loading="lazy" referrerpolicy="no-referrer">` : posterFallbackHtml()}
-              ${closeTag}
+              </button>
               ${item.badge}
-              ${item.kind === "movie" ? `
-                <div class="jf-play-overlay">
-                  <span class="jf-play-btn" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
-                  </span>
-                </div>
-              ` : ""}
+              <div class="jf-play-overlay" aria-hidden="true">
+                <span class="jf-play-btn">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                </span>
+              </div>
             </div>
             <div class="tile-body">
               <h3 class="tile-title">${esc(item.title)}</h3>
@@ -468,7 +481,7 @@
             <tr>
               <td>
                 <div><strong>${esc(t.name)}</strong></div>
-                <div class="dim" style="font-size:12px" title="${t.last_run ? esc(new Date(t.last_run).toLocaleString()) : ""}">
+                <div class="dim" style="font-size:12px" title="${t.last_run ? esc(formatDateTime(t.last_run)) : ""}">
                   ${t.last_run ? `Last run ${relativeTime(t.last_run)}` : "Not run yet"}
                 </div>
               </td>
@@ -495,7 +508,7 @@
                   <strong style="word-break:break-word">${esc(ev.title)}</strong>
                 </div>
               </div>
-              <span class="dim tabular" style="font-size:12px;white-space:nowrap" title="${esc(new Date(ev.created_at).toLocaleString())}">${relativeTime(ev.created_at)}</span>
+              <span class="dim tabular" style="font-size:12px;white-space:nowrap" title="${esc(formatDateTime(ev.created_at))}">${relativeTime(ev.created_at)}</span>
             </div>
           `).join("")
         }</div>`;
@@ -514,6 +527,59 @@
       } catch {
         // ignore invalid payload
       }
+      return;
+    }
+
+    const seriesBtn = e.target.closest("[data-dash-series]");
+    if (seriesBtn) {
+      try {
+        const data = JSON.parse(seriesBtn.dataset.dashSeries);
+        const eps = Array.isArray(data.episodes) ? data.episodes : [];
+        if (eps.length === 1) {
+          const ep = eps[0];
+          const tag = `S${String(ep.season_number).padStart(2, "0")}E${String(ep.episode_number).padStart(2, "0")}`;
+          openPlayerModal({
+            url: ep.stream_url || `/api/episodes/${ep.id}/stream`,
+            title: `${data.title} · ${tag}`,
+            subtitle: ep.title || (ep.is_live_download && !ep.has_file ? "Streaming active download" : "Library file"),
+            mediaType: "episode",
+            mediaId: ep.id,
+          });
+          return;
+        }
+        const dlg = document.getElementById("dash-watch-series-dialog");
+        const body = document.getElementById("dws-body");
+        document.getElementById("dws-title").textContent = data.title || "Playable Episodes";
+        body.innerHTML = `<div class="table-wrap table-wrap-cards"><table class="cards-table">
+          <thead><tr><th>Episode</th><th>Title</th><th>Source</th><th>Action</th></tr></thead>
+          <tbody>
+            ${eps.map(ep => {
+              const tag = `S${String(ep.season_number).padStart(2, "0")}E${String(ep.episode_number).padStart(2, "0")}`;
+              const live = Boolean(ep.is_live_download && !ep.has_file);
+              return `<tr>
+                <td class="tabular muted" data-label="Episode">${tag}</td>
+                <td class="cards-title-cell"><strong>${esc(ep.title || tag)}</strong></td>
+                <td data-label="Source">${live ? '<span class="badge badge-live"><span class="live-dot" aria-hidden="true"></span>Live Download</span>' : '<span class="badge badge-ok">Library</span>'}</td>
+                <td class="cards-actions-cell"><button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-dws-play="${ep.id}" data-dws-tag="${tag}" data-dws-title="${esc(ep.title || "")}" data-dws-url="${esc(ep.stream_url || `/api/episodes/${ep.id}/stream`)}" data-dws-live="${live ? '1' : '0'}">${live ? "Watch Live" : "Watch"}</button></td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table></div>
+        <div class="btn-row" style="margin-top:12px;justify-content:flex-end"><a href="/series/${data.id}" class="btn btn-secondary btn-sm">Open Series Page</a></div>`;
+        body.querySelectorAll("[data-dws-play]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            dlg.close();
+            openPlayerModal({
+              url: btn.dataset.dwsUrl,
+              title: `${data.title} · ${btn.dataset.dwsTag}`,
+              subtitle: btn.dataset.dwsTitle || (btn.dataset.dwsLive === "1" ? "Streaming active download" : "Library file"),
+              mediaType: "episode",
+              mediaId: Number(btn.dataset.dwsPlay),
+            });
+          });
+        });
+        dlg.showModal();
+      } catch {}
       return;
     }
 
@@ -565,6 +631,10 @@
         toast(err.message, "error");
       }
     });
+  });
+
+  document.getElementById("dws-close-btn")?.addEventListener("click", () => {
+    document.getElementById("dash-watch-series-dialog")?.close();
   });
 
   document.addEventListener("DOMContentLoaded", loadDashboard);
