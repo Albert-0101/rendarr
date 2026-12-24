@@ -46,7 +46,7 @@
   </div>
 </div>
 
-<div id="tc-panel-queue">
+<div id="tc-panel-queue" role="tabpanel" aria-labelledby="tab-tc-queue">
   <div class="section-head" style="margin-top:0">
     <div>
       <h2 class="section-title">Staging &amp; Worker Queue</h2>
@@ -59,7 +59,7 @@
   </div>
 </div>
 
-<div id="tc-panel-audit" hidden>
+<div id="tc-panel-audit" role="tabpanel" aria-labelledby="tab-tc-audit" hidden>
   <div class="section-head" style="margin-top:0">
     <div>
       <h2 class="section-title">Library Codec &amp; Container Audit</h2>
@@ -71,7 +71,7 @@
   </div>
 </div>
 
-<div id="tc-panel-flow" hidden>
+<div id="tc-panel-flow" role="tabpanel" aria-labelledby="tab-tc-flow" hidden>
   <div class="panel-grid">
     <div>
       <div class="section-head" style="margin-top:0">
@@ -158,7 +158,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, renderErrorBanner, withBusyButton, formatBytes, formatEta, esc, emptyState, statusBadge, refreshNavBadges } = window.Rentarr;
+  const { api, toast, renderErrorBanner, withBusyButton, formatBytes, formatEta, esc, emptyState, statusBadge, refreshNavBadges, isInteractionActive } = window.Rentarr;
   let tcTab = "queue";
   let statusData = null;
   let jobsData = [];
@@ -204,28 +204,28 @@
     document.getElementById("tc-ledger").innerHTML = `
       <div class="ledger-cell">
         <div class="ledger-label">Transcode Queue</div>
-        <div class="ledger-value">${(c.running || 0) + (c.queued || 0)}</div>
+        <div class="ledger-value tabular">${(c.running || 0) + (c.queued || 0)}</div>
         <div class="ledger-sub">${c.running || 0} running · ${c.queued || 0} queued</div>
       </div>
       <div class="ledger-cell">
         <div class="ledger-label">Library Health</div>
-        <div class="ledger-value">${pctHealth}%</div>
+        <div class="ledger-value tabular">${pctHealth}%</div>
         <div class="ledger-sub">${c.compliant || 0} / ${c.library_total || 0} compliant · ${c.needs_transcode || 0} pending</div>
       </div>
       <div class="ledger-cell">
         <div class="ledger-label">Space Saved</div>
-        <div class="ledger-value">${formatBytes(statusData.space_saved_bytes || 0)}</div>
+        <div class="ledger-value tabular">${formatBytes(statusData.space_saved_bytes || 0)}</div>
         <div class="ledger-sub">${c.completed || 0} completed · ${c.failed || 0} failed</div>
       </div>
       <div class="ledger-cell">
         <div class="ledger-label">Worker Node</div>
-        <div class="ledger-value">${!tcEnabled ? "Disabled" : (w.running && !w.paused ? "Active" : "Idle")}</div>
+        <div class="ledger-value tabular">${!tcEnabled ? "Disabled" : (w.running && !w.paused ? "Active" : "Idle")}</div>
         <div class="ledger-sub">${!tcEnabled ? "Off by default" : (w.ffmpeg_available ? "FFmpeg Ready" : (isInstalling ? "Installing FFmpeg..." : "FFmpeg Missing"))}</div>
       </div>
     `;
 
     const nodeCard = document.getElementById("tc-node-card");
-    if (nodeCard) {
+    if (nodeCard && !isInteractionActive(nodeCard)) {
       nodeCard.innerHTML = `
         <div style="display:flex;flex-direction:column;gap:10px;font-size:13.5px">
           <div><strong>FFmpeg Binary:</strong> <span class="mono muted">${esc(w.ffmpeg_path || "Not detected")}</span></div>
@@ -356,7 +356,7 @@
     </table></div>`;
   }
 
-  async function loadAll(includeConfig = false) {
+  async function loadAll(includeConfig = false, { pollOnly = false } = {}) {
     try {
       const [st, jobs, lib] = await Promise.all([
         api("/api/transcode/status"),
@@ -368,15 +368,17 @@
       auditData = lib;
       renderLedger();
       if (includeConfig) populateConfigForm();
-      renderJobs();
-      renderAudit();
+      const jobsEl = document.getElementById("tc-jobs-container");
+      const auditEl = document.getElementById("tc-audit-container");
+      if (!pollOnly || !isInteractionActive(jobsEl)) renderJobs();
+      if (!pollOnly || !isInteractionActive(auditEl)) renderAudit();
       refreshNavBadges();
 
       const isInstalling = st?.ffmpeg_install?.status === "installing";
       const hasActive = isInstalling || Boolean(st?.worker?.running && !st?.worker?.paused) || jobs.some(j => j.status === "running" || j.status === "queued");
       clearTimeout(pollTimer);
       if (hasActive) {
-        pollTimer = setTimeout(() => loadAll(false), isInstalling ? 1500 : 3000);
+        pollTimer = setTimeout(() => loadAll(false, { pollOnly: true }), isInstalling ? 1500 : 3000);
       }
     } catch (err) {
       toast(err.message, "error");
@@ -467,23 +469,28 @@
   document.getElementById("tc-config-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     await withBusyButton(document.getElementById("tc-save-btn"), "Saving...", async () => {
-      await api("/api/transcode/config", {
-        method: "PUT",
-        body: JSON.stringify({
-          enabled: document.getElementById("tc-enabled").checked,
-          preset: document.getElementById("tc-preset").value,
-          hw_accel: document.getElementById("tc-hw").value,
-          crf: Number(document.getElementById("tc-crf").value || 22),
-          min_file_size_mb: Number(document.getElementById("tc-min-mb").value || 0),
-          max_workers: Number(document.getElementById("tc-workers").value || 1),
-          ffmpeg_path: document.getElementById("tc-ffmpeg-path").value.trim(),
-          skip_if_already_target: document.getElementById("tc-skip-target").checked,
-          replace_original: document.getElementById("tc-replace").checked,
-          auto_queue_on_scan: document.getElementById("tc-auto-scan").checked,
-        }),
-      });
-      toast("Transcode pipeline config saved");
-      await loadAll(true);
+      try {
+        await api("/api/transcode/config", {
+          method: "PUT",
+          body: JSON.stringify({
+            enabled: document.getElementById("tc-enabled").checked,
+            preset: document.getElementById("tc-preset").value,
+            hw_accel: document.getElementById("tc-hw").value,
+            crf: Number(document.getElementById("tc-crf").value || 22),
+            min_file_size_mb: Number(document.getElementById("tc-min-mb").value || 0),
+            max_workers: Number(document.getElementById("tc-workers").value || 1),
+            ffmpeg_path: document.getElementById("tc-ffmpeg-path").value.trim(),
+            skip_if_already_target: document.getElementById("tc-skip-target").checked,
+            replace_original: document.getElementById("tc-replace").checked,
+            auto_queue_on_scan: document.getElementById("tc-auto-scan").checked,
+          }),
+        });
+        toast("Transcode pipeline config saved");
+        await loadAll(true);
+      } catch (err) {
+        toast(err.message, "error");
+        renderErrorBanner(document.getElementById("tc-panel-flow"), err.message);
+      }
     });
   });
 

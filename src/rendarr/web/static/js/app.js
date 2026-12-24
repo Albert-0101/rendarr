@@ -1254,6 +1254,11 @@ window.Rendarr = (() => {
   async function initOnboarding(forceOpen = false) {
     const dlg = document.getElementById("onboarding-dialog");
     if (!dlg || typeof dlg.showModal !== "function") return;
+    if (!forceOpen) {
+      try {
+        if (sessionStorage.getItem("rendarr-onboarding-dismissed") === "1") return;
+      } catch {}
+    }
     try {
       const state = await api("/api/system/onboarding");
       if (!forceOpen && !state.needs_onboarding) return;
@@ -1401,9 +1406,18 @@ window.Rendarr = (() => {
           if (closeBtn) closeBtn.disabled = false;
         }
       };
+      const dismissOnboardingForSession = () => {
+        try {
+          sessionStorage.setItem("rendarr-onboarding-dismissed", "1");
+        } catch {}
+      };
       skipBtn?.addEventListener("click", skipOnboarding);
       closeBtn?.addEventListener("click", () => {
+        dismissOnboardingForSession();
         if (dlg.open) dlg.close();
+      });
+      dlg.addEventListener("cancel", () => {
+        dismissOnboardingForSession();
       });
 
       document.getElementById("onboarding-form").addEventListener("submit", async (e) => {
@@ -1868,11 +1882,7 @@ window.Rendarr = (() => {
 
     // Shared player modal wiring
     const spDlg = document.getElementById("shared-player-dialog");
-    const spVideo = document.getElementById("sp-video");
     const spClose = document.getElementById("sp-close");
-    if (spVideo) {
-      bindVideoErrorHandler(spVideo, () => document.getElementById("sp-title")?.textContent || "stream");
-    }
     if (spClose) spClose.addEventListener("click", closePlayerModal);
     if (spDlg) {
       spDlg.addEventListener("cancel", (e) => {

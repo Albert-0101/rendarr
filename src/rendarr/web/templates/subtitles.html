@@ -3,8 +3,8 @@
 <div class="notice info" id="subs-key-notice" hidden>
   <div class="notice-main">
     <div>
-      <strong>Optional OpenSubtitles API key not set.</strong>
-      <span class="muted">Automatic torrent-folder, Podnapisi, and SubDL subtitle searches still run; configure an OpenSubtitles API key in Settings for extra catalog coverage.</span>
+      <strong>OpenSubtitles provider uses Rendarr's built-in key by default.</strong>
+      <span class="muted">Automatic torrent-folder, Podnapisi, and SubDL searches also run; add a personal OpenSubtitles API key in Settings for dedicated rate limits.</span>
     </div>
   </div>
   <a href="/settings" class="btn btn-secondary btn-sm">Open Settings</a>
@@ -38,7 +38,9 @@
       ]);
       allMissing = rows;
       if (status && status.integrations) {
-        const osEnabled = cfg ? cfg.sub_provider_opensubtitles !== false : true;
+        const osEnabled = Array.isArray(cfg?.subtitle_providers)
+          ? cfg.subtitle_providers.includes("opensubtitles")
+          : true;
         document.getElementById("subs-key-notice").hidden = !osEnabled || Boolean(status.integrations.opensubtitles_configured);
       }
       renderMissing();

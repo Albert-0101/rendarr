@@ -36,7 +36,7 @@
     <button class="btn btn-primary" type="submit">Search</button>
   </form>
   <div class="btn-row">
-    <div class="jf-tabs" id="discover-cat-tabs" role="tablist" aria-label="Discovery category" data-controls="discover-grid">
+    <div class="jf-tabs" id="discover-cat-tabs" role="radiogroup" aria-label="Discovery category">
       <button type="button" class="jf-tab active" data-discover-cat="trending">Trending</button>
       <button type="button" class="jf-tab" data-discover-cat="popular">Popular</button>
       <button type="button" class="jf-tab" data-discover-cat="new">New</button>
@@ -157,17 +157,26 @@
     }
   }
 
-  function itemStatusHtml(item) {
+  function itemStatusHtml(item, idx = null) {
     const lib = findLibraryMatch(item);
     if (lib) {
       const href = item.media_type === "movie"
         ? `/library?tab=movies&q=${encodeURIComponent(item.title || "")}`
         : `/series/${lib.id}`;
+      const isPlayable = item.media_type === "movie"
+        ? Boolean(lib.stream_url)
+        : Boolean((lib.playable_count || 0) > 0);
+      const isLive = item.media_type === "movie"
+        ? Boolean(lib.is_live_download)
+        : Boolean((lib.live_download_count || 0) > 0);
+      const watchAction = isPlayable && idx !== null
+        ? `<button type="button" class="btn ${isLive ? "btn-live" : "btn-primary"} btn-sm" data-stream-idx="${idx}">${isLive ? "Watch Live" : "Watch"}</button>`
+        : "";
       return {
         inLibrary: true,
         requested: false,
-        badge: `<span class="badge badge-ok jf-badge-tl">In Library</span>`,
-        actions: `<a href="${href}" class="btn btn-secondary btn-sm" onclick="event.stopPropagation()">Open in Library</a>`,
+        badge: `<span class="badge ${isLive ? "badge-live" : "badge-ok"} jf-badge-tl">${isLive ? '<span class="live-dot" aria-hidden="true"></span>Live' : "In Library"}</span>`,
+        actions: `${watchAction}<a href="${href}" class="btn btn-secondary btn-sm" onclick="event.stopPropagation()">Open</a>`,
       };
     }
     const req = findRequestMatch(item);
@@ -314,7 +323,7 @@
     const genres = (item.genres || []).join(", ");
     const eps = item.episodes || [];
     const lib = findLibraryMatch(item);
-    const st = itemStatusHtml(item);
+    const st = itemStatusHtml(item, idx);
     let streamBtn = "";
     if (lib?.stream_url) {
       streamBtn = `<button type="button" class="btn ${lib.is_live_download ? "btn-live" : "btn-primary"} btn-sm" data-stream-idx="${idx}">${lib.is_live_download ? "Watch Live" : "Watch"}</button>`;
@@ -327,7 +336,7 @@
       streamBtn = `<button type="button" class="btn btn-embed btn-sm" disabled>Loading Embed...</button>`;
     }
     const actionBtns = st.actions
-      ? `${streamBtn}${st.actions}`
+      ? `${st.actions.includes("data-stream-idx") ? "" : streamBtn}${st.actions}`
       : `
       <button type="button" class="btn btn-primary btn-sm" data-add-idx="${idx}">Add &amp; Search</button>
       ${streamBtn}
@@ -423,7 +432,7 @@
   }
 
   function renderCardHtml(item, idx) {
-    const st = itemStatusHtml(item);
+    const st = itemStatusHtml(item, idx);
     const showOnCards = typeof getLiveStreamPreferences === "function" ? getLiveStreamPreferences().showOnCards : true;
     const hasEmbedId = Boolean(item.imdb_id || item.tmdb_id);
     const actions = st.actions || `
@@ -445,7 +454,7 @@
           <div class="poster-box">
             <button type="button" class="poster-trigger" data-detail-idx="${idx}" aria-label="View metadata for ${esc(item.title)}">
               ${item.poster_url
-                ? `<img src="${esc(item.poster_url)}" alt="${esc(item.title)}" loading="lazy">`
+                ? `<img src="${esc(item.poster_url)}" alt="${esc(item.title)}" loading="lazy" referrerpolicy="no-referrer">`
                 : posterFallbackHtml()
               }
             </button>

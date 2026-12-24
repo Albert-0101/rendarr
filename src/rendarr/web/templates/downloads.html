@@ -355,15 +355,14 @@
     lastQueue = queue;
     lastClients = clients;
     const cancelAllBtn = document.getElementById("btn-cancel-all");
-    if (cancelAllBtn) cancelAllBtn.disabled = queue.length === 0;
+    const active = queue.filter(q => q.status === "queued" || q.status === "downloading" || q.status === "paused");
+    if (cancelAllBtn) cancelAllBtn.disabled = active.length === 0;
     const clearFinishedBtn = document.getElementById("btn-clear-finished");
     if (clearFinishedBtn) {
       const finishedCount = queue.filter(q => q.status === "completed" || q.status === "imported" || q.status === "failed").length;
       clearFinishedBtn.hidden = finishedCount === 0;
       clearFinishedBtn.textContent = `Clear Finished (${finishedCount})`;
     }
-
-    const active = queue.filter(q => q.status === "queued" || q.status === "downloading" || q.status === "paused");
     const completed = queue.filter(q => q.status === "completed" || q.status === "imported");
     const totalSpeed = active.reduce((sum, q) => sum + (q.download_speed || 0), 0);
 
@@ -456,6 +455,7 @@
       refreshPlayableInBackground(queue);
     } catch (err) {
       toast(err.message, "error");
+      renderErrorBanner(document.getElementById("queue-container"), err.message, { onRetry: loadAll });
     }
   }
 
@@ -652,7 +652,10 @@
       watchBtn.className = `btn ${isLive ? "btn-live" : "btn-primary"}`;
       watchBtn.textContent = isLive ? "Watch Live" : "Watch";
       watchBtn.hidden = false;
-      watchBtn.onclick = () => openPlayerModal(stream);
+      watchBtn.onclick = () => {
+        document.getElementById("queue-detail-dialog")?.close();
+        openPlayerModal(stream);
+      };
     } else {
       watchBtn.hidden = true;
       watchBtn.onclick = null;

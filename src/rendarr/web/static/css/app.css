@@ -295,6 +295,11 @@
   text-underline-offset: 2px;
 }
 
+:root[data-theme="classic-windows"] .modal-header .dim,
+:root[data-theme="classic-windows"] .modal-header .muted {
+  color: #e6efff;
+}
+
 :root[data-theme="classic-windows"] .notice.info {
   background: var(--bg-surface);
   border: 2px solid #000080;
@@ -3154,6 +3159,11 @@ dialog.modal::backdrop {
     min-height: 40px;
   }
 
+  .player-sub-select {
+    min-height: 40px;
+    height: 40px;
+  }
+
   .btn-more-icon {
     min-width: 40px;
     width: 40px;
@@ -3685,41 +3695,41 @@ dialog.modal::backdrop {
   line-height: 1.4;
 }
 
-:root[data-density="compact"] .app-shell {
-  grid-template-columns: 204px minmax(0, 1fr);
-}
-
-:root[data-density="compact"] .sidebar {
-  padding: 12px 10px;
-}
-
-:root[data-density="compact"] .sidebar-footer {
-  padding: 8px 4px 0;
-  gap: 6px;
-  font-size: 10.5px;
-  line-height: 1.25;
-}
-
-:root[data-density="compact"] .sidebar-footer-links {
-  gap: 7px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-:root[data-density="compact"] .sidebar-footer .inline-link,
-:root[data-density="compact"] .sidebar-install-btn {
-  font-size: 10.5px;
-}
-
-:root[data-density="compact"] .brand-row {
-  margin-bottom: 10px;
-}
-
-:root[data-density="compact"] .nav-group {
-  margin-bottom: 10px;
-}
-
 @media (min-width: 921px) {
+  :root[data-density="compact"] .app-shell {
+    grid-template-columns: 204px minmax(0, 1fr);
+  }
+
+  :root[data-density="compact"] .sidebar {
+    padding: 12px 10px;
+  }
+
+  :root[data-density="compact"] .sidebar-footer {
+    padding: 8px 4px 0;
+    gap: 6px;
+    font-size: 10.5px;
+    line-height: 1.25;
+  }
+
+  :root[data-density="compact"] .sidebar-footer-links {
+    gap: 7px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  :root[data-density="compact"] .sidebar-footer .inline-link,
+  :root[data-density="compact"] .sidebar-install-btn {
+    font-size: 10.5px;
+  }
+
+  :root[data-density="compact"] .brand-row {
+    margin-bottom: 10px;
+  }
+
+  :root[data-density="compact"] .nav-group {
+    margin-bottom: 10px;
+  }
+
   :root[data-density="compact"] .nav-link {
     padding: 6px 9px;
     font-size: 13px;
@@ -4852,7 +4862,7 @@ tr[data-idx-id].is-selected {
 
 .lib-select-check {
   position: absolute;
-  top: 8px;
+  bottom: 8px;
   left: 8px;
   z-index: 6;
   display: inline-flex;
