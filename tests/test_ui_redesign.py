@@ -625,5 +625,44 @@ async def test_indexers_multiselect_switch_alignment_and_compact_footer(app_clie
     assert "background: transparent;" in ix_switch_block
 
 
+@pytest.mark.asyncio
+async def test_live_embed_tv_series_next_episode_button_and_title_progression(app_client):
+    _, client, _ = app_client
+
+    home_resp = await client.get("/")
+    assert home_resp.status_code == 200
+    assert 'id="sp-embed-next"' in home_resp.text
+    assert 'id="sp-next-ep-btn"' in home_resp.text
+
+    js_resp = await client.get("/static/js/app.js")
+    assert js_resp.status_code == 200
+    for marker in [
+        "formatEmbedEpTag",
+        "getNextEmbedEpisode",
+        "showEmbedEndedBanner",
+        "advanceEmbedEpisode",
+        "updateEmbedSeriesTitleAndSubtitle",
+        "isEventFromEmbedFrame",
+        "sp-next-ep-btn",
+        "sp-embed-next",
+    ]:
+        assert marker in js_resp.text
+
+    disc_resp = await client.get("/discover")
+    assert disc_resp.status_code == 200
+    for marker in [
+        "openSeriesEmbedPlayer",
+        "embedSeries",
+        "buildSources",
+        "ensureEpisodes",
+    ]:
+        assert marker in disc_resp.text
+
+    css_resp = await client.get("/static/css/app.css")
+    assert css_resp.status_code == 200
+    assert ".player-status-banner.next-up" in css_resp.text
+
+
+
 
 

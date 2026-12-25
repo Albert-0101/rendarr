@@ -1989,6 +1989,12 @@ td.btn-row > :last-child {
   color: var(--live-text);
 }
 
+.player-status-banner.next-up {
+  border-color: var(--live-border);
+  background: var(--live-soft);
+  color: var(--text);
+}
+
 .player-status-text {
   flex: 1;
   min-width: 0;

@@ -713,6 +713,51 @@
     }
   });
 
+  function openSeriesEmbedPlayer(item, season = 1, episode = 1) {
+    const s = Number(season) || 1;
+    const epNum = Number(episode) || 1;
+    const embedSources = buildEmbedSources(item, s, epNum);
+    if (!embedSources.length) {
+      toast("No IMDb or TMDB ID available to stream this series.", "error");
+      return;
+    }
+    const eps = Array.isArray(item.episodes) ? item.episodes : [];
+    const epTag = `S${String(s).padStart(2, "0")}E${String(epNum).padStart(2, "0")}`;
+    const epObj = eps.find((ep) => ep.season_number === s && ep.episode_number === epNum);
+    openPlayerModal({
+      embedSources,
+      title: `${item.title} · ${epTag}`,
+      subtitle: epObj?.title
+        ? `${epObj.title} · External embed (no local subtitle sync)`
+        : "External embed · no local subtitle sync",
+      mediaType: "series",
+      embedSeries: {
+        seriesTitle: item.title,
+        season: s,
+        episode: epNum,
+        episodes: eps,
+        buildSources: (nextS, nextE) => buildEmbedSources(item, nextS, nextE),
+        ensureEpisodes: async () => {
+          if (Array.isArray(item.episodes) && item.episodes.length) return item.episodes;
+          const params = new URLSearchParams({ media_type: "series" });
+          if (item.imdb_id) params.set("imdb_id", item.imdb_id);
+          if (item.tmdb_id) params.set("tmdb_id", String(item.tmdb_id));
+          if (item.title) params.set("title", item.title);
+          const res = await api(`/api/discover/details?${params.toString()}`);
+          if (res?.item) {
+            Object.assign(item, {
+              ...item,
+              ...res.item,
+              overview: res.item.overview || item.overview,
+              poster_url: res.item.poster_url || item.poster_url,
+            });
+          }
+          return Array.isArray(item.episodes) ? item.episodes : [];
+        },
+      },
+    });
+  }
+
   document.addEventListener("click", async (e) => {
     if (e.target.closest("#discover-retry-btn")) {
       runDiscover({ updateUrl: false });
@@ -866,19 +911,7 @@
       const epNum = Number(streamEpBtn.dataset.e);
       const item = currentItems[idx];
       if (!item) return;
-      const epTag = `S${String(s).padStart(2, "0")}E${String(epNum).padStart(2, "0")}`;
-      const epObj = (item.episodes || []).find(ep => ep.season_number === s && ep.episode_number === epNum);
-      const embedSources = buildEmbedSources(item, s, epNum);
-      if (!embedSources.length) {
-        toast("No IMDb or TMDB ID available to stream this episode.", "error");
-        return;
-      }
-      openPlayerModal({
-        embedSources,
-        title: `${item.title} · ${epTag}`,
-        subtitle: epObj?.title ? `${epObj.title} · External embed (no local subtitle sync)` : "External embed · no local subtitle sync",
-        mediaType: "series",
-      });
+      openSeriesEmbedPlayer(item, s, epNum);
       return;
     }
 
@@ -935,21 +968,10 @@
           }
         } catch {}
       }
-      const firstEp = (item.episodes || [])[0];
+      const firstEp = (item.episodes || []).find((ep) => ep.season_number >= 1) || (item.episodes || [])[0];
       const s = firstEp?.season_number || 1;
       const epNum = firstEp?.episode_number || 1;
-      const epTag = `S${String(s).padStart(2, "0")}E${String(epNum).padStart(2, "0")}`;
-      const embedSources = buildEmbedSources(item, s, epNum);
-      if (!embedSources.length) {
-        toast("No IMDb or TMDB ID available to stream this series.", "error");
-        return;
-      }
-      openPlayerModal({
-        embedSources,
-        title: `${item.title} · ${epTag}`,
-        subtitle: firstEp?.title ? `${firstEp.title} · External embed (no local subtitle sync)` : "External embed (no local subtitle sync)",
-        mediaType: "series",
-      });
+      openSeriesEmbedPlayer(item, s, epNum);
       return;
     }
 

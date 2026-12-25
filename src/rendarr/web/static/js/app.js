@@ -1481,12 +1481,54 @@ window.Rendarr = (() => {
   }
 
   let lastPlayerOpts = null;
+  let embedMessageListenerBound = false;
 
-  function setPlayerStatus(text = "", { kind = "", showRetry = false, showScan = false } = {}) {
+  function formatEmbedEpTag(season, episode) {
+    return `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}`;
+  }
+
+  function getSortedEmbedEpisodes(embedSeries) {
+    const raw = Array.isArray(embedSeries?.episodes) ? embedSeries.episodes : [];
+    const curSeason = Number(embedSeries?.season) || 1;
+    const seen = new Set();
+    return raw
+      .filter((ep) => ep && Number(ep.season_number) >= (curSeason === 0 ? 0 : 1) && Number(ep.episode_number) >= 1)
+      .sort((a, b) => (a.season_number - b.season_number) || (a.episode_number - b.episode_number))
+      .filter((ep) => {
+        const key = `${ep.season_number}:${ep.episode_number}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+  }
+
+  function getNextEmbedEpisode(embedSeries) {
+    if (!embedSeries) return null;
+    const curSeason = Number(embedSeries.season) || 1;
+    const curEpisode = Number(embedSeries.episode) || 1;
+    const sorted = getSortedEmbedEpisodes(embedSeries);
+    if (!sorted.length) {
+      return { season_number: curSeason, episode_number: curEpisode + 1, title: "" };
+    }
+    const curIdx = sorted.findIndex((ep) => ep.season_number === curSeason && ep.episode_number === curEpisode);
+    if (curIdx >= 0) {
+      return curIdx + 1 < sorted.length ? sorted[curIdx + 1] : null;
+    }
+    return sorted.find((ep) => ep.season_number > curSeason || (ep.season_number === curSeason && ep.episode_number > curEpisode)) || null;
+  }
+
+  function getEmbedEpisodeTitle(embedSeries, season, episode) {
+    const sorted = getSortedEmbedEpisodes(embedSeries);
+    const match = sorted.find((ep) => ep.season_number === season && ep.episode_number === episode);
+    return match?.title && match.title !== "TBA" ? match.title : "";
+  }
+
+  function setPlayerStatus(text = "", { kind = "", showRetry = false, showScan = false, showNextEp = false, nextEpLabel = "Next Episode" } = {}) {
     const banner = document.getElementById("sp-status-banner");
     const textEl = document.getElementById("sp-status-text");
     const retryBtn = document.getElementById("sp-retry-btn");
     const scanBtn = document.getElementById("sp-scan-btn");
+    const nextEpBtn = document.getElementById("sp-next-ep-btn");
     if (!banner || !textEl) return;
     if (!text) {
       banner.hidden = true;
@@ -1494,13 +1536,222 @@ window.Rendarr = (() => {
       textEl.textContent = "";
       if (retryBtn) retryBtn.hidden = true;
       if (scanBtn) scanBtn.hidden = true;
+      if (nextEpBtn) nextEpBtn.hidden = true;
       return;
     }
     banner.className = `player-status-banner${kind ? ` ${kind}` : ""}`;
     textEl.textContent = text;
     if (retryBtn) retryBtn.hidden = !showRetry;
     if (scanBtn) scanBtn.hidden = !showScan;
+    if (nextEpBtn) {
+      nextEpBtn.textContent = nextEpLabel;
+      nextEpBtn.hidden = !showNextEp;
+    }
     banner.hidden = false;
+  }
+
+  function renderEmbedSourceOptions(sources, selectedKey = "") {
+    const sourceSelect = document.getElementById("sp-embed-source");
+    if (!sourceSelect) return sources[0] || null;
+    sourceSelect.innerHTML = sources
+      .map((s) => `<option value="${esc(s.url)}" data-key="${esc(s.key || s.label || "")}">${esc(s.label)}</option>`)
+      .join("");
+    let chosen = sources[0] || null;
+    if (selectedKey) {
+      const matched = sources.find((s) => (s.key || s.label || "") === selectedKey);
+      if (matched) {
+        chosen = matched;
+        sourceSelect.value = matched.url;
+      }
+    }
+    const { showSwitcher } = getLiveStreamPreferences();
+    sourceSelect.hidden = !showSwitcher || sources.length <= 1;
+    return chosen;
+  }
+
+  function syncEmbedNextToolbarButton() {
+    const nextToolbarBtn = document.getElementById("sp-embed-next");
+    if (!nextToolbarBtn) return;
+    const embedSeries = lastPlayerOpts?.embedSeries;
+    const embed = document.getElementById("sp-embed");
+    if (!embedSeries || !embed || embed.hidden || embedSeries.ended) {
+      nextToolbarBtn.hidden = true;
+      return;
+    }
+    const nextEp = getNextEmbedEpisode(embedSeries);
+    if (!nextEp) {
+      nextToolbarBtn.hidden = true;
+      return;
+    }
+    nextToolbarBtn.textContent = `Next: ${formatEmbedEpTag(nextEp.season_number, nextEp.episode_number)}`;
+    nextToolbarBtn.hidden = false;
+  }
+
+  function updateEmbedSeriesTitleAndSubtitle() {
+    const embedSeries = lastPlayerOpts?.embedSeries;
+    if (!embedSeries) return;
+    const epTag = formatEmbedEpTag(embedSeries.season, embedSeries.episode);
+    const titleText = `${embedSeries.seriesTitle} · ${epTag}`;
+    const epTitle = getEmbedEpisodeTitle(embedSeries, embedSeries.season, embedSeries.episode);
+    const subtitleText = epTitle
+      ? `${epTitle} · External embed (no local subtitle sync)`
+      : "External embed · no local subtitle sync";
+    lastPlayerOpts.title = titleText;
+    lastPlayerOpts.subtitle = subtitleText;
+    const titleEl = document.getElementById("sp-title");
+    const subEl = document.getElementById("sp-subtitle");
+    if (titleEl) titleEl.textContent = titleText;
+    if (subEl) subEl.textContent = subtitleText;
+  }
+
+  function showEmbedEndedBanner() {
+    const dlg = document.getElementById("shared-player-dialog");
+    const embed = document.getElementById("sp-embed");
+    const embedSeries = lastPlayerOpts?.embedSeries;
+    if (!dlg?.open || !embed || embed.hidden || !embedSeries) return;
+    const nextEp = getNextEmbedEpisode(embedSeries);
+    embedSeries.ended = true;
+    const curTag = formatEmbedEpTag(embedSeries.season, embedSeries.episode);
+    if (!nextEp) {
+      setPlayerStatus(`Finished ${curTag} — no more episodes`, { kind: "buffering" });
+      syncEmbedNextToolbarButton();
+      return;
+    }
+    const nextTag = formatEmbedEpTag(nextEp.season_number, nextEp.episode_number);
+    const nextTitle = nextEp.title && nextEp.title !== "TBA" ? ` — ${nextEp.title}` : "";
+    setPlayerStatus(`${curTag} ended · Up next: ${nextTag}${nextTitle}`, {
+      kind: "next-up",
+      showNextEp: true,
+      nextEpLabel: "Next Episode",
+    });
+    syncEmbedNextToolbarButton();
+  }
+
+  function advanceEmbedEpisode(targetSeason, targetEpisode, { reloadIframe = true } = {}) {
+    const dlg = document.getElementById("shared-player-dialog");
+    const embed = document.getElementById("sp-embed");
+    const embedSeries = lastPlayerOpts?.embedSeries;
+    if (!dlg?.open || !embed || embed.hidden || !embedSeries) return;
+    const s = Number(targetSeason);
+    const ep = Number(targetEpisode);
+    if (!Number.isInteger(s) || s < 0 || !Number.isInteger(ep) || ep < 1) return;
+
+    embedSeries.season = s;
+    embedSeries.episode = ep;
+    embedSeries.ended = false;
+    setPlayerStatus("");
+    updateEmbedSeriesTitleAndSubtitle();
+
+    if (typeof embedSeries.buildSources === "function") {
+      const nextSources = embedSeries.buildSources(s, ep) || [];
+      if (nextSources.length) {
+        lastPlayerOpts.embedSources = nextSources;
+        const chosen = renderEmbedSourceOptions(nextSources, embedSeries.selectedSourceKey || "");
+        if (reloadIframe && chosen?.url) {
+          embed.src = chosen.url;
+        }
+      }
+    }
+    syncEmbedNextToolbarButton();
+  }
+
+  function isEventFromEmbedFrame(event, embed) {
+    if (!embed || event.source === window) return false;
+    if (embed.contentWindow && event.source) {
+      try {
+        let cur = event.source;
+        for (let depth = 0; depth < 5 && cur; depth += 1) {
+          if (cur === embed.contentWindow) return true;
+          if (cur === cur.parent) break;
+          cur = cur.parent;
+        }
+      } catch {}
+    }
+    if (embed.src && event.origin) {
+      try {
+        if (event.origin === new URL(embed.src).origin) return true;
+      } catch {}
+    }
+    return false;
+  }
+
+  function bindEmbedPlayerListeners() {
+    if (!embedMessageListenerBound) {
+      embedMessageListenerBound = true;
+      window.addEventListener("message", (event) => {
+        const dlg = document.getElementById("shared-player-dialog");
+        const embed = document.getElementById("sp-embed");
+        const embedSeries = lastPlayerOpts?.embedSeries;
+        if (!dlg?.open || !embed || embed.hidden || !embedSeries) return;
+        if (!isEventFromEmbedFrame(event, embed)) return;
+
+        let payload = event.data;
+        if (typeof payload === "string") {
+          const trimmed = payload.trim();
+          if (!trimmed) return;
+          if (trimmed.startsWith("{")) {
+            try { payload = JSON.parse(trimmed); } catch { return; }
+          } else {
+            payload = { event: trimmed };
+          }
+        }
+        if (!payload || typeof payload !== "object") return;
+
+        const msgType = String(payload.type || "").toLowerCase();
+        const msgData = payload.data && typeof payload.data === "object" ? payload.data : payload;
+        const evName = String(
+          msgData.event || payload.event || msgData.action || payload.name
+          || (msgType !== "player_event" && msgType !== "media_data" ? msgType : "")
+        ).toLowerCase();
+
+        if (msgType !== "media_data") {
+          const reportedSeason = Number(msgData.season);
+          const reportedEpisode = Number(msgData.episode);
+          if (
+            Number.isInteger(reportedSeason) && reportedSeason > 0
+            && Number.isInteger(reportedEpisode) && reportedEpisode > 0
+            && (reportedSeason !== embedSeries.season || reportedEpisode !== embedSeries.episode)
+          ) {
+            advanceEmbedEpisode(reportedSeason, reportedEpisode, { reloadIframe: false });
+          }
+        }
+
+        const curTime = Number(msgData.currentTime);
+        const dur = Number(msgData.duration);
+        const isEndedEvent = ["ended", "end", "complete", "completed", "oncomplete", "finish", "finished", "video_ended", "playback_ended"].includes(evName);
+        const isNearEnd = evName === "timeupdate" && Number.isFinite(dur) && dur > 10 && Number.isFinite(curTime) && curTime >= dur - 1.5;
+
+        if (isEndedEvent || isNearEnd) {
+          showEmbedEndedBanner();
+        } else if (["play", "playing", "seeked"].includes(evName) && embedSeries.ended) {
+          if (!Number.isFinite(dur) || dur <= 0 || !Number.isFinite(curTime) || curTime < dur - 3) {
+            embedSeries.ended = false;
+            setPlayerStatus("");
+            syncEmbedNextToolbarButton();
+          }
+        }
+      });
+    }
+
+    const handleNextClick = () => {
+      const embedSeries = lastPlayerOpts?.embedSeries;
+      if (!embedSeries) return;
+      const nextEp = getNextEmbedEpisode(embedSeries);
+      if (!nextEp) return;
+      advanceEmbedEpisode(nextEp.season_number, nextEp.episode_number, { reloadIframe: true });
+    };
+
+    const nextEpBtn = document.getElementById("sp-next-ep-btn");
+    if (nextEpBtn && nextEpBtn.dataset.bound !== "1") {
+      nextEpBtn.dataset.bound = "1";
+      nextEpBtn.addEventListener("click", handleNextClick);
+    }
+
+    const nextToolbarBtn = document.getElementById("sp-embed-next");
+    if (nextToolbarBtn && nextToolbarBtn.dataset.bound !== "1") {
+      nextToolbarBtn.dataset.bound = "1";
+      nextToolbarBtn.addEventListener("click", handleNextClick);
+    }
   }
 
   function closePlayerModal() {
@@ -1508,6 +1759,7 @@ window.Rendarr = (() => {
     const video = document.getElementById("sp-video");
     const embed = document.getElementById("sp-embed");
     const sourceSelect = document.getElementById("sp-embed-source");
+    const nextToolbarBtn = document.getElementById("sp-embed-next");
     if (!dlg || !video) return;
     lastPlayerOpts = null;
     setPlayerStatus("");
@@ -1524,14 +1776,18 @@ window.Rendarr = (() => {
       sourceSelect.innerHTML = "";
       sourceSelect.hidden = true;
     }
+    if (nextToolbarBtn) {
+      nextToolbarBtn.hidden = true;
+    }
     if (dlg.open) dlg.close();
   }
 
-  function openPlayerModal({ url, embedUrl, embedSources, title, subtitle = "", mediaType, mediaId }) {
+  function openPlayerModal({ url, embedUrl, embedSources, title, subtitle = "", mediaType, mediaId, embedSeries = null }) {
     const dlg = document.getElementById("shared-player-dialog");
     const video = document.getElementById("sp-video");
     const embed = document.getElementById("sp-embed");
     const sourceSelect = document.getElementById("sp-embed-source");
+    const nextToolbarBtn = document.getElementById("sp-embed-next");
     const subSelect = document.getElementById("sp-sub-select");
     const subSync = document.getElementById("sp-sub-sync");
     const subFetch = document.getElementById("sp-sub-fetch");
@@ -1541,8 +1797,19 @@ window.Rendarr = (() => {
       ? embedSources
       : (embedUrl ? [{ label: "Default", url: embedUrl }] : []);
     const isEmbed = sources.length > 0;
+    const normalizedEmbedSeries = embedSeries
+      ? {
+          ...embedSeries,
+          season: Number(embedSeries.season) || 1,
+          episode: Number(embedSeries.episode) || 1,
+          episodes: Array.isArray(embedSeries.episodes) ? embedSeries.episodes : [],
+          selectedSourceKey: embedSeries.selectedSourceKey || (sources[0]?.key || sources[0]?.label || ""),
+          ended: false,
+        }
+      : null;
 
-    lastPlayerOpts = { url, embedUrl, embedSources: sources, title, subtitle, mediaType, mediaId };
+    const currentOpts = { url, embedUrl, embedSources: sources, title, subtitle, mediaType, mediaId, embedSeries: normalizedEmbedSeries };
+    lastPlayerOpts = currentOpts;
     setPlayerStatus("");
     const prefs = getPlayerPreferences();
     document.getElementById("sp-title").textContent = title || "Now Playing";
@@ -1570,19 +1837,43 @@ window.Rendarr = (() => {
         if (sourceSelect.dataset.bound !== "1") {
           sourceSelect.dataset.bound = "1";
           sourceSelect.addEventListener("change", () => {
+            const opt = sourceSelect.options[sourceSelect.selectedIndex];
+            if (lastPlayerOpts?.embedSeries) {
+              lastPlayerOpts.embedSeries.selectedSourceKey = opt?.dataset?.key || "";
+              lastPlayerOpts.embedSeries.ended = false;
+              setPlayerStatus("");
+              syncEmbedNextToolbarButton();
+            }
             if (embed && sourceSelect.value) {
               embed.src = sourceSelect.value;
             }
           });
         }
-        sourceSelect.innerHTML = sources
-          .map((s) => `<option value="${esc(s.url)}">${esc(s.label)}</option>`)
-          .join("");
-        const { showSwitcher } = getLiveStreamPreferences();
-        sourceSelect.hidden = !showSwitcher || sources.length <= 1;
       }
 
-      embed.src = sources[0].url;
+      bindEmbedPlayerListeners();
+      const chosen = renderEmbedSourceOptions(sources, normalizedEmbedSeries?.selectedSourceKey || "");
+      if (normalizedEmbedSeries) {
+        updateEmbedSeriesTitleAndSubtitle();
+        syncEmbedNextToolbarButton();
+        if (!normalizedEmbedSeries.episodes.length && typeof normalizedEmbedSeries.ensureEpisodes === "function") {
+          normalizedEmbedSeries.ensureEpisodes()
+            .then((loaded) => {
+              if (!dlg.open || lastPlayerOpts !== currentOpts || !Array.isArray(loaded) || !loaded.length) return;
+              normalizedEmbedSeries.episodes = loaded;
+              updateEmbedSeriesTitleAndSubtitle();
+              syncEmbedNextToolbarButton();
+              if (normalizedEmbedSeries.ended) {
+                showEmbedEndedBanner();
+              }
+            })
+            .catch(() => {});
+        }
+      } else if (nextToolbarBtn) {
+        nextToolbarBtn.hidden = true;
+      }
+
+      embed.src = (chosen || sources[0]).url;
       dlg.showModal();
       return;
     }
@@ -1594,6 +1885,9 @@ window.Rendarr = (() => {
     if (sourceSelect) {
       sourceSelect.innerHTML = "";
       sourceSelect.hidden = true;
+    }
+    if (nextToolbarBtn) {
+      nextToolbarBtn.hidden = true;
     }
     video.hidden = false;
     if (subSelect) subSelect.hidden = false;
