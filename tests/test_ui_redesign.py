@@ -633,6 +633,8 @@ async def test_live_embed_tv_series_next_episode_button_and_title_progression(ap
     assert home_resp.status_code == 200
     assert 'id="sp-embed-next"' in home_resp.text
     assert 'id="sp-next-ep-btn"' in home_resp.text
+    assert '/static/js/app.js?v=30' in home_resp.text
+    assert '/static/css/app.css?v=37' in home_resp.text
 
     js_resp = await client.get("/static/js/app.js")
     assert js_resp.status_code == 200

@@ -1583,7 +1583,7 @@ window.Rendarr = (() => {
       nextToolbarBtn.hidden = true;
       return;
     }
-    nextToolbarBtn.textContent = `Next: ${formatEmbedEpTag(nextEp.season_number, nextEp.episode_number)}`;
+    nextToolbarBtn.textContent = `Next Episode · ${formatEmbedEpTag(nextEp.season_number, nextEp.episode_number)}`;
     nextToolbarBtn.hidden = false;
   }
 
@@ -1701,6 +1701,7 @@ window.Rendarr = (() => {
         const msgData = payload.data && typeof payload.data === "object" ? payload.data : payload;
         const evName = String(
           msgData.event || payload.event || msgData.action || payload.name
+          || msgData.state || payload.state || msgData.status || payload.status
           || (msgType !== "player_event" && msgType !== "media_data" ? msgType : "")
         ).toLowerCase();
 
@@ -1719,7 +1720,7 @@ window.Rendarr = (() => {
         const curTime = Number(msgData.currentTime);
         const dur = Number(msgData.duration);
         const isEndedEvent = ["ended", "end", "complete", "completed", "oncomplete", "finish", "finished", "video_ended", "playback_ended"].includes(evName);
-        const isNearEnd = evName === "timeupdate" && Number.isFinite(dur) && dur > 10 && Number.isFinite(curTime) && curTime >= dur - 1.5;
+        const isNearEnd = ["timeupdate", "pause"].includes(evName) && Number.isFinite(dur) && dur > 10 && Number.isFinite(curTime) && curTime >= dur - 2;
 
         if (isEndedEvent || isNearEnd) {
           showEmbedEndedBanner();
@@ -1734,6 +1735,11 @@ window.Rendarr = (() => {
     }
 
     const handleNextClick = () => {
+      const videoNext = lastPlayerOpts?.nextVideoEpisode;
+      if (videoNext && videoNext.url) {
+        openPlayerModal(videoNext);
+        return;
+      }
       const embedSeries = lastPlayerOpts?.embedSeries;
       if (!embedSeries) return;
       const nextEp = getNextEmbedEpisode(embedSeries);
@@ -1903,7 +1909,6 @@ window.Rendarr = (() => {
       video.addEventListener("ended", async () => {
         const opts = lastPlayerOpts;
         if (!dlg.open || !opts || opts.mediaType !== "episode" || !opts.mediaId) return;
-        if (!getPlayerPreferences().autoplayNext) return;
         try {
           const watchData = await api("/api/watch");
           const allSeries = Array.isArray(watchData?.series) ? watchData.series : [];
@@ -1921,14 +1926,26 @@ window.Rendarr = (() => {
           }
           if (foundNext && foundNext.stream_url) {
             const code = `S${String(foundNext.season_number).padStart(2, "0")}E${String(foundNext.episode_number).padStart(2, "0")}`;
-            toast(`Autoplaying ${foundSeries.title} ${code}`);
-            openPlayerModal({
+            const nextOpts = {
               url: foundNext.stream_url,
               title: `${foundSeries.title} · ${code}`,
               subtitle: foundNext.title || "",
               mediaType: "episode",
               mediaId: foundNext.id,
-            });
+            };
+            if (getPlayerPreferences().autoplayNext) {
+              toast(`Autoplaying ${foundSeries.title} ${code}`);
+              openPlayerModal(nextOpts);
+            } else if (lastPlayerOpts === opts) {
+              opts.nextVideoEpisode = nextOpts;
+              bindEmbedPlayerListeners();
+              const nextTitle = foundNext.title ? ` — ${foundNext.title}` : "";
+              setPlayerStatus(`Episode ended · Up next: ${code}${nextTitle}`, {
+                kind: "next-up",
+                showNextEp: true,
+                nextEpLabel: "Next Episode",
+              });
+            }
           }
         } catch {}
       });
