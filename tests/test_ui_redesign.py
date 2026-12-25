@@ -633,8 +633,8 @@ async def test_live_embed_tv_series_next_episode_button_and_title_progression(ap
     assert home_resp.status_code == 200
     assert 'id="sp-embed-next"' in home_resp.text
     assert 'id="sp-next-ep-btn"' in home_resp.text
-    assert '/static/js/app.js?v=30' in home_resp.text
-    assert '/static/css/app.css?v=37' in home_resp.text
+    assert '/static/js/app.js?v=31' in home_resp.text
+    assert '/static/css/app.css?v=38' in home_resp.text
 
     js_resp = await client.get("/static/js/app.js")
     assert js_resp.status_code == 200
@@ -645,6 +645,7 @@ async def test_live_embed_tv_series_next_episode_button_and_title_progression(ap
         "advanceEmbedEpisode",
         "updateEmbedSeriesTitleAndSubtitle",
         "isEventFromEmbedFrame",
+        "buildEmbedSources",
         "sp-next-ep-btn",
         "sp-embed-next",
     ]:
@@ -657,12 +658,24 @@ async def test_live_embed_tv_series_next_episode_button_and_title_progression(ap
         "embedSeries",
         "buildSources",
         "ensureEpisodes",
+        ">Add</button>",
+        ">External Embed</button>",
     ]:
         assert marker in disc_resp.text
+    assert "Add &amp; Search" not in disc_resp.text
+    assert "External Embed (No Local Subtitles)" not in disc_resp.text
+
+    lib_resp = await client.get("/library")
+    assert lib_resp.status_code == 200
+    assert "data-embed-lib-movie=" in lib_resp.text
+    assert "buildEmbedSources" in lib_resp.text
+    assert "Auto-Grab" not in lib_resp.text
 
     css_resp = await client.get("/static/css/app.css")
     assert css_resp.status_code == 200
     assert ".player-status-banner.next-up" in css_resp.text
+    assert "#sp-embed-next" in css_resp.text
+    assert "margin-left: auto;" in css_resp.text
 
 
 

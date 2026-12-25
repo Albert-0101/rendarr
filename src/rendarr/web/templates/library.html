@@ -49,7 +49,7 @@
     <button type="button" class="btn btn-secondary btn-sm" id="btn-lib-select-visible">Select Visible</button>
     <button type="button" class="btn btn-secondary btn-sm" data-bulk-lib="monitor">Monitor</button>
     <button type="button" class="btn btn-secondary btn-sm" data-bulk-lib="pause">Pause</button>
-    <button type="button" class="btn btn-secondary btn-sm" data-bulk-lib="search">Auto-Grab</button>
+    <button type="button" class="btn btn-secondary btn-sm" data-bulk-lib="search">Grab</button>
     <button type="button" class="btn btn-danger btn-sm" data-bulk-lib="delete">Delete</button>
     <button type="button" class="btn btn-ghost btn-sm" id="btn-lib-clear-select">Done</button>
   </div>
@@ -219,7 +219,7 @@
 {% block scripts %}
 <script>
 (() => {
-  const { api, toast, renderErrorBanner, withBusyButton, confirm, grabReleaseWithGuard, autoGrabWithGuard, formatBytes, esc, posterFallbackHtml, renderReleasesExplorer, emptyState, refreshNavBadges, openPlayerModal } = window.Rentarr;
+  const { api, toast, renderErrorBanner, withBusyButton, confirm, grabReleaseWithGuard, autoGrabWithGuard, formatBytes, esc, posterFallbackHtml, renderReleasesExplorer, emptyState, refreshNavBadges, openPlayerModal, buildEmbedSources } = window.Rentarr;
   let allMovies = [];
   let allSeries = [];
   const libParams = new URLSearchParams(window.location.search);
@@ -303,6 +303,7 @@
   function renderMovieCard(m) {
     const playable = isPlayableMovie(m);
     const live = isLiveMovie(m);
+    const hasEmbedId = Boolean(m.imdb_id || m.tmdb_id);
     const badgeCls = m.has_file ? "badge-ok" : (live ? "badge-live" : (m.monitored ? "badge-warn" : "badge-neutral"));
     const badgeLabel = m.has_file
       ? (libTab === "watch" ? "Ready" : "Available")
@@ -341,7 +342,8 @@
           </div>
           <div class="poster-floating-actions">
             ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-watch-lib-movie="${m.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
-            <button type="button" class="btn btn-secondary btn-sm" data-auto-lib-movie="${m.id}" aria-label="Auto-grab best release for ${esc(m.title)}">Auto-Grab</button>
+            ${hasEmbedId ? `<button type="button" class="btn btn-embed btn-sm" data-embed-lib-movie="${m.id}" title="Open third-party web embed (no local subtitle sync)">Embed</button>` : ""}
+            <button type="button" class="btn btn-secondary btn-sm" data-auto-lib-movie="${m.id}" aria-label="Grab best release for ${esc(m.title)}">Grab</button>
           </div>
         </div>
         <div class="tile-body">
@@ -401,7 +403,7 @@
           </div>
           <div class="poster-floating-actions">
             ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-open-lib-ws="${s.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
-            ${!playable && hasMissing ? `<button type="button" class="btn btn-secondary btn-sm" data-auto-lib-series="${s.id}" aria-label="Auto-grab missing episodes for ${esc(s.title)}">Auto-Grab</button>` : ""}
+            ${!playable && hasMissing ? `<button type="button" class="btn btn-secondary btn-sm" data-auto-lib-series="${s.id}" aria-label="Grab missing episodes for ${esc(s.title)}">Grab</button>` : ""}
             <a href="/series/${s.id}" class="btn ${playable ? 'btn-secondary' : 'btn-primary'} btn-sm">Episodes</a>
           </div>
         </div>
@@ -451,6 +453,7 @@
         movies.forEach(m => {
           const playable = isPlayableMovie(m);
           const live = isLiveMovie(m);
+          const hasEmbedId = Boolean(m.imdb_id || m.tmdb_id);
           const itemKey = `movie:${m.id}`;
           const isSelected = selectedLibKeys.has(itemKey);
           tableRows.push(`
@@ -465,7 +468,8 @@
               <td class="tabular muted col-hide-mobile" data-label="Size">${m.file_size_bytes ? formatBytes(m.file_size_bytes) : "—"}</td>
               <td class="btn-row cards-actions-cell">
                 ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-watch-lib-movie="${m.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
-                <button type="button" class="btn btn-secondary btn-sm" data-auto-lib-movie="${m.id}" aria-label="Auto-grab best release for ${esc(m.title)}">Auto-Grab</button>
+                ${hasEmbedId ? `<button type="button" class="btn btn-embed btn-sm" data-embed-lib-movie="${m.id}" title="Open third-party web embed (no local subtitle sync)">Embed</button>` : ""}
+                <button type="button" class="btn btn-secondary btn-sm" data-auto-lib-movie="${m.id}" aria-label="Grab best release for ${esc(m.title)}">Grab</button>
                 <button type="button" class="btn btn-secondary btn-sm" data-search-lib-movie="${m.id}" data-title="${esc(m.title)}" data-year="${m.year || ""}">Releases</button>
                 <button type="button" class="btn btn-danger btn-sm" data-del-lib-movie="${m.id}" data-title="${esc(m.title)}">Delete</button>
               </td>
@@ -495,7 +499,7 @@
               <td class="tabular muted col-hide-mobile" data-label="Size">—</td>
               <td class="btn-row cards-actions-cell">
                 ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-open-lib-ws="${s.id}">${live ? "Watch Live" : "Watch"}</button>` : ""}
-                <button type="button" class="btn btn-secondary btn-sm" data-auto-lib-series="${s.id}" aria-label="Auto-grab missing episodes for ${esc(s.title)}">Auto-Grab</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-auto-lib-series="${s.id}" aria-label="Grab missing episodes for ${esc(s.title)}">Grab</button>
                 <a href="/series/${s.id}" class="btn btn-secondary btn-sm">Episodes</a>
                 <button type="button" class="btn btn-danger btn-sm" data-del-lib-series="${s.id}" data-title="${esc(s.title)}">Delete</button>
               </td>
@@ -614,6 +618,7 @@
     if (!m) return;
     const playable = isPlayableMovie(m);
     const live = isLiveMovie(m);
+    const hasEmbedId = Boolean(m.imdb_id || m.tmdb_id);
     document.getElementById("lmd-title").textContent = `${m.title}${m.year ? ` (${m.year})` : ""}`;
     const genres = (m.genres || []).join(", ");
     const subs = (m.subtitles_found || []).join(", ");
@@ -650,7 +655,8 @@
             </div>
             <div class="btn-row">
               ${playable ? `<button type="button" class="btn ${live ? 'btn-live' : 'btn-primary'} btn-sm" data-watch-lib-movie="${m.id}">${live ? "Watch Live" : "Watch Now"}</button>` : ""}
-              <button type="button" class="btn btn-secondary btn-sm" data-auto-lib-movie="${m.id}">Auto-Grab Best</button>
+              ${hasEmbedId ? `<button type="button" class="btn btn-embed btn-sm" data-embed-lib-movie="${m.id}" title="Open third-party web embed (no local subtitle sync)">External Embed</button>` : ""}
+              <button type="button" class="btn btn-secondary btn-sm" data-auto-lib-movie="${m.id}">Grab Best</button>
               <button type="button" class="btn btn-secondary btn-sm" data-search-lib-movie="${m.id}" data-title="${esc(m.title)}" data-year="${m.year || ""}">Search Releases</button>
               <button type="button" class="btn btn-secondary btn-sm" data-toggle-lib-movie="${m.id}" data-val="${!m.monitored}">${m.monitored ? "Unmonitor" : "Monitor"}</button>
               <button type="button" class="btn btn-danger btn-sm" data-del-lib-movie="${m.id}" data-title="${esc(m.title)}">Delete</button>
@@ -1173,6 +1179,26 @@
       if (m) {
         document.getElementById("lib-movie-detail-dialog").close();
         openMoviePlayer(m);
+      }
+      return;
+    }
+    const embedM = e.target.closest("[data-embed-lib-movie]");
+    if (embedM) {
+      e.stopPropagation();
+      const m = allMovies.find(item => item.id === Number(embedM.dataset.embedLibMovie));
+      if (m) {
+        const embedSources = buildEmbedSources({ ...m, media_type: "movie" });
+        if (!embedSources.length) {
+          toast("No IMDb or TMDB ID available to stream this movie.", "error");
+          return;
+        }
+        document.getElementById("lib-movie-detail-dialog")?.close();
+        openPlayerModal({
+          embedSources,
+          title: `${m.title}${m.year ? ` (${m.year})` : ""}`,
+          subtitle: "External embed (no local subtitle sync)",
+          mediaType: "movie",
+        });
       }
       return;
     }

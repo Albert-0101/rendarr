@@ -197,7 +197,8 @@ async def test_auto_grab_on_discover_add_and_library_search(app_client, monkeypa
 
     library_html = (await client.get("/library")).text
     assert 'data-auto-lib-movie="${m.id}"' in library_html
-    assert "Auto-Grab</button>" in library_html
+    assert "Grab</button>" in library_html
+    assert "Auto-Grab</button>" not in library_html
 
     series_detail_html = (await client.get(f"/series/{s_resp.json()['id']}")).text
     assert "/api/episodes/${epId}/search" in series_detail_html

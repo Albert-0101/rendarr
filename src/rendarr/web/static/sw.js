@@ -1,8 +1,8 @@
 const CACHE_NAME = "rendarr-pwa-v1";
 const SHELL_ASSETS = [
   "/manifest.webmanifest",
-  "/static/css/app.css?v=37",
-  "/static/js/app.js?v=30",
+  "/static/css/app.css?v=38",
+  "/static/js/app.js?v=31",
   "/static/icons/icon.svg",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png"

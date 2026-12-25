@@ -1951,6 +1951,10 @@ td.btn-row > :last-child {
   flex-wrap: wrap;
 }
 
+#sp-embed-next {
+  margin-left: auto;
+}
+
 .player-sub-loading {
   display: inline-flex;
   align-items: center;
@@ -1998,6 +2002,10 @@ td.btn-row > :last-child {
 .player-status-text {
   flex: 1;
   min-width: 0;
+}
+
+.player-status-banner .btn-row {
+  margin-left: auto;
 }
 
 .player-sub-select {

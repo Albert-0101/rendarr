@@ -2158,6 +2158,75 @@ window.Rendarr = (() => {
     }
   }
 
+  function buildEmbedSources(item, season = null, episode = null) {
+    const imdb = item?.imdb_id ? String(item.imdb_id) : "";
+    const tmdb = item?.tmdb_id ? String(item.tmdb_id) : "";
+    const id = imdb || tmdb;
+    if (!id) return [];
+    const isSeries = item?.media_type === "series" && season != null && episode != null;
+    const s = isSeries ? Number(season) : 1;
+    const e = isSeries ? Number(episode) : 1;
+    const prefs = getLiveStreamPreferences();
+    const sources = [];
+
+    if (isSeries) {
+      if (tmdb) {
+        sources.push({ key: "vidlink", label: "VidLink", url: `https://vidlink.pro/tv/${encodeURIComponent(tmdb)}/${s}/${e}` });
+      }
+      sources.push({ key: "2embed", label: "2Embed", url: `https://www.2embed.cc/embedtv/${encodeURIComponent(id)}&s=${s}&e=${e}` });
+      sources.push({
+        key: "multiembed",
+        label: "MultiEmbed",
+        url: `https://multiembed.mov/?video_id=${encodeURIComponent(id)}${!imdb && tmdb ? "&tmdb=1" : ""}&s=${s}&e=${e}`,
+      });
+      sources.push({
+        key: "vidsrc",
+        label: "VidSrc",
+        url: imdb
+          ? `https://vidsrc.me/embed/tv?imdb=${encodeURIComponent(imdb)}&season=${s}&episode=${e}`
+          : `https://vidsrc.me/embed/tv?tmdb=${encodeURIComponent(tmdb)}&season=${s}&episode=${e}`,
+      });
+    } else {
+      if (tmdb) {
+        sources.push({ key: "vidlink", label: "VidLink", url: `https://vidlink.pro/movie/${encodeURIComponent(tmdb)}` });
+      }
+      sources.push({ key: "2embed", label: "2Embed", url: `https://www.2embed.cc/embed/${encodeURIComponent(id)}` });
+      sources.push({
+        key: "multiembed",
+        label: "MultiEmbed",
+        url: `https://multiembed.mov/?video_id=${encodeURIComponent(id)}${!imdb && tmdb ? "&tmdb=1" : ""}`,
+      });
+      sources.push({
+        key: "vidsrc",
+        label: "VidSrc",
+        url: imdb
+          ? `https://vidsrc.me/embed/movie?imdb=${encodeURIComponent(imdb)}`
+          : `https://vidsrc.me/embed/movie?tmdb=${encodeURIComponent(tmdb)}`,
+      });
+    }
+
+    if (prefs.provider && prefs.provider !== "auto") {
+      const idx = sources.findIndex((src) => src.key === prefs.provider);
+      if (idx > 0) {
+        const [picked] = sources.splice(idx, 1);
+        sources.unshift(picked);
+      }
+    }
+
+    if (prefs.customUrl) {
+      const custom = prefs.customUrl
+        .replace(/\{type\}/g, isSeries ? "tv" : "movie")
+        .replace(/\{id\}/g, encodeURIComponent(id))
+        .replace(/\{imdb\}/g, encodeURIComponent(imdb || id))
+        .replace(/\{tmdb\}/g, encodeURIComponent(tmdb || id))
+        .replace(/\{season\}/g, String(s))
+        .replace(/\{episode\}/g, String(e));
+      sources.unshift({ key: "custom", label: "Custom", url: custom });
+    }
+
+    return sources;
+  }
+
   function initShell() {
     initTheme();
     initDensity();
@@ -3053,6 +3122,7 @@ window.Rendarr = (() => {
     clearBrowserPreferences,
     getPlayerPreferences,
     getLiveStreamPreferences,
+    buildEmbedSources,
     refreshNavBadges,
     attachPlayerSubtitles,
     bindVideoErrorHandler,
